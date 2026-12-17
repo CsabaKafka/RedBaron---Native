@@ -90,6 +90,18 @@ BALLOON, EXPLO, FLAK, SMOKE, MISC, PTPLANE, TERR1-5. Offsets zählen ab Dateianf
   ZEPPELIN hat 3.
 - **Bauteil**, 10 Byte: s16 Schadensgruppe (-1 = keine), u8 unbekannt, u8 Anzahl Punkte,
   u16 Offset Punkte, u8 Anzahl Flächengruppen, u8 unbekannt, u16 Offset Flächengruppen.
+  - **[geprüft]** Die Flächengruppen eines Bauteils sind **Alternativen**: Es gilt immer nur eine.
+    Die "Schadensgruppe" ist die Nummer des Schalters, der sie auswählt:
+
+    | Schalter | Bedeutung | Beleg |
+    |---|---|---|
+    | -1 | kein Schalter, Gruppe 0 gilt | bei BE2, BRISTOL, DH4, MORANE, RE8 gibt es eine zweite Gruppe mit verbogener Geometrie |
+    | 0 | Propellerphase | immer 2 Gruppen, beim ZEPPELIN 4 |
+    | 1 | Tragwerk: 0 = heil, 1 = gebrochen | obere Tragfläche flach bzw. steil hochgeklappt, Streben senkrecht bzw. schräg |
+    | 2 | vermutlich Abzeichen | 1 bis 4 Gruppen, teils leer; FOKD7 zeigt "LO" und zwei figürliche Zeichen |
+
+    Zeichnet man alle Gruppen zugleich, erscheinen heile und gebrochene Tragfläche doppelt.
+    Die Flächenzahlen in den Prüfwerten zählen alle Gruppen mit.
 - **Punkte**: je 3 x s16 (x = quer, y = längs, Nase bei +y, z = oben). Enthält auch Normalen.
 - **Flächengruppe**, 7 Byte, direkt hintereinander:
   - Typ 0: u8 0, u8 Anzahl Flächen, u8 unbekannt, u16 Offset Flächen, 2 Byte unbekannt

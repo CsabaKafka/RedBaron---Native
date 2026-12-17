@@ -37,6 +37,8 @@ public:
     virtual ~Screen() = default;
     virtual void input(const Input& in, App& app) = 0;
     virtual void update(double /*seconds*/) {}
+    // true: laufend neu zeichnen. Sonst reicht es nach Eingaben und etwa 10-mal je Sekunde.
+    virtual bool animating() const { return false; }
     virtual void draw(Canvas& c) = 0;
 };
 
@@ -55,6 +57,7 @@ public:
 
     void input(const Input& in);
     void update(double seconds) { if (running()) stack_.back()->update(seconds); }
+    bool animating() const { return running() && stack_.back()->animating(); }
     void draw(Canvas& c) { if (running()) stack_.back()->draw(c); }
     void applyChanges();
 

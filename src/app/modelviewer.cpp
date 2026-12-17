@@ -44,6 +44,8 @@ public:
         if (autoRotate_ && !dragging_) view_.yaw += s * 0.7;
     }
 
+    bool animating() const override { return autoRotate_; }
+
     void draw(Canvas& c) override {
         const int k = high_ ? 4 : 1;
         c.pal = pal_;
@@ -64,7 +66,7 @@ public:
             label(c, font_, s, 4, 14, {255, 255, 255});
             drawFields(c);
         }
-        footer(c, font_, {"PFEILE: MODELL/DETAIL  D: DRAHT  R: RASTER  A: DREHEN  Q: QUELLE",
+        footer(c, font_, {"PFEILE: MODELL/DETAIL  D: DRAHT  R: 1x/4x  A: DREHEN  Q: QUELLE",
                           "1-6: FARBE  S: SCHADEN  P: PROPELLER  V: ABZEICHEN  H: INFO  ESC"});
     }
 

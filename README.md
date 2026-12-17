@@ -1,0 +1,85 @@
+# Red Baron Native – Stufe 1
+
+Private Neuimplementierung von Red Baron (Dynamix, 1990) für Windows 11, ohne DOSBox.
+Stufe 1 enthält das Hauptmenü, einen Bildbetrachter und einen 3D-Betrachter für die
+34 Flugzeugmodelle. Geflogen wird erst in einer späteren Stufe.
+
+Das Programm braucht die Originaldateien der GOG-Version. Es liest sie nur und ändert nichts.
+
+## Bauen
+Benötigt werden Git, CMake ab 3.25 und die Visual Studio Build Tools mit "Desktopentwicklung
+mit C++". Beim ersten Mal lädt CMake SDL 3.4.22 und doctest 2.5.3 aus dem Internet.
+
+```
+cmake --preset default
+cmake --build --preset release
+ctest --preset release
+```
+
+Meldet Windows, dass `cmake` nicht gefunden wurde, ein neues Terminal öffnen.
+
+## Starten
+`build\bin\Release\redbaron.exe` doppelklicken. Die EXE braucht keine weiteren DLLs.
+
+Daneben liegt `redbaron.ini`:
+
+| Eintrag | Bedeutung |
+|---|---|
+| `datenpfad` | Ordner mit den Originaldateien, zum Beispiel `F:\Red Baron - Neu` |
+| `vollbild` | `1` startet im Vollbild |
+
+## Bedienung
+Überall: **Alt+Enter** schaltet das Vollbild um, **Esc** geht zurück.
+
+### Menü
+Pfeil hoch/runter und Enter, oder die Maus. Rechtsklick geht aus dem Untermenü zurück.
+
+### Bildbetrachter
+| Taste | Wirkung |
+|---|---|
+| Pfeil links/rechts, Linksklick | Bild wechseln |
+| Pfeil hoch/runter | Palette wechseln |
+| P | passende Palette wiederherstellen |
+| Leertaste oder Enter | Übersicht oder Einzelbild (nur BMP) |
+| Bild auf/ab | Einzelbild wechseln |
+| Mausrad | Einzelbild vergrößern |
+| Q | Datei aus Volume oder lose Datei |
+| H | Infozeile ein/aus |
+| Rechtsklick | zurück |
+
+Ein "?" hinter der Palette heißt: Die Zuordnung ist eine Annahme.
+
+### Flugzeugbetrachter
+| Taste | Wirkung |
+|---|---|
+| Maus ziehen | drehen |
+| Mausrad | zoomen |
+| Pfeil links/rechts | Modell wechseln |
+| Pfeil hoch/runter | Detailstufe |
+| D | Drahtgitter |
+| R | Auflösung 320x200 oder 4-fach |
+| A | automatisch drehen |
+| S | Tragwerk heil oder gebrochen |
+| P | Propellerphase |
+| V | Abzeichen |
+| 1 bis 6, Klick auf Farbfeld | Farbe einer Lackierzone wählen |
+| Rechtsklick auf Farbfeld | diese Zone zurücksetzen |
+| Rücktaste | alle Zonen zurücksetzen |
+| Q | Datei aus Volume oder lose Datei (FOKD7) |
+| Pos1 | Ansicht zurücksetzen |
+| H | Einblendungen ein/aus |
+
+Leere Farbfelder bedeuten: Das Modell hat diese Lackierzone nicht.
+
+## Kommandozeile
+```
+redbaron.exe --export-images <Ordner>
+redbaron.exe --render-model FOKDR1 bild.png
+redbaron.exe --render-model ALBA_D3 bild.png --yaw 150 --pitch 30 --detail 4 --schaden 1
+redbaron.exe --help
+```
+In den Spieleordner schreibt das Programm grundsätzlich nicht.
+
+## Weitere Dokumente
+- [docs/FORMATE.md](docs/FORMATE.md): Dateiformate
+- [docs/OFFEN.md](docs/OFFEN.md): Annahmen und offene Punkte

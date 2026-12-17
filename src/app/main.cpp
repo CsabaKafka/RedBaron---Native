@@ -134,6 +134,7 @@ void runWindow(const GameData& g, const Config& cfg) {
     Canvas canvas;
     Uint64 last = SDL_GetTicksNS();
     while (app.running()) {
+        if (!app.animating()) SDL_WaitEventTimeout(nullptr, 100); // spart Rechenzeit im Leerlauf
         SDL_Event e;
         while (app.running() && SDL_PollEvent(&e)) {
             const Uint32 type = e.type;

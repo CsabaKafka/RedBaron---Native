@@ -29,4 +29,9 @@ ctest --preset release
 - `tools` Hilfsskripte zum Prüfen
 
 ## Stand
-Stufe 1 in Arbeit.
+Stufe 1 fertig (17.12.2026): Formatleser, Menü (vorläufig, Screenshots in `referenz/` fehlen),
+Bildbetrachter, Flugzeugbetrachter, Kommandozeile, Tests. Stufe 2 (Fliegen, Cockpit, Landschaft)
+erst auf ausdrücklichen Auftrag beginnen.
+
+Bilder prüfen: `redbaron.exe --export-images` / `--render-model` / `--render-screen` in einen
+Ordner außerhalb des Repositorys, dann `tools/kontaktbogen.py`.
