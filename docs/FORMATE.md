@@ -1,0 +1,113 @@
+# Dateiformate
+
+Alle Zahlen Little Endian. u8/u16/u32 ohne, s16 mit Vorzeichen. Grundlage ist die
+Beschreibung des Auftraggebers; Ergänzungen aus eigener Prüfung an den Daten sind mit
+**[geprüft]** gekennzeichnet. Ungeklärtes steht in [OFFEN.md](OFFEN.md).
+
+## Container: VOLUME.RMF und VOLUME.001 bis .007
+`VOLUME.RMF`: 4 Byte überspringen, u16 Anzahl Volumes, dann je Volume: char[13] Name
+(nullterminiert), u16 Anzahl Einträge, je Eintrag u32 Hash und u32 Offset.
+VOLUME.008 ist eingetragen, hat 0 Einträge und existiert nicht. Das ist normal.
+
+Am Offset in der Volume-Datei: char[13] Dateiname, u32 Größe, dann die Daten.
+Ergebnis: 319 Einträge, 316 verschiedene Namen. Der Hash wird nicht gebraucht.
+
+- **[geprüft]** Doppelt sind SIMSNDS.SNG (3-mal) und PROMOTE.SNG (2-mal), inhaltsgleich.
+- **[geprüft]** 17 lose Dateien gibt es auch im Volume, alle mit anderem Inhalt (u. a.
+  HEADS.BMP, FOKD7.TBL, FOKD7.CLG, PTPLANE.TBL).
+
+## Chunks (PAL, SCR, BMP, FNT)
+char[3] Kennung + ':', u32 Größe. Ist Bit 31 der Größe gesetzt, ist es ein Behälter: nur den
+Kopf überspringen und direkt danach weiterlesen.
+
+Gepackte Daten: u8 Verfahren, u32 entpackte Größe, Daten.
+
+| Verfahren | Bedeutung |
+|---|---|
+| 0 | unkomprimiert |
+| 1 | RLE: Byte c; `c & 0x80` → nächstes Byte (c & 0x7F)-mal, sonst c Bytes kopieren |
+| 2 | LZW |
+
+**[geprüft]** In allen SCR, BMP und FNT kommt nur Verfahren 2 vor.
+
+### LZW
+Bits LSB-first, Codebreite 9 bis 12, Code 256 = Reset, erster neuer Code = 257.
+
+```
+reset: tabelle = 0..255 einzelne Bytes, 256 reserviert; breite=9; cur=leer; voll=false; block=0
+schleife bis Zielgröße erreicht:
+  c = lies(breite); block += breite; wenn block >= breite*8: block -= breite*8
+  wenn c == 256: wenn block > 0: überspringe (breite*8 - block) Bits; reset; weiter
+  e = (c >= tabellengröße) ? cur + cur[0] : tabelle[c]
+  ausgabe += e
+  neu = cur + e[0]
+  wenn länge(neu) >= 2 und nicht voll:
+    wenn tabellengröße == 4096: voll = true
+    sonst: neu anhängen; wenn tabellengröße == 2^breite und breite < 12: breite++, block=0
+  cur = e
+```
+Das Überspringen der Bits nach Code 256 ist wichtig, sonst wird der Rest zu Datenmüll.
+
+## PAL
+Chunk VGA: 256 x RGB, je 0..63. Umrechnung: wert*255/63. Nicht gepackt.
+
+## SCR (Vollbild) und BMP (Dynamix-Format, kein Windows-BMP)
+SCR: immer 320x200, Chunks BIN und VGA. BMP: Chunk INF = u16 Anzahl n, u16 Breite[n],
+u16 Höhe[n], danach BIN und VGA oder AMG. Alle Einzelbilder liegen hintereinander in einem
+gemeinsamen Pixelstrom.
+
+- BIN: 4 Bit je Pixel = untere Hälfte des Farbindex, oberes Nibble zuerst.
+- VGA: 4 Bit je Pixel = obere Hälfte, gleiche Reihenfolge.
+- AMG statt VGA (nur SE-PICT1, SE-PICT2, SE-PICT5, SIMEND.BMP): 1 Bit je Pixel, MSB zuerst,
+  Farbindex = (Bit << 4) | BIN-Nibble.
+
+Die lose Datei INSTALL.SCR ist **[geprüft]** eine Batchdatei und kein Bild.
+
+### Paletten
+Gleicher Grundname, falls vorhanden. Sonst CREDIT.SCR → CREDITS.PAL, HEADS.BMP → PS.PAL,
+Cockpit, Instrumente, Explosionen und 3D-Modelle → BARON.PAL. Weitere Zuordnungen sind
+Annahmen, siehe OFFEN.md.
+
+## FNT
+Chunk FNT: u8 0xFF, u8 maxBreite, u8 Höhe, u8 Grundlinie, u8 erstesZeichen, u8 Anzahl,
+u16 Datengröße, dann gepackte Daten. Entpackt: u16 Offset[Anzahl], u8 Breite[Anzahl], Bitmaps.
+Offsets zählen ab Beginn der Bitmaps. 1 Bit je Pixel, MSB zuerst, je Zeile (Breite+7)/8 Bytes.
+
+## TBL (3D-Modelle)
+Gilt für Einzelmodelle: erstes u16 == 8 und die folgenden 6 Byte alle 0, außer SMOKE.TBL.
+Das sind 29 Modelle aus den Volumes und 5 lose Dateien (FOKD8, HALBD2, NIEU11, NIEU28,
+SIEMENS), zusammen 34. FOKD7 liegt doppelt vor. Anders aufgebaut und nicht in Stufe 1:
+BALLOON, EXPLO, FLAK, SMOKE, MISC, PTPLANE, TERR1-5. Offsets zählen ab Dateianfang.
+
+| Offset | Inhalt |
+|---|---|
+| 0x0C | u16 Radius |
+| 0x14 | u16 Anzahl Detailstufen |
+| 0x16 | u16 Offset der Detailtabelle |
+
+- **Detailtabelle**, je 6 Byte: u16 Schwelle (3..255), u8 0x40, u8 Anzahl Bauteile,
+  u16 Offset. Letzter Eintrag = feinste Stufe. **[geprüft]** Alle haben 4 Stufen, nur
+  ZEPPELIN hat 3.
+- **Bauteil**, 10 Byte: s16 Schadensgruppe (-1 = keine), u8 unbekannt, u8 Anzahl Punkte,
+  u16 Offset Punkte, u8 Anzahl Flächengruppen, u8 unbekannt, u16 Offset Flächengruppen.
+- **Punkte**: je 3 x s16 (x = quer, y = längs, Nase bei +y, z = oben). Enthält auch Normalen.
+- **Flächengruppe**, 7 Byte, direkt hintereinander:
+  - Typ 0: u8 0, u8 Anzahl Flächen, u8 unbekannt, u16 Offset Flächen, 2 Byte unbekannt
+  - Typ 1 (gefüllter Kreis): u8 1, u16 Radius, u8 Punktindex, u8 Farbe, 2 Byte unbekannt
+- **Fläche**, 8 Byte: u8 Flags (0x80/81/A0/A1, vereinzelt 00), u8 Farbe1, u8 Farbe2, 2 Byte
+  (vermutlich EGA-Farben), u8 Normalenindex, u16 Offset Indexliste.
+  - Indexliste: u8-Punktindizes bis 0xFF. 2 Punkte = Linie, ab 3 = Polygon.
+  - Flag Bit 0: Normalenindex gültig, zeigt in die Punktliste des Bauteils, Länge 2048. Die
+    Normale ist gleich MINUS Kreuzprodukt (p1-p0)x(p2-p0) und zeigt nach außen. Damit werden
+    Rückseiten ausgeblendet. Ohne Bit 0 ist die Fläche beidseitig sichtbar.
+  - **[geprüft]** Bei einigen Flächen liegen die ersten drei Punkte auf einer Geraden. Deshalb
+    immer die gespeicherte Normale verwenden und nie selbst berechnen.
+  - **[geprüft]** Einzelne Polygone sind konkav oder nicht ganz eben.
+
+## CLG (Lackierung, gehört zur gleichnamigen TBL)
+6 x u16 Anzahl, danach 6 Listen mit u16-Offsets. Offset + 8 = Position eines Flächensatzes in
+der TBL. Die 6 Zonen haben in der TBL die Platzhalterfarben C2, FF, CE, D3, F3, E0.
+
+**[geprüft]** 22 der 34 Modelle haben eine CLG. Die lose FOKD7.CLG gehört zur losen FOKD7.TBL:
+TBL und CLG immer aus derselben Quelle laden. Ohne CLG sind AVIATIK, BE2, BRISTOL, DH4, FE2,
+GOTHA, HANDLEY, JUNKER, RE8, ROLAND, RUMPLER und ZEPPELIN.

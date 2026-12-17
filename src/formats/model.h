@@ -1,0 +1,72 @@
+// TBL-Einzelmodelle und CLG-Lackierung.
+#pragma once
+#include <array>
+#include <string>
+#include <vector>
+
+#include "formats/archive.h"
+#include "formats/bytes.h"
+
+namespace rb {
+
+struct Point3 {
+    std::int16_t x = 0, y = 0, z = 0; // x quer, y laengs (Nase +y), z oben
+};
+
+struct Face {
+    std::size_t offset = 0; // Position in der TBL, Schluessel fuer CLG
+    std::uint8_t flags = 0;
+    std::uint8_t color1 = 0, color2 = 0; // Bedeutung von color2 offen
+    std::int16_t normal = -1;            // Punktindex oder -1 (beidseitig sichtbar)
+    std::int8_t zone = -1;               // Lackierzone 0..5 aus der CLG
+    std::vector<std::uint8_t> indices;   // 2 = Linie, ab 3 = Polygon
+};
+
+// ANNAHME: gefuellter Kreis, wahrscheinlich Pilotenkopf.
+struct Disc {
+    std::uint16_t radius = 0;
+    std::uint8_t point = 0;
+    std::uint8_t color = 0;
+};
+
+struct Part {
+    std::int16_t damageGroup = -1;
+    std::vector<Point3> points;
+    std::vector<Face> faces;
+    std::vector<Disc> discs;
+};
+
+struct Detail {
+    std::uint16_t threshold = 0;
+    std::vector<Part> parts;
+    std::size_t faceCount() const;
+};
+
+struct Model {
+    std::uint16_t radius = 0;
+    std::vector<Detail> details; // letzte = feinste Stufe
+};
+
+// Erstes u16 == 8 und folgende 6 Byte 0.
+bool isSingleModel(ByteView file);
+Model parseModel(ByteView file);
+
+inline constexpr std::array<std::uint8_t, 6> kZonePlaceholder{0xC2, 0xFF, 0xCE, 0xD3, 0xF3, 0xE0};
+using Livery = std::array<std::vector<std::size_t>, 6>; // Flaechenpositionen in der TBL
+
+Livery parseLivery(ByteView file);
+// Prueft Flags und Platzhalterfarbe und traegt die Zonen ein.
+void applyLivery(Model& m, const Livery& l);
+
+struct LoadedModel {
+    std::string name; // ohne Endung
+    Source source = Source::Volume;
+    bool hasLivery = false;
+    Model model;
+};
+// Die 34 Einzelmodelle der Stufe 1, ohne Endung.
+std::vector<std::string> listModels(const GameData& g);
+// TBL und CLG stammen immer aus derselben Quelle (wichtig bei FOKD7).
+LoadedModel loadModel(const GameData& g, const std::string& name, Source s = Source::Auto);
+
+} // namespace rb

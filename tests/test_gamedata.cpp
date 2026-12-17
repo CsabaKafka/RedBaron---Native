@@ -1,0 +1,152 @@
+// Pruefwerte an den Originaldaten. Die Werte sind vorgegeben und werden nie angepasst.
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <set>
+
+#include "formats/archive.h"
+#include "formats/chunk.h"
+#include "formats/font.h"
+#include "formats/image.h"
+#include "formats/model.h"
+
+using namespace rb;
+
+extern int (*g_precheck)();
+
+namespace {
+
+std::filesystem::path gameDir() {
+    if (const char* e = std::getenv("RB_GAME_DIR")) return e;
+    return RB_GAME_DIR;
+}
+
+const int registered = [] {
+    g_precheck = [] {
+        if (std::filesystem::exists(gameDir() / "VOLUME.RMF")) return 0;
+        std::cout << "Spieldaten nicht gefunden, Test uebersprungen: " << gameDir().string() << "\n";
+        return 77;
+    };
+    return 0;
+}();
+
+const GameData& game() {
+    static const GameData g(gameDir());
+    return g;
+}
+
+Bytes joined(const std::vector<Image>& v) {
+    Bytes b;
+    for (const auto& i : v) b.insert(b.end(), i.pixels.begin(), i.pixels.end());
+    return b;
+}
+
+} // namespace
+
+TEST_CASE("Container") {
+    const auto& g = game();
+    CHECK(g.entryCount() == 319);
+    CHECK(g.uniqueCount() == 316);
+    REQUIRE(g.volumes().size() == 8);
+    CHECK(g.volumes()[7].name == "VOLUME.008");
+    CHECK(g.volumes()[7].entries == 0);
+    struct { const char* name; std::size_t size; std::uint32_t crc; } raw[] = {
+        {"FONT4.FNT", 47, 0x7A5F5AD7}, {"MAINMENU.PAL", 784, 0xE58652AB},
+        {"TERR5.WLD", 7600, 0xC3F47840}, {"FOKDR1.TBL", 6690, 0xB939C35A}};
+    for (const auto& t : raw) {
+        CAPTURE(t.name);
+        const auto d = g.load(t.name, Source::Volume);
+        CHECK(d.size() == t.size);
+        CHECK(crc32(d) == t.crc);
+    }
+}
+
+TEST_CASE("Lose Dateien haben Vorrang, beide Quellen abrufbar") {
+    const auto& g = game();
+    CHECK(g.resolve("HEADS.BMP", Source::Auto) == Source::Loose);
+    CHECK(g.load("heads.bmp").size() == 58112);
+    CHECK(g.load("HEADS.BMP", Source::Volume).size() == 45487);
+    CHECK_THROWS_AS(g.load("GIBTSNICHT.XYZ"), FormatError);
+    CHECK_THROWS_AS(g.load("MAINMENU.SCR", Source::Loose), FormatError);
+}
+
+TEST_CASE("Dekodierte Bilder") {
+    struct { const char* name; Source s; std::size_t frames, size; std::uint32_t crc; } t[] = {
+        {"MAINMENU.SCR", Source::Volume, 1, 64000, 0xDFBBAA85},
+        {"BALLBUST.SCR", Source::Volume, 1, 64000, 0xF01524FD},
+        {"GAUGES.BMP", Source::Volume, 9, 16712, 0x3766A9A4},
+        {"SE-PICT1.BMP", Source::Volume, 4, 56448, 0xD1DAFF6E},
+        {"HEADS.BMP", Source::Volume, 21, 86016, 0xCCC82BFE},
+        {"HEADS.BMP", Source::Loose, 27, 110592, 0xC9C9C6DB}};
+    for (const auto& c : t) {
+        CAPTURE(c.name);
+        const auto im = parseImageFile(game().load(c.name, c.s));
+        CHECK(im.size() == c.frames);
+        const auto px = joined(im);
+        CHECK(px.size() == c.size);
+        CHECK(crc32(px) == c.crc);
+    }
+}
+
+TEST_CASE("Alle SCR, BMP, PAL und FNT sind lesbar") {
+    const auto& g = game();
+    int scr = 0, bmp = 0;
+    for (const auto& n : listImages(g)) {
+        CAPTURE(n);
+        CHECK(n != "INSTALL.SCR");
+        REQUIRE(g.inVolume(n));
+        CHECK_NOTHROW(parseImageFile(g.load(n, Source::Volume)));
+        CHECK_NOTHROW(parsePalette(g.load(defaultPalette(g, n).name)));
+        (n.ends_with(".SCR") ? scr : bmp)++;
+    }
+    CHECK(scr == 20);
+    CHECK(bmp == 40);
+    CHECK(g.list(".PAL").size() == 35);
+    for (const auto& n : g.list(".PAL")) CHECK_NOTHROW(parsePalette(g.load(n)));
+    CHECK(g.list(".FNT").size() == 7);
+    for (const auto& n : g.list(".FNT")) CHECK_NOTHROW(parseFont(g.load(n)));
+}
+
+TEST_CASE("Modelle: Bauteile/Flaechen je Detailstufe") {
+    using V = std::vector<std::pair<std::size_t, std::size_t>>;
+    const std::pair<const char*, V> t[] = {
+        {"FOKDR1", {{4, 7}, {7, 7}, {12, 39}, {26, 132}}},
+        {"CAMEL", {{3, 3}, {5, 6}, {11, 29}, {22, 112}}},
+        {"GOTHA", {{1, 6}, {10, 22}, {14, 64}, {23, 121}}},
+        {"ZEPPELIN", {{1, 2}, {9, 34}, {23, 162}}},
+        {"SIEMENS", {{1, 6}, {6, 6}, {15, 49}, {20, 89}}}};
+    for (const auto& [name, want] : t) {
+        CAPTURE(name);
+        V got;
+        for (const auto& d : loadModel(game(), name).model.details) got.emplace_back(d.parts.size(), d.faceCount());
+        CHECK(got == want);
+    }
+}
+
+TEST_CASE("Alle 34 Modelle mit Normalen und CLG") {
+    const auto& g = game();
+    const auto names = listModels(g);
+    CHECK(names.size() == 34);
+    int files = 0, liveries = 0;
+    for (const auto& n : names)
+        for (auto s : {Source::Volume, Source::Loose}) {
+            if (!g.has(n + ".TBL", s)) continue;
+            CAPTURE(n);
+            // loadModel prueft fuer jeden CLG-Offset Flaeche, Flags und Platzhalterfarbe.
+            LoadedModel m;
+            REQUIRE_NOTHROW(m = loadModel(g, n, s));
+            ++files;
+            liveries += m.hasLivery;
+            for (const auto& d : m.model.details)
+                for (const auto& p : d.parts)
+                    for (const auto& f : p.faces) {
+                        if (f.normal < 0) continue;
+                        const auto& v = p.points[static_cast<std::size_t>(f.normal)];
+                        CHECK(std::abs(std::sqrt(double(v.x) * v.x + double(v.y) * v.y + double(v.z) * v.z) - 2048.0) < 8.0);
+                    }
+        }
+    CHECK(files == 35); // FOKD7 liegt doppelt vor
+    CHECK(liveries == 23);
+}

@@ -1,0 +1,178 @@
+// Tests mit selbst erzeugten Daten: Entpacker, Grenzen, defekte Dateien.
+#include <doctest/doctest.h>
+
+#include <cstring>
+
+#include "formats/chunk.h"
+#include "formats/font.h"
+#include "formats/image.h"
+#include "formats/model.h"
+#include "formats/png.h"
+
+using namespace rb;
+
+namespace {
+
+void put16(Bytes& b, unsigned v) { b.push_back(v & 0xFF); b.push_back((v >> 8) & 0xFF); }
+void put32(Bytes& b, std::uint32_t v) { put16(b, v & 0xFFFF); put16(b, v >> 16); }
+
+Bytes chunkOf(const char* id, const Bytes& d, bool container = false) {
+    Bytes b(id, id + 3);
+    b.push_back(':');
+    put32(b, static_cast<std::uint32_t>(d.size()) | (container ? 0x80000000u : 0));
+    b.insert(b.end(), d.begin(), d.end());
+    return b;
+}
+
+Bytes stored(const Bytes& d) {
+    Bytes b{0};
+    put32(b, static_cast<std::uint32_t>(d.size()));
+    b.insert(b.end(), d.begin(), d.end());
+    return b;
+}
+
+Bytes cat(std::initializer_list<Bytes> l) {
+    Bytes r;
+    for (const auto& b : l) r.insert(r.end(), b.begin(), b.end());
+    return r;
+}
+
+struct BitWriter {
+    Bytes out;
+    std::size_t bits = 0;
+    void put(unsigned v, unsigned n) {
+        for (unsigned i = 0; i < n; ++i, ++bits) {
+            if (bits % 8 == 0) out.push_back(0);
+            out.back() |= static_cast<std::uint8_t>(((v >> i) & 1) << (bits % 8));
+        }
+    }
+};
+
+// Kleinstes Modell: 1 Stufe, 1 Bauteil, 3 Punkte, 1 Dreieck.
+Bytes tinyModel() {
+    Bytes b{8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    put16(b, 100);            // 0x0C Radius
+    b.resize(0x14, 0);
+    put16(b, 1);              // Detailstufen
+    put16(b, 0x18);           // Detailtabelle
+    put16(b, 255); b.push_back(0x40); b.push_back(1); put16(b, 0x1E);
+    put16(b, 0xFFFF); b.push_back(0); b.push_back(3); put16(b, 0x28); b.push_back(1); b.push_back(0); put16(b, 0x3A);
+    for (int v : {0, 0, 0, 10, 0, 0, 0, 10, 0}) put16(b, static_cast<unsigned>(v));
+    b.insert(b.end(), {0, 1, 0}); put16(b, 0x41); put16(b, 0); // Flaechengruppe
+    b.insert(b.end(), {0x80, 0xC2, 0xC2, 0, 0, 0}); put16(b, 0x49);
+    b.insert(b.end(), {0, 1, 2, 0xFF});
+    return b;
+}
+
+} // namespace
+
+TEST_CASE("CRC32 wie zlib") {
+    const char* s = "123456789";
+    CHECK(crc32(ByteView(reinterpret_cast<const std::uint8_t*>(s), 9)) == 0xCBF43926u);
+}
+
+TEST_CASE("Lesen hinter dem Ende wirft") {
+    const Bytes b{1, 2, 3};
+    CHECK(u16At(b, 1, "t") == 0x0302);
+    CHECK_THROWS_AS(u16At(b, 2, "t"), FormatError);
+    CHECK_THROWS_AS(u32At(b, 0, "t"), FormatError);
+    CHECK_THROWS_AS(slice(b, 1, static_cast<std::size_t>(-1), "t"), FormatError);
+}
+
+TEST_CASE("RLE") {
+    const Bytes src{0x83, 'a', 2, 'b', 'c'};
+    CHECK(unpackRle(src, 5) == Bytes{'a', 'a', 'a', 'b', 'c'});
+    CHECK_THROWS_AS(unpackRle(src, 4), FormatError);
+    CHECK_THROWS_AS(unpackRle(src, 6), FormatError);
+}
+
+TEST_CASE("LZW: Wiederholung, Code noch nicht in der Tabelle, Reset mit Auffuellung") {
+    BitWriter w;
+    w.put('a', 9);
+    w.put(257, 9); // noch nicht vorhanden -> "aa"
+    w.put(256, 9); // Reset nach 27 Bits; Block = 72 Bits
+    w.put(0x1FFFFF, 21); w.put(0xFFFFFF, 24); // 45 Bits Fuellung mit Muell
+    w.put('b', 9);
+    w.put('c', 9);
+    w.put(257, 9); // "bc"
+    const Bytes want{'a', 'a', 'a', 'b', 'c', 'b', 'c'};
+    CHECK(unpackLzw(w.out, want.size()) == want);
+    CHECK_THROWS_AS(unpackLzw(w.out, 100), FormatError);
+}
+
+TEST_CASE("LZW: ungueltiger erster Code") {
+    BitWriter w;
+    w.put(300, 9);
+    CHECK_THROWS_AS(unpackLzw(w.out, 1), FormatError);
+}
+
+TEST_CASE("Unbekanntes Verfahren und unplausible Groesse") {
+    CHECK_THROWS_AS(unpack(Bytes{9, 1, 0, 0, 0, 0}), FormatError);
+    CHECK_THROWS_AS(unpack(Bytes{0, 0xFF, 0xFF, 0xFF, 0xFF, 0}), FormatError);
+}
+
+TEST_CASE("BMP mit zwei Bildern in einem Pixelstrom, VGA und AMG") {
+    Bytes inf;
+    put16(inf, 2); put16(inf, 2); put16(inf, 1); put16(inf, 1); put16(inf, 2);
+    const Bytes bin = chunkOf("BIN", stored({0x12, 0x34}));
+    const auto vga = chunkOf("BMP", cat({chunkOf("INF", inf), bin, chunkOf("VGA", stored({0xAB, 0xCD}))}), true);
+    auto im = parseBmp(vga);
+    REQUIRE(im.size() == 2);
+    CHECK(im[0].pixels == Bytes{0xA1, 0xB2});
+    CHECK(im[1].pixels == Bytes{0xC3, 0xD4});
+
+    const auto amg = chunkOf("BMP", cat({chunkOf("INF", inf), bin, chunkOf("AMG", stored({0xA0}))}), true);
+    im = parseBmp(amg);
+    CHECK(im[0].pixels == Bytes{0x11, 0x02});
+    CHECK(im[1].pixels == Bytes{0x13, 0x04});
+
+    CHECK_THROWS_AS(parseBmp(chunkOf("BMP", cat({chunkOf("INF", inf), bin}), true)), FormatError);
+    CHECK_THROWS_AS(parseScr(vga), FormatError);
+}
+
+TEST_CASE("Palette: Umrechnung und Laenge") {
+    Bytes v(768, 0);
+    v[3] = 63; v[4] = 32;
+    const auto p = parsePalette(chunkOf("VGA", v));
+    CHECK(p[1] == Rgb{255, 129, 0});
+    v.pop_back();
+    CHECK_THROWS_AS(parsePalette(chunkOf("VGA", v)), FormatError);
+}
+
+TEST_CASE("Modell und CLG") {
+    auto d = tinyModel();
+    auto m = parseModel(d);
+    REQUIRE(m.details.size() == 1);
+    REQUIRE(m.details[0].faceCount() == 1);
+    Bytes clg;
+    for (int i = 0; i < 6; ++i) put16(clg, i == 0);
+    put16(clg, 0x41 - 8);
+    applyLivery(m, parseLivery(clg));
+    CHECK(m.details[0].parts[0].faces[0].zone == 0);
+
+    clg[12] += 1; // trifft keine Flaeche mehr
+    CHECK_THROWS_AS(applyLivery(m, parseLivery(clg)), FormatError);
+    d[0x4A] = 3; // Punktindex ausserhalb
+    CHECK_THROWS_AS(parseModel(d), FormatError);
+}
+
+TEST_CASE("Jede abgeschnittene oder verfaelschte Datei fuehrt hoechstens zu FormatError") {
+    const auto model = tinyModel();
+    for (std::size_t n = 0; n < model.size(); ++n)
+        CHECK_THROWS_AS(parseModel(ByteView(model).first(n)), FormatError);
+    unsigned seed = 1;
+    auto rnd = [&] { seed = seed * 1103515245u + 12345u; return seed >> 16; };
+    for (int i = 0; i < 20000; ++i) {
+        auto m = model;
+        for (int k = 0; k < 3; ++k) m[rnd() % m.size()] = static_cast<std::uint8_t>(rnd());
+        try { (void)parseModel(m); } catch (const FormatError&) {}
+    }
+}
+
+TEST_CASE("PNG: Aufbau und Groessenpruefung") {
+    Palette pal{};
+    const Bytes px(6, 1);
+    const auto png = encodePng(3, 2, px, pal);
+    CHECK(std::memcmp(png.data() + 1, "PNG", 3) == 0);
+    CHECK_THROWS_AS(encodePng(3, 3, px, pal), FormatError);
+}

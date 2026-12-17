@@ -1,0 +1,17 @@
+/build/
+/referenz/
+/export/
+# Nie Originaldaten oder daraus erzeugte Bilder einchecken
+*.png
+*.[Rr][Mm][Ff]
+[Vv][Oo][Ll][Uu][Mm][Ee].*
+*.[Tt][Bb][Ll]
+*.[Cc][Ll][Gg]
+*.[Ss][Cc][Rr]
+*.[Bb][Mm][Pp]
+*.[Pp][Aa][Ll]
+*.[Ff][Nn][Tt]
+*.[Ww][Ll][Dd]
+*.[Tt][Tt][Mm]
+*.[Ss][Nn][Gg]
+*.DAT
