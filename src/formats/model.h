@@ -19,6 +19,7 @@ struct Face {
     std::uint8_t color1 = 0, color2 = 0; // Bedeutung von color2 offen
     std::int16_t normal = -1;            // Punktindex oder -1 (beidseitig sichtbar)
     std::int8_t zone = -1;               // Lackierzone 0..5 aus der CLG
+    std::uint8_t group = 0;              // Nummer der Flaechengruppe im Bauteil
     std::vector<std::uint8_t> indices;   // 2 = Linie, ab 3 = Polygon
 };
 
@@ -29,8 +30,12 @@ struct Disc {
     std::uint8_t color = 0;
 };
 
+// Die Flaechengruppen eines Bauteils sind Alternativen, von denen genau eine gilt (aus den
+// Daten erschlossen, siehe docs/FORMATE.md). switchId nennt den Schalter:
+// 0 = Propellerphasen, 1 = Tragwerk heil/gebrochen, 2 = Abzeichen (ANNAHME), -1 = immer Gruppe 0.
 struct Part {
-    std::int16_t damageGroup = -1;
+    std::int16_t switchId = -1; // in der Formatbeschreibung "Schadensgruppe"
+    std::uint8_t groupCount = 0;
     std::vector<Point3> points;
     std::vector<Face> faces;
     std::vector<Disc> discs;
@@ -39,7 +44,7 @@ struct Part {
 struct Detail {
     std::uint16_t threshold = 0;
     std::vector<Part> parts;
-    std::size_t faceCount() const;
+    std::size_t faceCount() const; // alle Flaechen, auch die der Alternativen
 };
 
 struct Model {

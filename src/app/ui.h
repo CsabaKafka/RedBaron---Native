@@ -1,0 +1,77 @@
+// Bildschirme der Oberflaeche. Bewusst ohne SDL, damit sie ohne Fenster pruefbar sind.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "formats/archive.h"
+#include "formats/font.h"
+#include "formats/image.h"
+#include "render/framebuffer.h"
+
+namespace rb {
+
+enum class Key { None, Left, Right, Up, Down, PageUp, PageDown, Home, Enter, Escape, Space, Backspace, Char };
+
+struct Input {
+    enum Type { KeyDown, MouseMove, MouseDown, MouseUp, Wheel } type = KeyDown;
+    Key key = Key::None;
+    char ch = 0;            // bei Key::Char, Grossbuchstabe oder Ziffer
+    double x = 0, y = 0;    // Mausposition im Raster 320x200
+    double dx = 0, dy = 0;  // Mausbewegung im selben Raster
+    int button = 0;         // 1 = links, 3 = rechts
+    double wheel = 0;       // positiv = nach vorn
+};
+
+// Ausgabe eines Bildschirms: 320x200 oder 1280x800 mit Palette.
+struct Canvas {
+    Framebuffer fb;
+    Palette pal{};
+    int scale() const { return fb.width / 320; }
+};
+
+class App;
+
+class Screen {
+public:
+    virtual ~Screen() = default;
+    virtual void input(const Input& in, App& app) = 0;
+    virtual void update(double /*seconds*/) {}
+    virtual void draw(Canvas& c) = 0;
+};
+
+class App {
+public:
+    explicit App(const GameData& g);
+
+    const GameData& data;
+    Font menuFont; // FONT2.FNT
+    Font smallFont; // FONT3.FNT
+
+    void push(std::unique_ptr<Screen> s) { pending_ = std::move(s); }
+    void pop() { popRequested_ = true; }
+    void quit() { stack_.clear(); pending_.reset(); popRequested_ = false; quit_ = true; }
+    bool running() const { return !quit_ && !stack_.empty(); }
+
+    void input(const Input& in);
+    void update(double seconds) { if (running()) stack_.back()->update(seconds); }
+    void draw(Canvas& c) { if (running()) stack_.back()->draw(c); }
+    void applyChanges();
+
+private:
+    std::vector<std::unique_ptr<Screen>> stack_;
+    std::unique_ptr<Screen> pending_;
+    bool popRequested_ = false, quit_ = false;
+};
+
+// Text mit Schatten; Koordinaten im Raster 320x200.
+void label(Canvas& c, const Font& f, const std::string& s, int x, int y, Rgb color);
+// Textzeilen auf dunklem Balken am unteren Bildrand.
+void footer(Canvas& c, const Font& f, const std::vector<std::string>& lines);
+
+std::unique_ptr<Screen> makeMainMenu(App& app);
+std::unique_ptr<Screen> makeSingleMissionMenu(App& app);
+std::unique_ptr<Screen> makeImageViewer(App& app, const std::string& first = {});
+std::unique_ptr<Screen> makeModelViewer(App& app, const std::string& first = {});
+
+} // namespace rb

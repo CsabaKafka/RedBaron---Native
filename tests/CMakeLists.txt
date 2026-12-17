@@ -13,3 +13,8 @@ add_executable(tests_gamedata test_gamedata.cpp)
 target_link_libraries(tests_gamedata PRIVATE rb_test_main)
 add_test(NAME originaldaten COMMAND tests_gamedata)
 set_tests_properties(originaldaten PROPERTIES SKIP_RETURN_CODE 77)
+
+add_executable(tests_ui test_ui.cpp)
+target_link_libraries(tests_ui PRIVATE rb_test_main rb_ui)
+add_test(NAME oberflaeche COMMAND tests_ui)
+set_tests_properties(oberflaeche PROPERTIES SKIP_RETURN_CODE 77)

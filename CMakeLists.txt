@@ -27,6 +27,22 @@ add_library(rb_formats STATIC
   src/formats/png.cpp)
 target_link_libraries(rb_formats PUBLIC rb_options)
 
+add_library(rb_render STATIC
+  src/render/framebuffer.cpp
+  src/render/raster.cpp)
+target_link_libraries(rb_render PUBLIC rb_formats)
+
+# Bildschirme und Befehle, noch ohne SDL
+add_library(rb_ui STATIC
+  src/app/commands.cpp
+  src/app/config.cpp
+  src/app/imageviewer.cpp
+  src/app/menu.cpp
+  src/app/modelviewer.cpp
+  src/app/ui.cpp)
+target_link_libraries(rb_ui PUBLIC rb_render)
+target_compile_definitions(rb_ui PRIVATE "RB_GAME_DIR=\"${RB_GAME_DIR}\"")
+
 include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
 FetchContent_Declare(doctest
@@ -34,9 +50,25 @@ FetchContent_Declare(doctest
   GIT_TAG v2.5.3
   GIT_SHALLOW TRUE
   EXCLUDE_FROM_ALL)
+FetchContent_Declare(SDL3
+  GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+  GIT_TAG release-3.4.22
+  GIT_SHALLOW TRUE
+  EXCLUDE_FROM_ALL)
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_LIBC ON CACHE BOOL "" FORCE)
 set(DOCTEST_WITH_TESTS OFF CACHE BOOL "" FORCE)
 set(DOCTEST_NO_INSTALL ON CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(doctest)
+FetchContent_MakeAvailable(doctest SDL3)
+
+add_executable(redbaron WIN32 src/app/main.cpp)
+target_link_libraries(redbaron PRIVATE rb_ui SDL3::SDL3-static)
+# Vorlage der Einstellungen neben die EXE legen, vorhandene nicht ueberschreiben
+add_custom_command(TARGET redbaron POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/config/redbaron.ini
+          -DDST=$<TARGET_FILE_DIR:redbaron>/redbaron.ini -P ${CMAKE_SOURCE_DIR}/tools/copy_if_missing.cmake)
 
 include(CTest)
 if(BUILD_TESTING)

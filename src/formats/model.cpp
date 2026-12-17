@@ -42,11 +42,12 @@ static Face parseFace(ByteView f, std::size_t at, std::size_t pointCount) {
 
 static Part parsePart(ByteView f, std::size_t at) {
     Part part;
-    part.damageGroup = s16At(f, at, "Bauteil");
+    part.switchId = s16At(f, at, "Bauteil");
     const std::size_t nPoints = u8At(f, at + 3, "Bauteil");
     const std::size_t oPoints = u16At(f, at + 4, "Bauteil");
     const std::size_t nGroups = u8At(f, at + 6, "Bauteil");
     const std::size_t oGroups = u16At(f, at + 8, "Bauteil");
+    part.groupCount = static_cast<std::uint8_t>(nGroups);
     for (std::size_t i = 0; i < nPoints; ++i) {
         const auto o = oPoints + i * 6;
         part.points.push_back({s16At(f, o, "Punkte"), s16At(f, o + 2, "Punkte"), s16At(f, o + 4, "Punkte")});
@@ -57,8 +58,10 @@ static Part parsePart(ByteView f, std::size_t at) {
         if (type == 0) {
             const std::size_t n = u8At(f, o + 1, "Flächengruppe");
             const std::size_t faces = u16At(f, o + 3, "Flächengruppe");
-            for (std::size_t i = 0; i < n; ++i)
+            for (std::size_t i = 0; i < n; ++i) {
                 part.faces.push_back(parseFace(f, faces + i * 8, nPoints));
+                part.faces.back().group = static_cast<std::uint8_t>(g);
+            }
         } else if (type == 1) {
             Disc d{u16At(f, o + 1, "Kreis"), u8At(f, o + 3, "Kreis"), u8At(f, o + 4, "Kreis")};
             if (d.point >= nPoints) throw FormatError("Kreis: Punktindex ungültig");

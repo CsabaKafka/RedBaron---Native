@@ -1,0 +1,139 @@
+#include "app/commands.h"
+
+#include <charconv>
+#include <cstdio>
+
+#include "app/config.h"
+#include "app/ui.h"
+#include "formats/png.h"
+#include "render/raster.h"
+
+namespace rb {
+
+namespace fs = std::filesystem;
+
+const char* const kUsage =
+    "Red Baron Native, Stufe 1\n"
+    "  --export-images <Ordner>              alle Bilder als PNG\n"
+    "  --render-model <Name> <Datei.png>     Modell zeichnen, dazu optional:\n"
+    "      --detail <n>  --yaw <Grad>  --pitch <Grad>  --abstand <Radien>\n"
+    "      --volume | --lose  --draht  --propeller <n>  --schaden <n>  --abzeichen <n>\n"
+    "  --render-screen <menue|einzel|bilder|modelle> <Datei.png> [Name]\n";
+
+bool isInside(const fs::path& p, const fs::path& dir) {
+    auto a = fs::weakly_canonical(fs::absolute(p));
+    const auto d = fs::weakly_canonical(dir);
+    for (;; a = a.parent_path()) {
+        std::error_code ec;
+        if (a == d || fs::equivalent(a, d, ec)) return true;
+        if (a == a.parent_path()) return false;
+    }
+}
+
+namespace {
+
+double number(const std::string& s) {
+    double v = 0;
+    const auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+    if (ec != std::errc{} || end != s.data() + s.size()) throw FormatError("Keine gültige Zahl: " + s);
+    return v;
+}
+
+fs::path outputPath(const std::string& s, const GameData& g) {
+    auto p = pathFromUtf8(s);
+    if (isInside(p, g.folder())) throw FormatError("Ausgabe in den Spieleordner ist nicht erlaubt");
+    return p;
+}
+
+int exportImages(const fs::path& dir, const GameData& g, const std::function<void(const std::string&)>& print) {
+    fs::create_directories(dir);
+    int files = 0, pngs = 0, errors = 0;
+    for (const auto& n : listImages(g))
+        for (auto s : {Source::Volume, Source::Loose}) {
+            if (!g.has(n, s)) continue;
+            try {
+                const auto pal = parsePalette(g.load(defaultPalette(g, n).name));
+                const auto frames = parseImageFile(g.load(n, s));
+                for (std::size_t i = 0; i < frames.size(); ++i) {
+                    char suffix[32] = "";
+                    if (n.ends_with(".BMP")) std::snprintf(suffix, sizeof suffix, "_%02d", static_cast<int>(i));
+                    const auto file = n + (s == Source::Loose ? "_lose" : "") + suffix + ".png";
+                    writePng(dir / file, frames[i].width, frames[i].height, frames[i].pixels, pal);
+                    ++pngs;
+                }
+                ++files;
+            } catch (const FormatError& e) {
+                ++errors;
+                print("FEHLER " + n + ": " + e.what() + "\n");
+            }
+        }
+    print(std::to_string(files) + " Dateien, " + std::to_string(pngs) + " PNG, " + std::to_string(errors) + " Fehler\n");
+    return errors ? 1 : 0;
+}
+
+} // namespace
+
+int runCommand(const std::vector<std::string>& a, const GameData& g,
+               const std::function<void(const std::string&)>& print) {
+    if (a.size() == 2 && a[0] == "--export-images") return exportImages(outputPath(a[1], g), g, print);
+
+    if (a.size() >= 3 && a[0] == "--render-model") {
+        const auto out = outputPath(a[2], g);
+        ModelView v;
+        v.yaw = 2.5;
+        v.pitch = 0.45;
+        v.distance = 2.9;
+        Source s = Source::Auto;
+        int detail = 0;
+        constexpr double rad = 3.14159265358979 / 180;
+        for (std::size_t i = 3; i < a.size(); ++i) {
+            auto next = [&] {
+                if (++i >= a.size()) throw FormatError("Wert fehlt nach " + a[i - 1]);
+                return number(a[i]);
+            };
+            if (a[i] == "--detail") detail = static_cast<int>(next());
+            else if (a[i] == "--yaw") v.yaw = next() * rad;
+            else if (a[i] == "--pitch") v.pitch = next() * rad;
+            else if (a[i] == "--abstand") v.distance = next();
+            else if (a[i] == "--propeller") v.state[0] = static_cast<int>(next());
+            else if (a[i] == "--schaden") v.state[1] = static_cast<int>(next());
+            else if (a[i] == "--abzeichen") v.state[2] = static_cast<int>(next());
+            else if (a[i] == "--volume") s = Source::Volume;
+            else if (a[i] == "--lose") s = Source::Loose;
+            else if (a[i] == "--draht") v.wireframe = true;
+            else throw FormatError("Unbekannte Option: " + a[i]);
+        }
+        const auto m = loadModel(g, a[1], s);
+        const int n = static_cast<int>(m.model.details.size());
+        if (detail < 0 || detail > n) throw FormatError("Detailstufe nicht vorhanden");
+        v.detail = static_cast<std::size_t>(detail ? detail - 1 : n - 1);
+        if (!(v.distance >= 1.05 && v.distance <= 1000)) throw FormatError("Abstand außerhalb 1,05 bis 1000");
+        v.pixelAspect = 1.0; // PNG mit quadratischen Pixeln, Seitenverhaeltnis 4:3
+        Framebuffer fb(1280, 960);
+        const auto pal = parsePalette(g.load("BARON.PAL"));
+        fb.clear(nearestColor(pal, {120, 160, 205}));
+        renderModel(fb, m.model, v);
+        writePng(out, fb.width, fb.height, fb.px, pal);
+        return 0;
+    }
+
+    if (a.size() >= 3 && a[0] == "--render-screen") {
+        const auto out = outputPath(a[2], g);
+        App app(g);
+        const std::string first = a.size() > 3 ? a[3] : "";
+        std::unique_ptr<Screen> s;
+        if (a[1] == "menue") s = makeMainMenu(app);
+        else if (a[1] == "einzel") s = makeSingleMissionMenu(app);
+        else if (a[1] == "bilder") s = makeImageViewer(app, first);
+        else if (a[1] == "modelle") s = makeModelViewer(app, first);
+        else throw FormatError("Unbekannter Bildschirm: " + a[1]);
+        Canvas c;
+        s->draw(c);
+        writePng(out, c.fb.width, c.fb.height, c.fb.px, c.pal);
+        return 0;
+    }
+    print(kUsage);
+    return a.size() == 1 && a[0] == "--help" ? 0 : 2;
+}
+
+} // namespace rb
