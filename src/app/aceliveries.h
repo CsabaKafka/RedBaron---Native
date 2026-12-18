@@ -10,8 +10,8 @@ namespace rb {
 // APLANE.DAT. Gemessen wie bei VIEW AIRPLANES: Kamera an Umriss und Schatten des Screenshots
 // angepasst, dann je Zone die haeufigste Farbe unter ihren Pixeln. Das Original schattiert je
 // Flaeche (mehrere Toene einer Farbreihe je Zone); hier traegt jede Zone ihren haeufigsten Ton.
-// Zone 5 ist nur an der S.E.5a zu sehen (Motorhaube); sie liegt vor Hangar und Baeumen und wurde
-// deshalb ohne Ausblendung des Hintergrunds gemessen.
+// Zone 5 ist nur an der S.E.5a (Motorhaube) und der D.H.2 (Seite der Gondel) zu sehen; sie liegt vor
+// Hangar und Baeumen und wurde deshalb ohne Ausblendung des Hintergrunds gemessen.
 // ANNAHME: Nicht sichtbare Zonen tragen die haeufigste gemessene Farbe des Flugzeugs. Muster
 // innerhalb einer Zone (Udets roter Streifen am Eindecker, Bishops blaue Streifen, das Rot an Balls
 // S.E.5a) liefert nicht die Lackierung, sondern die Abzeichen-Gruppe (marking).
@@ -72,7 +72,7 @@ inline constexpr AceLivery kAceLiveries[] = {
     {"Roderic Stanley Dallas", 7, {99, 90, 99, 95, 90, 95}, -1}, // ps_071 Sopwith Camel, Zone 5 nicht sichtbar
     {"Edward Rickenbacker", 8, {99, 96, 99, 99, 93, 99}, 1}, // ps_072 Spad 13, Zone 2, 5 nicht sichtbar
     {"Frank Luke", 8, {99, 96, 99, 99, 93, 99}, -1}, // ps_073 Spad 13, Zone 2, 5 nicht sichtbar
-    {"Lanoe Hawker", 1, {102, 95, 95, 95, 90, 95}, -1}, // ps_074 Airco D. H. 2, Zone 1, 2, 5 nicht sichtbar
+    {"Lanoe Hawker", 1, {102, 95, 95, 95, 90, 89}, -1}, // ps_074 Airco D. H. 2, Zone 1, 2 nicht sichtbar, Zone 4 und 5 = Gondel
 };
 
 // Belegt (ps_023 bis ps_074): Die Horizontzeile haengt vom Ass ab, nicht vom Flugzeug; innerhalb

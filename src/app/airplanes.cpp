@@ -50,7 +50,7 @@ constexpr Livery kLiveries[] = {
     {"FOKD8", {95, 89, 95, 95, 95, 95}}, // ps_084 Fokker D. VIII, Zone 2, 3, 4, 5 nicht sichtbar
     {"NIEU11", {87, 87, 87, 87, 75, 87}}, // ps_085 Nieuport 11, Zone 1, 2, 5 nicht sichtbar
     {"MORANE", {87, 87, 87, 87, 75, 87}}, // ps_086 Morane Bullet, Zone 0, 1, 3, 5 nicht sichtbar
-    {"AIRCO", {75, 95, 95, 95, 95, 95}}, // ps_087 Airco D. H. 2, Zone 1, 2, 4, 5 nicht sichtbar
+    {"AIRCO", {75, 95, 95, 95, 90, 89}}, // ps_087 Airco D. H. 2, Zone 1, 2 nicht sichtbar, Zone 4 und 5 = Gondel
     {"SOPPUP", {99, 90, 99, 95, 90, 95}}, // ps_088 Sopwith Pup, Zone 5 nicht sichtbar
     {"NIEUPORT", {87, 87, 87, 79, 75, 87}}, // ps_089 Nieuport 17, Zone 1, 5 nicht sichtbar
     {"SPAD_7", {99, 96, 99, 99, 93, 99}}, // ps_090 Spad 7, Zone 2, 5 nicht sichtbar
