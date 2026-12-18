@@ -144,3 +144,32 @@ Namen in der losen Datei mit Leerzeichen („Airco D. H. 2“), im Volume ohne (
 **FTEXT.DAT** **[geprüft]**: n u16-Positionen, gezählt ab Ende der Tabelle (n·2), danach die
 Texte in ASCII. 0 trennt Zeilen; ein Text reicht bis zum nächsten Textanfang. Gleiche Reihenfolge
 wie die Tabelle in FIGHTER.DAT. Das Original ignoriert die Zeilenenden und bricht neu um (ps_004).
+
+## ACE.DAT und APLANE.DAT (Famous Aces)
+Lose 25 Asse (ACE.DAT 13135 Byte), Volume 19. Die losen Dateien gehen vor.
+
+**ACE.DAT** **[geprüft]**: n Datensätze zu 93 Byte, jeder beginnt mit 0xFE; danach 0xFD und der
+Textteil. n steht nicht in der Datei, es ist die Zahl der 0xFE-Datensätze.
+- u8 Seite (0 deutsch, 1 alliiert), u8 Nation (ANNAHME: 0 D, 1 GB, 2 F, 4 Kanada, 5 USA),
+  u8 Abschüsse, u16 Position des Textblocks (ab dem Byte nach 0xFD)
+- 87 Byte Laufbahn, vermutlich Paare (Einheit, Flugzeugnummer) je Monat, 0xFF = keine Angabe,
+  am Ende 7 Byte ungedeutet (Daten?)
+- Textblock: genau 11 nullterminierte Zeichenketten: Name, Kurzname (für den Titel „VON
+  RICHTHOFEN'S PLANES“), 7 Zeilen Lebenslauf (auch leere), 2 Zeilen für den Dogfight
+- Porträt: Bild n in HEADS.BMP (lose Datei mit 27 Bildern, belegt an Richthofen 0, Udet 1,
+  Hawker 15, Dallas 24; die Volume-HEADS.BMP hat nur 21)
+
+**APLANE.DAT** **[geprüft]**: n u16-Positionen (ab Ende der Tabelle), gleiche Reihenfolge wie
+ACE.DAT. Je Ass Flugzeuge aus u8 Flugzeugnummer, nullterminierten Zeilen und 0xFD; ein weiteres
+0xFD beendet das Ass.
+
+**Flugzeugnummer**: 0..11 die alliierten Jäger, 18..27 die deutschen, jeweils in der Reihenfolge
+der Tabelle in FIGHTER.DAT (deutsch: Nummer − 6). Belegt durch alle Texte in APLANE.DAT (z. B.
+Mannock 2 = Nieuport 17, 6 = S.E.5a; Richthofen 20 = Albatros D.III). ANNAHME: 12..17 sind die
+alliierten Zwei- und Mehrsitzer.
+
+**Reihenfolge der Liste** (ps_017 bis ps_022): erst deutsch, dann alliiert, je Seite Auswahlsortieren
+nach Abschüssen absteigend, bei Gleichstand gewinnt der letzte gleiche Wert. Erklärt beide
+Gleichstände der Screenshots.
+
+**Lackierung der Ass-Flugzeuge**: nicht in diesen Dateien. Quelle noch unbekannt.

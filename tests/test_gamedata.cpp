@@ -7,6 +7,7 @@
 #include <set>
 
 #include "formats/archive.h"
+#include "formats/aces.h"
 #include "formats/chunk.h"
 #include "formats/fighters.h"
 #include "formats/font.h"
@@ -187,4 +188,47 @@ TEST_CASE("FIGHTER.DAT/FTEXT.DAT: 22 Flugzeuge lose, 17 im Volume, Text wie im S
     CHECK(wrapText(f3, loose[10].text, 233)[1] != "the awkward Fokker E.IIIs, but by late 1916, the");
     for (const auto& p : loose)
         for (char ch : p.text) CHECK(static_cast<unsigned char>(ch) < 128); // reines ASCII
+}
+
+TEST_CASE("ACE.DAT/APLANE.DAT: 25 Asse lose, 19 im Volume, Liste wie ps_017 bis ps_022") {
+    const auto aces = parseAces(game().load("ACE.DAT", Source::Loose), game().load("APLANE.DAT", Source::Loose));
+    REQUIRE(aces.size() == 25u);
+    CHECK(parseAces(game().load("ACE.DAT", Source::Volume), game().load("APLANE.DAT", Source::Volume)).size() == 19u);
+    // Reihenfolge und Abschuesse wie in den Screenshots (ps_017 bis ps_022)
+    const std::vector<std::pair<std::string, int>> expected{
+        {"Manfred von Richthofen", 80}, {"Ernst Udet", 62}, {"Erich Loewenhardt", 53}, {"Werner Voss", 48},
+        {"Rudolf Berthold", 44}, {"Lothar von Richthofen", 40}, {"Oswald Boelcke", 40}, {"Ritter von Schleich", 35},
+        {"Karl Degelow", 30}, {"Hermann Goering", 22}, {"Max Immelmann", 17}, {"Rene Fonck", 75},
+        {"Edward Mannock", 73}, {"William Bishop", 72}, {"Raymond Collishaw", 60}, {"James McCudden", 57},
+        {"Donald Maclaren", 54}, {"Georges Guynemer", 54}, {"William George Barker", 52},
+        {"Charles Nungesser", 45}, {"Albert Ball", 44}, {"Roderic Stanley Dallas", 32},
+        {"Edward Rickenbacker", 26}, {"Frank Luke", 21}, {"Lanoe Hawker", 9}};
+    const auto order = aceListOrder(aces);
+    REQUIRE(order.size() == expected.size());
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        INFO(i);
+        CHECK(aces[order[i]].name == expected[i].first);
+        CHECK(aces[order[i]].kills == expected[i].second);
+    }
+    CHECK(aces[0].shortName == "von Richthofen");
+    CHECK(aces[0].bio[0] == "Due to the mystique of his scarlet plane, the Allied pilots");
+    // Flugzeuge: Richthofen D.III, D.V, Dr.I (Texte und ps_023 bis ps_025); Mannock Nieuport 17, S.E.5a
+    const auto fighters = parseFighters(game().load("FIGHTER.DAT", Source::Loose), game().load("FTEXT.DAT", Source::Loose));
+    auto planeNames = [&](std::size_t ace) {
+        std::vector<std::string> v;
+        for (const auto& p : aces[ace].planes) {
+            const int f = fighterIndex(p.type);
+            REQUIRE(f >= 0);
+            REQUIRE(f < static_cast<int>(fighters.size()));
+            v.push_back(fighters[static_cast<std::size_t>(f)].name);
+        }
+        return v;
+    };
+    CHECK(planeNames(0) == std::vector<std::string>{"Albatros D. III", "Albatros D. Va", "Fokker Dr. I"});
+    CHECK(planeNames(11) == std::vector<std::string>{"Nieuport 17", "S. E. 5a"});
+    CHECK(aces[0].planes[0].lines[0] == "After taking command of Jasta 11, von Richthofen");
+    for (std::size_t i = 0; i < aces.size(); ++i) {
+        CHECK_FALSE(aces[i].planes.empty());
+        (void)planeNames(i); // jede Flugzeugnummer gehoert zu einem Jaeger
+    }
 }

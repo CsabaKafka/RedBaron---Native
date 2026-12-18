@@ -21,6 +21,7 @@ add_library(rb_formats STATIC
   src/formats/archive.cpp
   src/formats/bytes.cpp
   src/formats/chunk.cpp
+  src/formats/aces.cpp
   src/formats/fighters.cpp
   src/formats/font.cpp
   src/formats/image.cpp

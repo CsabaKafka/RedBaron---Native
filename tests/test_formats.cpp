@@ -3,6 +3,7 @@
 
 #include <cstring>
 
+#include "formats/aces.h"
 #include "formats/chunk.h"
 #include "formats/fighters.h"
 #include "formats/font.h"
@@ -228,4 +229,104 @@ TEST_CASE("PNG: Aufbau und Groessenpruefung") {
     const auto png = encodePng(3, 2, px, pal);
     CHECK(std::memcmp(png.data() + 1, "PNG", 3) == 0);
     CHECK_THROWS_AS(encodePng(3, 3, px, pal), FormatError);
+}
+
+namespace {
+// Zwei Asse: deutsch (5 Abschuesse) und alliiert (7), Texte und Flugzeuge.
+void putStr(Bytes& b, const std::string& s) {
+    for (char ch : s) b.push_back(static_cast<std::uint8_t>(ch));
+    b.push_back(0);
+}
+Bytes tinyAces() {
+    Bytes b;
+    const std::uint8_t side[] = {0, 1}, kills[] = {5, 7};
+    Bytes text;
+    std::vector<std::size_t> at;
+    for (int i = 0; i < 2; ++i) {
+        at.push_back(text.size());
+        putStr(text, i ? "Bert B" : "Anton A");
+        putStr(text, i ? "B" : "A");
+        for (int l = 0; l < 7; ++l) putStr(text, l == 0 ? "Bio" + std::to_string(i) : "");
+        putStr(text, "T1");
+        putStr(text, "T2");
+    }
+    for (int i = 0; i < 2; ++i) {
+        b.push_back(0xFE);
+        b.push_back(side[i]);
+        b.push_back(1);
+        b.push_back(kills[i]);
+        put16(b, static_cast<unsigned>(at[static_cast<std::size_t>(i)]));
+        b.resize(b.size() + 87, 0xFF);
+    }
+    b.push_back(0xFD);
+    b.insert(b.end(), text.begin(), text.end());
+    return b;
+}
+Bytes tinyAcePlanes() {
+    Bytes p;
+    put16(p, 0);
+    put16(p, 0);
+    Bytes body;
+    body.push_back(20);
+    putStr(body, "Zeile 1");
+    putStr(body, "");
+    body.push_back(0xFD);
+    body.push_back(18);
+    putStr(body, "Zweites");
+    body.push_back(0xFD);
+    body.push_back(0xFD);
+    const auto second = body.size();
+    body.push_back(6);
+    putStr(body, "Alliiert");
+    body.push_back(0xFD);
+    body.push_back(0xFD);
+    p[2] = static_cast<std::uint8_t>(second);
+    p.insert(p.end(), body.begin(), body.end());
+    return p;
+}
+} // namespace
+
+TEST_CASE("ACE.DAT und APLANE.DAT: Asse, Texte, Flugzeuge, Reihenfolge, defekte Dateien") {
+    const auto a = tinyAces(), p = tinyAcePlanes();
+    const auto v = parseAces(a, p);
+    REQUIRE(v.size() == 2u);
+    CHECK(v[0].name == "Anton A");
+    CHECK(v[0].shortName == "A");
+    CHECK(v[0].side == 0);
+    CHECK(v[0].kills == 5);
+    CHECK(v[0].bio[0] == "Bio0");
+    CHECK(v[0].bio[6].empty());
+    CHECK(v[1].taunt[1] == "T2");
+    REQUIRE(v[0].planes.size() == 2u);
+    CHECK(v[0].planes[0].type == 20);
+    CHECK(v[0].planes[0].lines == std::vector<std::string>{"Zeile 1", ""});
+    CHECK(v[0].planes[1].type == 18);
+    REQUIRE(v[1].planes.size() == 1u);
+    CHECK(v[1].planes[0].lines == std::vector<std::string>{"Alliiert"});
+    CHECK(fighterIndex(6) == 6);
+    CHECK(fighterIndex(12) == -1);
+    CHECK(fighterIndex(17) == -1);
+    CHECK(fighterIndex(18) == 12);
+    CHECK(fighterIndex(27) == 21);
+    CHECK(fighterIndex(28) == -1);
+    CHECK(aceListOrder(v) == std::vector<std::size_t>{0, 1});
+
+    // Gleichstand: Auswahlsortieren mit Tausch, bei gleichen Werten gewinnt der letzte. Von Hand:
+    // [0,2,3,4] -> 3 nach vorn: [3,2,0,4] -> unter 2 und 0 (je 40) gewinnt 0: [3,0,2,4].
+    std::vector<Ace> s(5);
+    const std::uint8_t k[] = {40, 10, 40, 50, 10};
+    for (std::size_t i = 0; i < 5; ++i) s[i].kills = k[i];
+    s[1].side = 1;
+    CHECK(aceListOrder(s) == std::vector<std::size_t>{3, 0, 2, 4, 1});
+
+    for (std::size_t n = 0; n < a.size(); ++n) CHECK_THROWS_AS(parseAces(ByteView(a).first(n), p), FormatError);
+    for (std::size_t n = 0; n < p.size(); ++n) CHECK_THROWS_AS(parseAces(a, ByteView(p).first(n)), FormatError);
+    unsigned seed = 11;
+    auto rnd = [&] { seed = seed * 1103515245u + 12345u; return seed >> 16; };
+    for (int i = 0; i < 5000; ++i) {
+        auto x = a, y = p;
+        x[rnd() % x.size()] = static_cast<std::uint8_t>(rnd());
+        y[rnd() % y.size()] = static_cast<std::uint8_t>(rnd());
+        try { (void)parseAces(x, y); } catch (const FormatError&) {}
+    }
 }
