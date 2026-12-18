@@ -32,9 +32,10 @@ Daneben liegt `redbaron.ini`:
 Überall: **Alt+Enter** schaltet das Vollbild um, **Esc** geht zurück.
 
 ### Menü
-Nachbau des Originalmenüs. Bedienung mit der Maus: Der Knopf unter dem Mauszeiger wird
-hervorgehoben, Linksklick löst aus, Rechtsklick geht aus dem Untermenü zurück. Mit der Tastatur
-wählen die Pfeiltasten einen Knopf, Enter löst aus.
+Nachbau des Originalmenüs. Pfeiltasten wählen einen Knopf, Enter oder Leertaste lösen ihn aus,
+ebenso ein Linksklick. Anders als im Original wird auch der Knopf unter dem Mauszeiger
+hervorgehoben. Esc und Rechtsklick gehen eine Ebene zurück (im Original springt Esc direkt ins
+Hauptmenü).
 
 | Knopf oder Taste | Wirkung |
 |---|---|

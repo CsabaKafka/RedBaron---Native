@@ -71,6 +71,7 @@ public:
             if (in.type != Input::MouseMove) return;
         }
         if (in.type == Input::MouseMove || in.type == Input::MouseDown) {
+            // Bewusste Abweichung (Wunsch des Nutzers): Das Original hebt beim Darueberfahren nichts hervor.
             hot_ = buttonAt(mouseX_, mouseY_);
             if (in.type == Input::MouseDown && in.button == 1 && hot_ >= 0) choose(app);
             if (in.type == Input::MouseDown && in.button == 3) layout_.back(app);
@@ -84,7 +85,7 @@ public:
             case Key::Space:
                 if (hot_ >= 0) choose(app);
                 break;
-            case Key::Escape: layout_.back(app); break;
+            case Key::Escape: layout_.back(app); break; // eine Ebene zurueck, s. docs/OFFEN.md
             case Key::F2: app.push(makeImageViewer(app)); break;
             default: break;
             }
@@ -116,8 +117,9 @@ private:
         return -1;
     }
 
-    // Tastatur: naechster Knopf in der Richtung. ANNAHME: Ob das Original Pfeiltasten kennt, ist
-    // nicht belegt; ohne Auswahl waehlt die erste Pfeiltaste den ersten Knopf.
+    // Pfeiltasten waehlen den Knopf, Enter und Leertaste loesen aus wie ein Linksklick (Angabe des
+    // Nutzers zum Original). ANNAHME: Welcher Knopf in welcher Richtung folgt und dass ohne Auswahl
+    // die erste Pfeiltaste den ersten Knopf waehlt, ist nicht belegt.
     void move(int dx, int dy) {
         if (layout_.buttons.empty()) return;
         if (hot_ < 0) {

@@ -127,6 +127,22 @@ TEST_CASE("Hauptmenue: Untermenue, Hinweis, Bildbetrachter auf F2, Flugzeuge, Be
     a.input(mouse(Input::MouseDown, 230, 170)); // RETURN TO MAIN
     a.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(a) == menu);
+    // Tastatur im Untermenue: Leertaste loest aus wie Enter, Esc geht je eine Ebene zurueck.
+    a.input(key(Key::Down));  // DOGFIGHT A FAMOUS ACE
+    a.input(key(Key::Down));  // FLY SINGLE MISSION
+    a.input(key(Key::Space));
+    CHECK(shot(a) == sub);
+    a.input(key(Key::Down));  // FLY A HISTORIC MISSION
+    const auto selected = shot(a);
+    CHECK(selected != sub);
+    a.input(key(Key::Space)); // Hinweis
+    CHECK(shot(a) != selected);
+    a.input(key(Key::Escape));
+    CHECK(shot(a) == selected);
+    a.input(key(Key::Escape));
+    REQUIRE(a.running());
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == menu);
     a.input(key(Key::F2));
     CHECK_FALSE(a.drawsCursor()); // Bildbetrachter
     a.input(key(Key::Escape));
