@@ -141,18 +141,19 @@ constexpr int kTextX = 67, kTextY = 146, kLineStep = 6;
 constexpr int kWrapWidth = kTextBox.x1 - 2 - kTextX + 1; // bis zum Innenrand
 
 constexpr int kSceneBottom = 139;
-// Pfeilraute (ps_006 bis ps_013, Fokker Eindecker): Jeder Klick auf links/rechts laesst die Kamera
-// um etwa 7,3 Grad um das Flugzeug kreisen (gemessen: 3 Klicks rechts = 7,1/13,8/21,9 Grad), die
-// Landschaft dreht mit. Im Original zoomen hoch/runter (ps_011: runter vergroessert den Abstand um
-// den Faktor 1,21). Abweichung auf Wunsch des Nutzers: hoch/runter bewegen die Kamera wie in der
-// ersten Fassung auf einer Kreisbahn nach oben oder unten, sie blickt dabei weiter auf das
-// Flugzeug; der Horizont wandert mit. Wunsch des Nutzers: gleitend, solange der Pfeil gedrueckt
-// ist und der Mauszeiger darauf bleibt. ANNAHME (Werte der ersten Fassung): 0,5 Bogenmass je
-// Sekunde, von 0,1 unter bis 0,6 ueber der Anfangsneigung. Links/rechts loesen wie die Knoepfe beim
-// Loslassen einen Schritt aus.
+// Pfeilraute im Original (ps_006 bis ps_013, Fokker Eindecker): Jeder Klick auf links/rechts laesst
+// die Kamera um etwa 7,3 Grad um das Flugzeug kreisen (gemessen: 3 Klicks rechts = 7,1/13,8/21,9
+// Grad), die Landschaft dreht mit; hoch/runter zoomen (ps_011: runter vergroessert den Abstand um
+// den Faktor 1,21).
+// Abweichung auf Wunsch des Nutzers, wie in der ersten Fassung: Die Kamera gleitet, solange ein
+// Pfeil gedrueckt ist und der Mauszeiger darauf bleibt. Links/rechts kreist sie um das Flugzeug,
+// hoch/runter faehrt sie auf einer Kreisbahn nach oben oder unten und blickt dabei weiter auf das
+// Flugzeug; der Horizont wandert mit. Kein Zoom. ANNAHME (Werte der ersten Fassung): kreisen 1,5
+// Bogenmass je Sekunde, heben/senken 0,5 Bogenmass je Sekunde von 0,1 unter bis 0,6 ueber der
+// Anfangsneigung.
 // Belegt (Nutzer): Die Kamera bleibt auch beim erneuten Oeffnen von VIEW AIRPLANES stehen, die
 // Anfangsansicht gibt es nur nach dem Spielstart (App::airplaneCamera).
-constexpr double kStepAngle = 0.1274; // 7,3 Grad
+constexpr double kTurnSpeed = 1.5;
 constexpr double kTiltMin = -0.1, kTiltMax = 0.6, kTiltSpeed = 0.5;
 
 // ANNAHME: Flugzeuge ohne ausgewertete Screenshots tragen die Farben der Spad 7.
@@ -209,11 +210,17 @@ public:
     bool drawsCursor() const override { return true; }
     // Belegt (ps_006 = ps_007 nach 10 Sekunden): Im Original bewegt sich ohne Eingabe nichts.
     // Ausnahme: Kamera heben oder senken, solange der Pfeil gedrueckt ist.
-    bool animating() const override { return rotating_ || tiltDirection() != 0; }
+    bool animating() const override { return rotating_ || heldArrow() >= 0; }
 
     void update(double s) override {
         if (rotating_) heading_ += s * kOrbitSpeed;
-        if (const int d = tiltDirection(); d != 0) tilt_ = std::clamp(tilt_ + d * s * kTiltSpeed, kTiltMin, kTiltMax);
+        switch (heldArrow()) {
+        case ArrowLeft: heading_ += s * kTurnSpeed; break;
+        case ArrowRight: heading_ -= s * kTurnSpeed; break;
+        case ArrowUp: tilt_ = std::min(kTiltMax, tilt_ + s * kTiltSpeed); break;
+        case ArrowDown: tilt_ = std::max(kTiltMin, tilt_ - s * kTiltSpeed); break;
+        default: break;
+        }
     }
 
     void input(const Input& in, App& app) override {
@@ -238,7 +245,6 @@ public:
             break;
         case Input::MouseUp:
             if (in.button == 1) {
-                if (arrow_ >= 0 && arrow_ == arrowAt(mouseX_, mouseY_)) step(arrow_);
                 arrow_ = -1;
                 const bool same = pressed_ >= 0 && pressed_ == hot_;
                 pressed_ = -1;
@@ -324,18 +330,10 @@ private:
         return -1;
     }
 
-    // +1 hoch, -1 runter, 0 keine Bewegung: Pfeil gedrueckt und Mauszeiger noch darauf.
-    int tiltDirection() const {
-        if (!mouseSeen_ || (arrow_ != ArrowUp && arrow_ != ArrowDown) || arrowAt(mouseX_, mouseY_) != arrow_) return 0;
-        return arrow_ == ArrowUp ? 1 : -1;
-    }
-
-    void step(int arrow) {
-        switch (arrow) {
-        case ArrowLeft: heading_ += kStepAngle; break;
-        case ArrowRight: heading_ -= kStepAngle; break;
-        default: break;
-        }
+    // Gedrueckter Pfeil, solange der Mauszeiger darauf bleibt; sonst -1.
+    int heldArrow() const {
+        if (!mouseSeen_ || arrow_ < 0 || arrowAt(mouseX_, mouseY_) != arrow_) return -1;
+        return arrow_;
     }
 
     void select(int i, App& app) {
@@ -382,7 +380,7 @@ private:
     // ps_005 (Nieuport 11) ermittelt, Mittelwert beider. Beide passen mit fast denselben Werten in
     // Modellradien: Das Original stellt die Kamera offenbar im Verhaeltnis zur Groesse auf.
     // Pfeilraute links/rechts und ROTATE lassen die Kamera um das Flugzeug kreisen, hoch/runter
-    // heben oder senken sie gleitend (siehe kStepAngle). Die Projektionsmitte bleibt fest, die Augenhoehe
+    // heben oder senken sie (siehe kTurnSpeed). Die Projektionsmitte bleibt fest, die Augenhoehe
     // waechst mit der Neigung, so bleibt das Flugzeug im Blick.
     GroundView camera() const {
         GroundView v;

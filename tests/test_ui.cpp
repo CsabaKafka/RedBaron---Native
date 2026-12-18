@@ -50,6 +50,15 @@ void click(App& a, double x, double y) {
     a.input(mouse(Input::MouseDown, x, y));
     if (a.running()) a.input(mouse(Input::MouseUp, x, y));
 }
+// Pfeil der Pfeilraute gedrueckt halten: Die Kamera gleitet, solange er gedrueckt ist.
+void hold(App& a, double x, double y, double seconds) {
+    a.input(mouse(Input::MouseDown, x, y));
+    CHECK(a.animating());
+    a.update(seconds);
+    a.input(mouse(Input::MouseUp, x, y));
+    CHECK_FALSE(a.animating());
+    a.input(mouse(Input::MouseLeave, 0, 0));
+}
 Bytes shot(App& a) {
     Canvas c;
     a.draw(c);
@@ -279,39 +288,28 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     b.input(key(Key::PageDown));
     CHECK(shot(b) == first);
 
-    // Pfeilraute: jeder Klick ein Schritt, ohne Eingabe bewegt sich nichts (wie ps_006/ps_007).
-    b.input(mouse(Input::MouseDown, 43, 159)); // rechts
-    CHECK_FALSE(b.animating());
-    b.input(mouse(Input::MouseUp, 43, 159));
+    // Pfeilraute: Die Kamera gleitet, solange ein Pfeil gedrueckt ist (Wunsch des Nutzers; im
+    // Original je Klick ein Schritt, hoch/runter Zoom). Ein kurzer Klick ohne Zeit dazwischen
+    // bewegt nichts, ohne Eingabe bewegt sich nichts (wie ps_006/ps_007).
+    click(b, 43, 159);
+    click(b, 35, 167);
     b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == first);
+    hold(b, 43, 159, 0.1); // rechts
     const auto right = shot(b);
     CHECK(right != first);
     b.update(5.0);
     CHECK(shot(b) == right);
-    click(b, 27, 159); // links: zurueck
-    b.input(mouse(Input::MouseLeave, 0, 0));
+    hold(b, 27, 159, 0.1); // links: zurueck
     CHECK(shot(b) == first);
-    // Hoch/runter: Kamera gleitet, solange der Pfeil gedrueckt ist (Wunsch des Nutzers; im Original
-    // Zoom). Ein kurzer Klick ohne Zeit dazwischen bewegt nichts.
-    click(b, 35, 167);
-    b.input(mouse(Input::MouseLeave, 0, 0));
-    CHECK(shot(b) == first);
-    auto hold = [&b](int x, int y, double seconds) {
-        b.input(mouse(Input::MouseDown, x, y));
-        CHECK(b.animating());
-        b.update(seconds);
-        b.input(mouse(Input::MouseUp, x, y));
-        CHECK_FALSE(b.animating());
-        b.input(mouse(Input::MouseLeave, 0, 0));
-    };
-    hold(35, 167, 0.1); // runter
+    hold(b, 35, 167, 0.1); // runter
     CHECK(shot(b) != first);
-    hold(35, 151, 0.1); // hoch: wieder zurueck
+    hold(b, 35, 151, 0.1); // hoch: wieder zurueck
     CHECK(shot(b) == first);
-    hold(35, 151, 2.0); // hoch bis zur Grenze
+    hold(b, 35, 151, 2.0); // hoch bis zur Grenze
     const auto top = shot(b);
     CHECK(top != first);
-    hold(35, 151, 1.0);
+    hold(b, 35, 151, 1.0);
     CHECK(shot(b) == top);
     b.input(mouse(Input::MouseDown, 35, 167)); // Mauszeiger verlaesst den Pfeil: Bewegung endet
     b.input(mouse(Input::MouseMove, 80, 120));
@@ -320,20 +318,15 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     b.input(mouse(Input::MouseUp, 80, 120));
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) == top);
-    hold(35, 167, 1.2); // von 0,6 zurueck auf 0
-    CHECK(shot(b) == first);
-    b.input(mouse(Input::MouseDown, 43, 159)); // gedrueckt und daneben losgelassen: nichts
-    b.input(mouse(Input::MouseUp, 80, 120));
-    b.input(mouse(Input::MouseLeave, 0, 0));
+    hold(b, 35, 167, 1.2); // von 0,6 zurueck auf 0
     CHECK(shot(b) == first);
     // Die Kameraposition bleibt beim Blaettern erhalten (Angabe des Nutzers zum Original).
-    click(b, 43, 159);
+    hold(b, 43, 159, 0.1);
     click(b, 160, 186); // NEXT
     click(b, 55, 186);  // PREVIOUS
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) == right);
-    click(b, 27, 159);
-    b.input(mouse(Input::MouseLeave, 0, 0));
+    hold(b, 27, 159, 0.1);
     CHECK(shot(b) == first);
 
     // ROTATE: Kamera kreist, bis der Knopf erneut gedrueckt wird; A schaltet ebenso.
@@ -392,11 +385,11 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
 
 TEST_CASE("VIEW WHOSE AIRPLANES?: Seiten, CANCEL, Famous Aces, Kamera bleibt in der Sitzung") {
     using P = std::pair<double, double>;
-    auto fresh = [](const char* plane, int rightClicks) {
+    auto fresh = [](const char* plane, int rightHolds) {
         App c(game());
         c.push(makeAirplaneViewer(c, plane));
         c.applyChanges();
-        for (int i = 0; i < rightClicks; ++i) click(c, 43, 159);
+        for (int i = 0; i < rightHolds; ++i) hold(c, 43, 159, 0.1);
         c.input(mouse(Input::MouseLeave, 0, 0));
         return shot(c);
     };
@@ -448,7 +441,7 @@ TEST_CASE("VIEW WHOSE AIRPLANES?: Seiten, CANCEL, Famous Aces, Kamera bleibt in 
 
     // BACK fuehrt zur Auswahl zurueck (Wunsch des Nutzers). Die Kamera bleibt erhalten (Angabe
     // des Nutzers: Anfangsansicht nur nach Neustart), auch ueber das Hauptmenue hinweg.
-    click(a, 43, 159); // rechts
+    hold(a, 43, 159, 0.1); // rechts
     click(a, 264, 186); // BACK
     a.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(a) == dialog);
