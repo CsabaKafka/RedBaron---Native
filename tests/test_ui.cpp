@@ -340,17 +340,29 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     CHECK_FALSE(b.animating());
     b.input(key(Key::Left));
     CHECK(b.takeMouseWarp() == P{264.5, 186.5});
-    b.input(key(Key::Enter)); // CONTINUE: zurueck ins Hauptmenue
+    b.input(key(Key::Enter)); // CONTINUE: zurueck zur Auswahl (Wunsch des Nutzers)
     REQUIRE(b.running());
     b.input(mouse(Input::MouseLeave, 0, 0));
     App c(game());
     c.push(makeMainMenu(c));
     c.applyChanges();
-    CHECK(shot(b) == shot(c));
-    click(b, 80, 106);
+    const auto menu = shot(c);
+    click(c, 80, 106);
+    c.input(mouse(Input::MouseLeave, 0, 0));
+    const auto dialog = shot(c);
+    CHECK(shot(b) == dialog);
+    click(b, 150, 78); // German Air Service, Esc fuehrt ebenso zurueck
     b.input(key(Key::Escape));
     b.input(mouse(Input::MouseLeave, 0, 0));
-    CHECK(shot(b) == shot(c));
+    CHECK(shot(b) == dialog);
+    click(b, 150, 78); // Rechtsklick ebenso
+    b.input(mouse(Input::MouseDown, 160, 60, 3));
+    b.input(mouse(Input::MouseUp, 160, 60, 3));
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == dialog);
+    b.input(key(Key::Escape)); // aus der Auswahl ins Hauptmenue
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == menu);
 }
 
 TEST_CASE("VIEW WHOSE AIRPLANES?: Seiten, CANCEL, Famous Aces, Kamera bleibt in der Sitzung") {
@@ -408,9 +420,13 @@ TEST_CASE("VIEW WHOSE AIRPLANES?: Seiten, CANCEL, Famous Aces, Kamera bleibt in 
     }
     CHECK(seen.size() == 12u);
 
-    // Die Kamera bleibt nach CONTINUE erhalten (Angabe des Nutzers: Anfangsansicht nur nach Neustart).
+    // CONTINUE fuehrt zur Auswahl zurueck (Wunsch des Nutzers). Die Kamera bleibt erhalten (Angabe
+    // des Nutzers: Anfangsansicht nur nach Neustart), auch ueber das Hauptmenue hinweg.
     click(a, 43, 159); // rechts
     click(a, 264, 186); // CONTINUE
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == dialog);
+    click(a, 149, 140); // CANCEL
     a.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(a) == menu);
     click(a, 80, 106);

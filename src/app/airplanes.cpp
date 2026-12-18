@@ -167,7 +167,7 @@ class AirplaneViewer : public Screen {
 public:
     // fighters: FIGHTER.DAT/FTEXT.DAT; gezeigt werden die Flugzeuge der Seite force in der Reihenfolge
     // der Tabelle. Belegt (ps_016 = ps_006): German Air Service beginnt mit der Fokker Eindecker, dem
-    // ersten Eintrag dieser Seite. ANNAHME: Royal Flying Corps beginnt ebenso mit dem ersten (Morane).
+    // ersten Eintrag dieser Seite. Belegt (Nutzer): Royal Flying Corps beginnt mit der Morane Bullet.
     AirplaneViewer(App& app, std::vector<Fighter> fighters, AirForce force, const AirplaneOptions& opt)
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
@@ -242,7 +242,7 @@ public:
             case Key::Space:
                 if (hot_ >= 0) choose(hot_, app);
                 break;
-            case Key::Escape: app.pop(); break; // ANNAHME: wie CONTINUE
+            case Key::Escape: app.pop(); break; // ANNAHME: wie CONTINUE, zurueck zur Auswahl
             case Key::PageUp: choose(Previous, app); break;
             case Key::PageDown: choose(Next, app); break;
             case Key::Char:
@@ -324,7 +324,8 @@ private:
 
     void choose(int i, App& app) {
         const int n = static_cast<int>(list_.size());
-        // ANNAHME: Die Liste laeuft im Kreis; CONTINUE fuehrt zurueck ins Hauptmenue.
+        // ANNAHME: Die Liste laeuft im Kreis. CONTINUE fuehrt zurueck zum Auswahldialog
+        // (Wunsch des Nutzers; im Original ins Hauptmenue).
         if (i == Previous) show((current_ + n - 1) % n);
         if (i == Next) show((current_ + 1) % n);
         if (i == Continue) app.pop();
@@ -598,18 +599,22 @@ private:
         app.warpMouse(mouseX_ + 0.5, mouseY_ + 0.5);
     }
 
-    // ANNAHME: Der Dialog weicht dem Betrachter; CONTINUE fuehrt danach ins Hauptmenue zurueck.
+    // Im Original fuehrt CONTINUE aus dem Betrachter ins Hauptmenue (Angabe des Nutzers).
+    // Abweichung auf Wunsch des Nutzers: Der Dialog bleibt darunter liegen, CONTINUE kehrt hierher
+    // zurueck. CANCEL fuehrt ins Hauptmenue, die vorige Ebene.
     void choose(int i, App& app) {
         if (i == Aces) {
-            message_ = true; // Inhalt im Original noch nicht erfasst (docs/OFFEN.md)
+            // Im Original eine Liste der Asse (Angabe des Nutzers); folgt mit Screenshots.
+            message_ = true;
             return;
         }
-        app.pop();
-        if (i == German || i == Royal) {
-            AirplaneOptions o;
-            o.force = i == German ? AirForce::Central : AirForce::Allied;
-            app.push(makeAirplaneViewer(app, o));
-        }
+        if (i == Cancel) return app.pop();
+        AirplaneOptions o;
+        o.force = i == German ? AirForce::Central : AirForce::Allied;
+        app.push(makeAirplaneViewer(app, o));
+        // Bei der Rueckkehr gilt erst die naechste Mausbewegung, nicht die alte Lage.
+        hot_ = pressed_ = -1;
+        mouseSeen_ = false;
     }
 
     Font font_;             // FONT1.FNT, Knopfschrift
