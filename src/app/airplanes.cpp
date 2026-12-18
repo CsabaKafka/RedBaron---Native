@@ -146,13 +146,14 @@ constexpr int kSceneBottom = 139;
 // Landschaft dreht mit. Im Original zoomen hoch/runter (ps_011: runter vergroessert den Abstand um
 // den Faktor 1,21). Abweichung auf Wunsch des Nutzers: hoch/runter bewegen die Kamera wie in der
 // ersten Fassung auf einer Kreisbahn nach oben oder unten, sie blickt dabei weiter auf das
-// Flugzeug; der Horizont wandert mit. ANNAHME: je Klick derselbe Winkel wie links/rechts,
-// hoechstens 1 Schritt nach unten und 5 nach oben; ausgeloest wird wie bei den Knoepfen beim
-// Loslassen.
+// Flugzeug; der Horizont wandert mit. Wunsch des Nutzers: gleitend, solange der Pfeil gedrueckt
+// ist und der Mauszeiger darauf bleibt. ANNAHME (Werte der ersten Fassung): 0,5 Bogenmass je
+// Sekunde, von 0,1 unter bis 0,6 ueber der Anfangsneigung. Links/rechts loesen wie die Knoepfe beim
+// Loslassen einen Schritt aus.
 // Belegt (Nutzer): Die Kamera bleibt auch beim erneuten Oeffnen von VIEW AIRPLANES stehen, die
 // Anfangsansicht gibt es nur nach dem Spielstart (App::airplaneCamera).
 constexpr double kStepAngle = 0.1274; // 7,3 Grad
-constexpr int kTiltMin = -1, kTiltMax = 5;
+constexpr double kTiltMin = -0.1, kTiltMax = 0.6, kTiltSpeed = 0.5;
 
 // ANNAHME: Flugzeuge ohne ausgewertete Screenshots tragen die Farben der Spad 7.
 constexpr std::array<std::uint8_t, 6> kDefaultZones{99, 96, 99, 99, 98, 98};
@@ -207,10 +208,12 @@ public:
 
     bool drawsCursor() const override { return true; }
     // Belegt (ps_006 = ps_007 nach 10 Sekunden): Im Original bewegt sich ohne Eingabe nichts.
-    bool animating() const override { return rotating_; }
+    // Ausnahme: Kamera heben oder senken, solange der Pfeil gedrueckt ist.
+    bool animating() const override { return rotating_ || tiltDirection() != 0; }
 
     void update(double s) override {
         if (rotating_) heading_ += s * kOrbitSpeed;
+        if (const int d = tiltDirection(); d != 0) tilt_ = std::clamp(tilt_ + d * s * kTiltSpeed, kTiltMin, kTiltMax);
     }
 
     void input(const Input& in, App& app) override {
@@ -321,12 +324,16 @@ private:
         return -1;
     }
 
+    // +1 hoch, -1 runter, 0 keine Bewegung: Pfeil gedrueckt und Mauszeiger noch darauf.
+    int tiltDirection() const {
+        if (!mouseSeen_ || (arrow_ != ArrowUp && arrow_ != ArrowDown) || arrowAt(mouseX_, mouseY_) != arrow_) return 0;
+        return arrow_ == ArrowUp ? 1 : -1;
+    }
+
     void step(int arrow) {
         switch (arrow) {
         case ArrowLeft: heading_ += kStepAngle; break;
         case ArrowRight: heading_ -= kStepAngle; break;
-        case ArrowUp: tilt_ = std::min(kTiltMax, tilt_ + 1); break;
-        case ArrowDown: tilt_ = std::max(kTiltMin, tilt_ - 1); break;
         default: break;
         }
     }
@@ -375,7 +382,7 @@ private:
     // ps_005 (Nieuport 11) ermittelt, Mittelwert beider. Beide passen mit fast denselben Werten in
     // Modellradien: Das Original stellt die Kamera offenbar im Verhaeltnis zur Groesse auf.
     // Pfeilraute links/rechts und ROTATE lassen die Kamera um das Flugzeug kreisen, hoch/runter
-    // heben oder senken sie (siehe kStepAngle). Die Projektionsmitte bleibt fest, die Augenhoehe
+    // heben oder senken sie gleitend (siehe kStepAngle). Die Projektionsmitte bleibt fest, die Augenhoehe
     // waechst mit der Neigung, so bleibt das Flugzeug im Blick.
     GroundView camera() const {
         GroundView v;
@@ -402,7 +409,7 @@ private:
             v.sun = {c[6], c[7], -1};
         }
         const double pitchBase = v.pitch;
-        v.pitch = pitchBase + tilt_ * kStepAngle;
+        v.pitch = pitchBase + tilt_;
         v.height += v.distance * (std::tan(v.pitch) - std::tan(pitchBase));
         // Die Kamera kreist um das Flugzeug: Das Licht dreht sich mit (Schatten bleibt am Flugzeug).
         const double ca = std::cos(heading_), sa = std::sin(heading_);
@@ -449,7 +456,7 @@ private:
     AirplaneOptions options_;
     AirForce force_;
     double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
-    int& tilt_;       // Hoehenschritte, positiv = Kamera hoeher
+    double& tilt_;    // Neigung durch den Nutzer, Bogenmass, positiv = Kamera hoeher
     std::vector<ViewerEntry> list_;
     std::string fixedTitle_;
 

@@ -291,11 +291,36 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     click(b, 27, 159); // links: zurueck
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) == first);
-    click(b, 35, 167); // runter: Kamera tiefer (Wunsch des Nutzers; im Original Zoom)
+    // Hoch/runter: Kamera gleitet, solange der Pfeil gedrueckt ist (Wunsch des Nutzers; im Original
+    // Zoom). Ein kurzer Klick ohne Zeit dazwischen bewegt nichts.
+    click(b, 35, 167);
     b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == first);
+    auto hold = [&b](int x, int y, double seconds) {
+        b.input(mouse(Input::MouseDown, x, y));
+        CHECK(b.animating());
+        b.update(seconds);
+        b.input(mouse(Input::MouseUp, x, y));
+        CHECK_FALSE(b.animating());
+        b.input(mouse(Input::MouseLeave, 0, 0));
+    };
+    hold(35, 167, 0.1); // runter
     CHECK(shot(b) != first);
-    click(b, 35, 151); // hoch: wieder zurueck
+    hold(35, 151, 0.1); // hoch: wieder zurueck
+    CHECK(shot(b) == first);
+    hold(35, 151, 2.0); // hoch bis zur Grenze
+    const auto top = shot(b);
+    CHECK(top != first);
+    hold(35, 151, 1.0);
+    CHECK(shot(b) == top);
+    b.input(mouse(Input::MouseDown, 35, 167)); // Mauszeiger verlaesst den Pfeil: Bewegung endet
+    b.input(mouse(Input::MouseMove, 80, 120));
+    CHECK_FALSE(b.animating());
+    b.update(1.0);
+    b.input(mouse(Input::MouseUp, 80, 120));
     b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == top);
+    hold(35, 167, 1.2); // von 0,6 zurueck auf 0
     CHECK(shot(b) == first);
     b.input(mouse(Input::MouseDown, 43, 159)); // gedrueckt und daneben losgelassen: nichts
     b.input(mouse(Input::MouseUp, 80, 120));
