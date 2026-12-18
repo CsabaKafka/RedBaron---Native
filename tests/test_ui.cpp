@@ -278,14 +278,28 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     b.input(key(Key::PageDown));
     CHECK(shot(b) == first);
 
-    // Pfeilraute: gedrueckt halten dreht das Flugzeug.
+    // Pfeilraute: jeder Klick ein Schritt, ohne Eingabe bewegt sich nichts (wie ps_006/ps_007).
     b.input(mouse(Input::MouseDown, 43, 159)); // rechts
-    CHECK(b.animating());
-    b.update(0.5);
-    b.input(mouse(Input::MouseUp, 43, 159));
     CHECK_FALSE(b.animating());
+    b.input(mouse(Input::MouseUp, 43, 159));
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    const auto right = shot(b);
+    CHECK(right != first);
+    b.update(5.0);
+    CHECK(shot(b) == right);
+    click(b, 27, 159); // links: zurueck
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == first);
+    click(b, 35, 167); // runter: weiter weg
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) != first);
+    click(b, 35, 151); // hoch: wieder heran
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == first);
+    b.input(mouse(Input::MouseDown, 43, 159)); // gedrueckt und daneben losgelassen: nichts
+    b.input(mouse(Input::MouseUp, 80, 120));
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == first);
 
     // ROTATE: Kamera kreist, bis der Knopf erneut gedrueckt wird; A schaltet ebenso.
     const auto still = shot(b);
@@ -329,7 +343,7 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     CHECK(shot(b) == shot(c));
 }
 
-// Rahmen von VIEW AIRPLANES gegen ps_004 (Spad 7) und ps_005 (Nieuport 11). Die Szene ist nur
+// Rahmen von VIEW AIRPLANES gegen ps_004 (Spad 7), ps_005 (Nieuport 11) und die Fokker Eindecker. Die Szene ist nur
 // angenaehert; verglichen werden die Titelleiste mit dem Himmel darunter und die untere Leiste
 // ohne das auf Wunsch des Nutzers geaenderte Textfeld mit ROTATE (x ab 60, Zeilen 141..175).
 TEST_CASE("VIEW AIRPLANES: Rahmen gleicht den Screenshots pixelgenau") {
@@ -338,7 +352,11 @@ TEST_CASE("VIEW AIRPLANES: Rahmen gleicht den Screenshots pixelgenau") {
         const char* plane;
         int mx, my, skyRows;
     };
-    for (const Ref r : {Ref{"ps_004.png", "Spad 7", 309, 130, 56}, Ref{"ps_005.png", "Nieuport 11", 5, 149, 50}}) {
+    // ps_014: NEXT gedrueckt gehalten; das Original zeigt dann dieselbe Darstellung wie hier ein
+    // Knopf unter dem Mauszeiger. ps_008: Mauszeiger auf dem rechten Pfeil.
+    for (const Ref r : {Ref{"ps_004.png", "Spad 7", 309, 130, 56}, Ref{"ps_005.png", "Nieuport 11", 5, 149, 50},
+                        Ref{"ps_008.png", "Fokker Eindecker", 43, 159, 50},
+                        Ref{"ps_014.png", "Fokker Eindecker", 179, 187, 50}}) {
         const auto file = std::filesystem::path(RB_REFERENCE_DIR) / r.file;
         if (!std::filesystem::exists(file)) {
             MESSAGE("Uebersprungen, fehlt: " << file.string());

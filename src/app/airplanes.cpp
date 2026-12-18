@@ -30,13 +30,22 @@ struct Known {
 
 // Lackierzonen 0..5 nach Screenshots (Zuordnung: Mehrheitsfarbe des Screenshots unter den
 // Pixeln jeder Zone). Spad 7 aus ps_004: Zone 5 kaum sichtbar, 98 ANNAHME.
+// heading: Drehung der Anfangsansicht in Bogenmass, durch Umrissvergleich ermittelt.
+// horizon: Zeile des Horizonts, in allen Screenshots eines Flugzeugs gleich.
 struct Livery {
     const char* model;
     std::array<std::uint8_t, 6> zones;
+    double heading;
+    int horizon;
 };
+constexpr double kDefaultHeading = 0.7060; // Spad 7 (ps_004) und Nieuport 11 (ps_005)
+constexpr int kDefaultHorizon = 74;        // ebenso
 constexpr Livery kLiveries[] = {
-    {"SPAD_7", {99, 96, 99, 99, 98, 98}},
-    {"NIEU11", {87, 87, 87, 87, 85, 85}}, // ps_005; Zonen 1 und 5 gibt es nicht
+    {"SPAD_7", {99, 96, 99, 99, 98, 98}, kDefaultHeading, kDefaultHorizon},
+    {"NIEU11", {87, 87, 87, 87, 85, 85}, kDefaultHeading, kDefaultHorizon}, // ps_005; ohne Zonen 1, 5
+    // ps_006: Zonen 0, 2 -> 47, 4 -> 38, 5 -> 75 (nur 19 Pixel); 1 und 3 gibt es nicht. Die Fokker
+    // steht anders herum als Spad und Nieuport (ANNAHME: im Original je Flugzeug verschieden).
+    {"FOKE3", {47, 47, 47, 47, 38, 75}, -0.8455, 78},
 };
 constexpr Known kKnown[] = {
     {"MoraneBullet", "MORANE", Side::Allied},       {"AircoD.H.2", "AIRCO", Side::Allied},
@@ -125,9 +134,15 @@ constexpr Box kTextBox{64, 143, 250, 172};
 constexpr int kTextX = 67, kTextY = 146, kLineStep = 6;
 constexpr int kWrapWidth = kTextBox.x1 - 2 - kTextX + 1; // bis zum Innenrand
 
-// Szene. ANNAHME: Kamera und Licht nach ps_004 eingestellt, Spielwerte unbekannt.
 constexpr int kSceneBottom = 139;
-constexpr double kHeading0 = 0, kElevation0 = 0; // Anfangswerte der Drehung (wie ps_004)
+// Pfeilraute (ps_006 bis ps_013, Fokker Eindecker): Jeder Klick auf links/rechts laesst die Kamera
+// um etwa 7,3 Grad um das Flugzeug kreisen (gemessen: 3 Klicks rechts = 7,1/13,8/21,9 Grad), die
+// Landschaft dreht mit. Hoch/runter zoomen: runter vergroessert den waagerechten Abstand um den
+// Faktor 1,21 (ps_011), die Augenhoehe bleibt. ANNAHME: hoch verkleinert ihn um denselben Faktor,
+// hoechstens 4 Schritte je Richtung; ausgeloest wird wie bei den Knoepfen beim Loslassen.
+constexpr double kStepAngle = 0.1274; // 7,3 Grad
+constexpr double kZoomFactor = 1.21;
+constexpr int kZoomSteps = 4;
 
 // ANNAHME: Flugzeuge ohne ausgewertete Screenshots tragen die Farben der Spad 7.
 constexpr std::array<std::uint8_t, 6> kDefaultZones{99, 96, 99, 99, 98, 98};
@@ -159,18 +174,11 @@ public:
     }
 
     bool drawsCursor() const override { return true; }
-    bool animating() const override { return turning_ >= 0 || rotating_; }
+    // Belegt (ps_006 = ps_007 nach 10 Sekunden): Im Original bewegt sich ohne Eingabe nichts.
+    bool animating() const override { return rotating_; }
 
     void update(double s) override {
-        // ANNAHME: Solange ein Pfeil gedrueckt ist, dreht sich die Ansicht (Wirkung im Original offen).
         if (rotating_) heading_ += s * kOrbitSpeed;
-        switch (turning_) {
-        case ArrowLeft: heading_ -= s * 1.5; break;
-        case ArrowRight: heading_ += s * 1.5; break;
-        case ArrowUp: elevation_ = std::min(0.6, elevation_ + s * 0.5); break;
-        case ArrowDown: elevation_ = std::max(-0.1, elevation_ - s * 0.5); break;
-        default: break;
-        }
     }
 
     void input(const Input& in, App& app) override {
@@ -184,21 +192,19 @@ public:
         case Input::MouseLeave:
             mouseSeen_ = false;
             hot_ = -1;
-            turning_ = -1;
+            arrow_ = -1;
             break;
         case Input::MouseDown:
             if (in.button == 1) {
                 pressed_ = hot_;
-                turning_ = arrowAt(mouseX_, mouseY_);
+                arrow_ = arrowAt(mouseX_, mouseY_);
             }
             if (in.button == 3) pressedRight_ = true;
             break;
-        case Input::MouseMove:
-            if (turning_ >= 0 && arrowAt(mouseX_, mouseY_) != turning_) turning_ = -1;
-            break;
         case Input::MouseUp:
             if (in.button == 1) {
-                turning_ = -1;
+                if (arrow_ >= 0 && arrow_ == arrowAt(mouseX_, mouseY_)) step(arrow_);
+                arrow_ = -1;
                 const bool same = pressed_ >= 0 && pressed_ == hot_;
                 pressed_ = -1;
                 if (same) choose(hot_, app);
@@ -244,8 +250,9 @@ public:
 private:
     void show(int i) {
         current_ = i;
-        heading_ = kHeading0;
-        elevation_ = kElevation0;
+        // ANNAHME: Ein anderes Flugzeug beginnt wieder mit der Anfangsansicht.
+        heading_ = 0;
+        zoom_ = 0;
         const Fighter& f = fighters_[static_cast<std::size_t>(i)];
         lines_ = wrapText(textFont_, f.text, kWrapWidth);
         known_ = lookup(f.name);
@@ -256,8 +263,10 @@ private:
             return;
         }
         zones_ = kDefaultZones;
+        heading0_ = kDefaultHeading;
+        horizon_ = kDefaultHorizon;
         for (const auto& l : kLiveries)
-            if (std::string_view(l.model) == known_->model) zones_ = l.zones;
+            if (std::string_view(l.model) == known_->model) zones_ = l.zones, heading0_ = l.heading, horizon_ = l.horizon;
         if (options_.zones) zones_ = *options_.zones;
         try {
             model_ = loadModel(data_, known_->model);
@@ -276,6 +285,16 @@ private:
         for (int i = 0; i < 4; ++i)
             if (inDiamond(arrows()[static_cast<std::size_t>(i)], x, y)) return i;
         return -1;
+    }
+
+    void step(int arrow) {
+        switch (arrow) {
+        case ArrowLeft: heading_ += kStepAngle; break;
+        case ArrowRight: heading_ -= kStepAngle; break;
+        case ArrowUp: zoom_ = std::max(-kZoomSteps, zoom_ - 1); break;
+        case ArrowDown: zoom_ = std::min(kZoomSteps, zoom_ + 1); break;
+        default: break;
+        }
     }
 
     void select(int i, App& app) {
@@ -321,18 +340,18 @@ private:
     // ps_005 (Nieuport 11) ermittelt, Mittelwert beider. Beide passen mit fast denselben Werten in
     // Modellradien: Das Original stellt die Kamera offenbar im Verhaeltnis zur Groesse auf.
     // Pfeilraute links/rechts und ROTATE lassen die Kamera um das Flugzeug kreisen, hoch/runter
-    // neigen sie; dabei bleibt die Projektionsmitte fest, der Horizont wandert mit.
+    // zoomen (siehe kStepAngle).
     GroundView camera() const {
         GroundView v;
         constexpr double pitch0 = 0.1639;
-        v.heading = 0.7060 + heading_;
+        v.heading = heading0_ + heading_;
         v.distance = 1.5624;
         v.side = -0.0100;
         v.focal = 148.64;
         v.centerX = 160;
-        v.centerY = 74 + v.focal / v.pixelAspect * std::tan(pitch0); // Horizont in Zeile 74
-        v.pitch = pitch0 + elevation_;
-        v.height = 0.3246 + v.distance * (std::tan(v.pitch) - std::tan(pitch0));
+        v.centerY = horizon_ + v.focal / v.pixelAspect * std::tan(pitch0);
+        v.pitch = pitch0;
+        v.height = 0.3246;
         v.sun = {0.1263, -0.1767, -1};
         if (const auto& k = options_.camera) { // zum Abgleich mit Screenshots (--kamera)
             const auto& c = *k;
@@ -340,11 +359,12 @@ private:
             v.distance = c[1];
             v.side = c[2];
             v.focal = c[5];
-            v.centerY = 74 + v.focal / v.pixelAspect * std::tan(c[4]);
-            v.pitch = c[4] + elevation_;
-            v.height = c[3] + v.distance * (std::tan(v.pitch) - std::tan(c[4]));
+            v.centerY = horizon_ + v.focal / v.pixelAspect * std::tan(c[4]);
+            v.pitch = c[4];
+            v.height = c[3];
             v.sun = {c[6], c[7], -1};
         }
+        v.distance *= std::pow(kZoomFactor, zoom_);
         // Die Kamera kreist um das Flugzeug: Das Licht dreht sich mit (Schatten bleibt am Flugzeug).
         const double ca = std::cos(heading_), sa = std::sin(heading_);
         v.sun = {v.sun.x * ca - v.sun.y * sa, v.sun.x * sa + v.sun.y * ca, v.sun.z};
@@ -408,10 +428,12 @@ private:
     std::vector<std::string> lines_;
     AirplaneOptions options_;
     std::array<std::uint8_t, 6> zones_ = kDefaultZones;
-    double heading_ = kHeading0, elevation_ = kElevation0;
+    double heading0_ = kDefaultHeading, heading_ = 0; // Anfangsansicht und Drehung durch den Nutzer
+    int zoom_ = 0;                                      // Zoomschritte, positiv = weiter weg
+    int horizon_ = kDefaultHorizon;
     bool rotating_ = false;
 
-    int hot_ = -1, pressed_ = -1, turning_ = -1;
+    int hot_ = -1, pressed_ = -1, arrow_ = -1; // arrow_: Pfeil, auf dem gedrueckt wurde
     bool pressedRight_ = false, mouseSeen_ = false;
     int mouseX_ = 0, mouseY_ = 0;
 };

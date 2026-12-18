@@ -56,7 +56,7 @@ angenähert (einfarbiger Boden, Kamera nach Augenmaß).
 |---|---|
 | PREVIOUS / NEXT, Bild auf/ab | voriges / nächstes Flugzeug (im Kreis) |
 | CONTINUE, Esc, Rechtsklick | zurück ins Hauptmenü |
-| Pfeilraute gedrückt halten | Kamera kreist (links/rechts) oder neigt sich (hoch/runter) |
+| Pfeilraute | je Klick: Kamera kreist ein Stück (links/rechts) oder zoomt (hoch heran, runter weg) |
 | ROTATE, Taste A | Kamera kreist von selbst um das Flugzeug, erneut drücken hält an |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
 
