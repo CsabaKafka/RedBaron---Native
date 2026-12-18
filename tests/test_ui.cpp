@@ -300,6 +300,15 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     b.input(mouse(Input::MouseUp, 80, 120));
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) == first);
+    // Die Kameraposition bleibt beim Blaettern erhalten (Angabe des Nutzers zum Original).
+    click(b, 43, 159);
+    click(b, 160, 186); // NEXT
+    click(b, 55, 186);  // PREVIOUS
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == right);
+    click(b, 27, 159);
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == first);
 
     // ROTATE: Kamera kreist, bis der Knopf erneut gedrueckt wird; A schaltet ebenso.
     const auto still = shot(b);

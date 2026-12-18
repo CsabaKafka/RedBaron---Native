@@ -140,6 +140,7 @@ constexpr int kSceneBottom = 139;
 // Landschaft dreht mit. Hoch/runter zoomen: runter vergroessert den waagerechten Abstand um den
 // Faktor 1,21 (ps_011), die Augenhoehe bleibt. ANNAHME: hoch verkleinert ihn um denselben Faktor,
 // hoechstens 4 Schritte je Richtung; ausgeloest wird wie bei den Knoepfen beim Loslassen.
+// ANNAHME: Beim erneuten Oeffnen von VIEW AIRPLANES beginnt die Kamera wieder in der Anfangsstellung.
 constexpr double kStepAngle = 0.1274; // 7,3 Grad
 constexpr double kZoomFactor = 1.21;
 constexpr int kZoomSteps = 4;
@@ -250,9 +251,9 @@ public:
 private:
     void show(int i) {
         current_ = i;
-        // ANNAHME: Ein anderes Flugzeug beginnt wieder mit der Anfangsansicht.
-        heading_ = 0;
-        zoom_ = 0;
+        // Belegt (Nutzer): Beim Blaettern behaelt das Original die Kameraposition (Drehung und
+        // Zoom); die Anfangsansicht gibt es nur nach dem Spielstart. Die Flugzeuge stehen
+        // unterschiedlich ausgerichtet in der Szene (heading0_).
         const Fighter& f = fighters_[static_cast<std::size_t>(i)];
         lines_ = wrapText(textFont_, f.text, kWrapWidth);
         known_ = lookup(f.name);
