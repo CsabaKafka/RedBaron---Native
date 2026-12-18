@@ -157,8 +157,11 @@ constexpr int kSceneBottom = 139;
 constexpr double kTurnSpeed = 1.5;
 constexpr double kTiltMin = -0.1, kTiltMax = 0.6, kTiltSpeed = 0.5;
 
-// ANNAHME: Flugzeuge ohne ausgewertete Screenshots tragen die Farben der Spad 7.
-constexpr std::array<std::uint8_t, 6> kDefaultZones{99, 96, 99, 99, 98, 98};
+// Wunsch des Nutzers: Flugzeuge ohne ausgewertete Screenshots tragen das britische Gruen, gemessen
+// an den Ass-Flugzeugen Camel, Pup und Snipe (ps_060, ps_062, ps_064, ps_067, ps_071; S.E.5a bis auf
+// die unsichtbare Zone 2 gleich). ANNAHME: Die Ass-Lackierung gleicht der normalen; gilt vorerst
+// fuer alle Seiten.
+constexpr std::array<std::uint8_t, 6> kDefaultZones{99, 90, 99, 95, 90, 90};
 
 // Geschwindigkeit der Kamerafahrt mit ROTATE (wie A im eigenen 3D-Betrachter), Bogenmass je Sekunde.
 constexpr double kOrbitSpeed = 0.7;
