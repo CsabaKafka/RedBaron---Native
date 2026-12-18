@@ -125,7 +125,7 @@ public:
             break;
         case Input::KeyDown:
             switch (in.key) {
-            // ANNAHME: Pfeiltasten hoch/runter wie die Blaetterknoepfe, Bild auf/ab seitenweise.
+            // ANNAHME: Pfeiltasten hoch/runter wie die Pfeilfelder, Bild auf/ab seitenweise.
             case Key::Up: act(Up, app); break;
             case Key::Down: act(Down, app); break;
             case Key::PageUp: select(selected_ - kRows); break;
@@ -230,7 +230,7 @@ private:
 
     void act(int hit, App& app) {
         switch (hit) {
-        case Up: select(selected_ - 1); break;     // ANNAHME: Pfeile verschieben die Auswahl
+        case Up: select(selected_ - 1); break;     // Belegt (Nutzer): Pfeile verschieben die Auswahl
         case Down: select(selected_ + 1); break;
         case Cancel: app.pop(); break;             // Wunsch des Nutzers: zur vorigen Auswahl
         case Select: app.push(makeAceViewer(app, order_[static_cast<std::size_t>(selected_)])); break;
