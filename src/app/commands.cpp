@@ -22,7 +22,7 @@ const char* const kUsage =
     "      asse: [Name] = Listenplatz der Auswahl; ass: [Name] = Nummer in ACE.DAT\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken (mehrfach erlaubt)\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
-    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800\n";
+    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
     auto a = fs::weakly_canonical(fs::absolute(p));
@@ -159,6 +159,17 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 const double m = number(a[i + 1]);
                 if (m < -1 || m > 15) throw FormatError("--abzeichen: Gruppe außerhalb -1..15");
                 planes.marking = static_cast<int>(m);
+                ++i;
+            } else if (a[i] == "--welt" && i + 6 < a.size()) {
+                planes.world = std::array<double, 6>{number(a[i + 1]), number(a[i + 2]), number(a[i + 3]),
+                                                     number(a[i + 4]), number(a[i + 5]), number(a[i + 6])};
+                i += 6;
+            } else if (a[i] == "--ohne-landschaft") {
+                planes.noLandscape = true;
+            } else if (a[i] == "--drehung" && i + 1 < a.size()) {
+                const double d = number(a[i + 1]);
+                if (d < -360 || d > 360) throw FormatError("--drehung: Grad außerhalb -360..360");
+                app.airplaneCamera.heading = d * 3.14159265358979323846 / 180;
                 ++i;
             } else if (a[i] == "--hoch") {
                 app.airplaneHighRes = true;

@@ -10,6 +10,7 @@
 #include "formats/image.h"
 #include "formats/model.h"
 #include "formats/png.h"
+#include "formats/world.h"
 
 using namespace rb;
 
@@ -156,6 +157,42 @@ TEST_CASE("Modell und CLG") {
     CHECK_THROWS_AS(applyLivery(m, parseLivery(clg)), FormatError);
     d[0x4A] = 3; // Punktindex ausserhalb
     CHECK_THROWS_AS(parseModel(d), FormatError);
+}
+
+TEST_CASE("Sammlungs-TBL: Verzeichnis mit Segmentzeigern") {
+    // Vier Eintraege (16 Byte Verzeichnis), alle auf dasselbe Objekt ab Segment 1 (Byte 16); die
+    // Offsets im Objekt zaehlen ab dem Segmentanfang.
+    Bytes d;
+    for (int i = 0; i < 4; ++i) { put16(d, 8); put16(d, 1); }
+    auto m = tinyModel();
+    m[8] = 3; // Kopfbyte: Punkte mal 2^3
+    d.insert(d.end(), m.begin(), m.end());
+    const auto c = parseModelCollection(d);
+    REQUIRE(c.size() == 4);
+    CHECK(c[3].radius == 100);
+    CHECK(c[3].shift == 3);
+    REQUIRE(c[3].details.size() == 1);
+    CHECK(c[3].details[0].flags == 0x40);
+    CHECK(c[3].details[0].faceCount() == 1);
+
+    auto z = d;
+    z[2] = 0; // Segment 0
+    CHECK_THROWS_AS(parseModelCollection(z), FormatError);
+    for (std::size_t n = 0; n < d.size(); ++n)
+        CHECK_THROWS_AS(parseModelCollection(ByteView(d).first(n)), FormatError);
+}
+
+TEST_CASE("WLD: Datensaetze zu 20 Byte") {
+    Bytes w;
+    for (std::uint32_t v : {3u, 0x40000000u, 0xFFFFFF85u, 1000u, 0u}) { put16(w, v & 0xFFFF); put16(w, v >> 16); }
+    const auto o = parseWorld(w);
+    REQUIRE(o.size() == 1);
+    CHECK(o[0].type == 3);
+    CHECK(o[0].angle == 0x40000000u);
+    CHECK(o[0].x == -123);
+    CHECK(o[0].y == 1000);
+    CHECK_THROWS_AS(parseWorld(ByteView(w).first(19)), FormatError);
+    CHECK_THROWS_AS(parseWorld(Bytes{}), FormatError);
 }
 
 TEST_CASE("Jede abgeschnittene oder verfaelschte Datei fuehrt hoechstens zu FormatError") {

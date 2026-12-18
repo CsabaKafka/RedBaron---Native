@@ -52,9 +52,11 @@ Nachbau der Originalansicht. Zuerst fragt der Dialog VIEW WHOSE AIRPLANES? nach 
 (German Air Service, Royal Flying Corps, Famous Aces; CANCEL führt ins Hauptmenü). Famous Aces
 zeigt die Liste der Asse mit Porträt und Lebenslauf (ACE.DAT, HEADS.BMP), SELECT ihre Flugzeuge
 (APLANE.DAT) in ihrer eigenen Lackierung, mit Kennzeichen wie Udets „LO“ nur beim jeweiligen Ass; CANCEL führt zurück zum Dialog, BACK im Betrachter zurück zur Liste. Danach Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT, das Flugzeug
-steht auf dem Boden. Dialog und Rahmen gleichen den Screenshots pixelgenau, die Szene ist
-angenähert (einfarbiger Boden, Kamera nach Augenmaß). Die Kamera bleibt bis zum Programmende
-stehen, wie im Original.
+steht auf dem Flugplatz. Im Hintergrund stehen Hangars, Fahne, Turm, Bäume und Hügel aus
+PTPLANE.TBL/.WLD; Hangardächer und Fahne zeigen die Farben der Seite. Dialog und Rahmen gleichen
+den Screenshots pixelgenau. Die Landschaft ist an die Screenshots angepasst und liegt meist
+innerhalb von 1 bis 3 Pixeln, das Flugzeug selbst ist angenähert. Die Kamera bleibt bis zum
+Programmende stehen, wie im Original.
 
 | Eingabe | Wirkung |
 |---|---|
@@ -66,7 +68,7 @@ stehen, wie im Original.
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
 
 ROTATE gibt es im Original nicht; dafür ist das Textfeld schmaler und eine Zeile höher. In hoher
-Auflösung werden Himmel, Boden und Flugzeug 4-fach gerechnet; Rahmen, Knöpfe, Text und Mauszeiger
+Auflösung werden Himmel, Boden, Landschaft und Flugzeug 4-fach gerechnet; Rahmen, Knöpfe, Text und Mauszeiger
 bleiben die Originalgrafik, vergrößert.
 
 ### Bildbetrachter
@@ -120,6 +122,10 @@ redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I"
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --zonen 99 96 99 99 98 98 --kamera 0.706 1.56 -0.01 0.32 0.164 148.6 0.126 -0.177
 redbaron.exe --render-screen flugzeuge bild.png "Fokker D. VII" --abzeichen 0   (mit Udets "LO"; -1 = keins)
 redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I" --hoch            (1280x800)
+redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --drehung 88.74          (wie ps_004 gedreht)
+redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --ohne-landschaft
+redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --welt 633.5 319.8 136.2 -2.3827 132.3 678.7
+                 (Landschaftskamera: Auge x y z, Blickrichtung, Brennweite, Abstand zum Drehpunkt)
 redbaron.exe --help
 ```
 In den Spieleordner schreibt das Programm grundsätzlich nicht.

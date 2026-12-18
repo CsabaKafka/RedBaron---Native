@@ -83,18 +83,22 @@ Offsets zählen ab Beginn der Bitmaps. 1 Bit je Pixel, MSB zuerst, je Zeile (Bre
 ## TBL (3D-Modelle)
 Gilt für Einzelmodelle: erstes u16 == 8 und die folgenden 6 Byte alle 0, außer SMOKE.TBL.
 Das sind 29 Modelle aus den Volumes und 5 lose Dateien (FOKD8, HALBD2, NIEU11, NIEU28,
-SIEMENS), zusammen 34. FOKD7 liegt doppelt vor. Anders aufgebaut und nicht in Stufe 1:
-BALLOON, EXPLO, FLAK, SMOKE, MISC, PTPLANE, TERR1-5. Offsets zählen ab Dateianfang.
+SIEMENS), zusammen 34. FOKD7 liegt doppelt vor. Sammlungen mehrerer Objekte (PTPLANE, TERR1-5,
+MISC) siehe unten; BALLOON, EXPLO, FLAK und SMOKE sind noch nicht untersucht. Offsets zählen ab
+Dateianfang.
 
 | Offset | Inhalt |
 |---|---|
+| 0x08 | u8 Maßstab: Punkte mal 2^n ergeben Welteinheiten **[geprüft]** (Flugzeuge 0; siehe Sammlungen) |
+| 0x09 | u8 Art (ungedeutet) |
 | 0x0C | u16 Radius |
 | 0x14 | u16 Anzahl Detailstufen |
 | 0x16 | u16 Offset der Detailtabelle |
 
-- **Detailtabelle**, je 6 Byte: u16 Schwelle (3..255), u8 0x40, u8 Anzahl Bauteile,
-  u16 Offset. Letzter Eintrag = feinste Stufe. **[geprüft]** Alle haben 4 Stufen, nur
-  ZEPPELIN hat 3.
+- **Detailtabelle**, je 6 Byte: u16 Schwelle (3..255), u8 Kennbyte, u8 Anzahl Bauteile,
+  u16 Offset. Letzter Eintrag = feinste Stufe. **[geprüft]** Alle Flugzeuge haben 4 Stufen, nur
+  ZEPPELIN hat 3. Kennbyte bei Flugzeugen immer 0x40; 0x00 bei flachen Bodenflächen (Flugplatz
+  in PTPLANE), 0x80 kommt in TERR1-5 vor (Bedeutung offen, wird abgewiesen).
 - **Bauteil**, 10 Byte: s16 Schadensgruppe (-1 = keine), u8 unbekannt, u8 Anzahl Punkte,
   u16 Offset Punkte, u8 Anzahl Flächengruppen, u8 unbekannt, u16 Offset Flächengruppen.
   - **[geprüft]** Die Flächengruppen eines Bauteils sind **Alternativen**: Es gilt immer nur eine.
@@ -122,6 +126,31 @@ BALLOON, EXPLO, FLAK, SMOKE, MISC, PTPLANE, TERR1-5. Offsets zählen ab Dateianf
   - **[geprüft]** Bei einigen Flächen liegen die ersten drei Punkte auf einer Geraden. Deshalb
     immer die gespeicherte Normale verwenden und nie selbst berechnen.
   - **[geprüft]** Einzelne Polygone sind konkav oder nicht ganz eben.
+
+### Sammlungen (PTPLANE, TERR1-5, MISC) **[geprüft]**
+- **Verzeichnis** am Dateianfang: je Objekt u16 Offset, u16 Segment (ein DOS-Zeiger). Es reicht
+  bis zum ersten Objekt (kleinstes Segment mal 16). Basis eines Objekts = Segment mal 16; alle
+  Offsets darin (Kopf, Detailtabelle, Bauteile, Flächen) zählen ab dieser Basis. Der Kopf liegt
+  bei Basis + Offset und ist wie bei den Einzelmodellen aufgebaut (Einzelmodell = Basis 0,
+  Offset 8). Leere Objekte haben 0 Detailstufen.
+- Maßstab (Kopfbyte 0) in PTPLANE: Hügel 7, Flugplatz 2, Turm 1, Hangars, Fahne, Bäume und
+  Schatten 0.
+- **PTPLANE.TBL** (Landschaft von VIEW AIRPLANES), 32 Einträge: 0, 4, 11 leer; 1 bis 3 Hügel
+  (Farben 112 bis 116); 5, 6 und 7 Hangars, 8 Fahne auf einem Sockel (Schalter 0: Gruppe 0
+  deutsch, Gruppe 1 britisch; bei den Hangars die Dachfarbe); 9 Flugplatz (Bodenflächen 44, 127,
+  125); 10 Turm auf Stelzen; 12 Baumgruppe (Stämme und Kreise als Kronen); 13 bis 31 schwarze
+  Flugzeugschatten (in der WLD nicht verwendet).
+- TERR1-5 und MISC: In TERR4 und MISC passen einzelne Objekte nicht zu diesem Aufbau (siehe
+  OFFEN.md).
+
+## WLD (Aufstellung einer Landschaft) **[geprüft]**
+Je Objekt 20 Byte: u32 Objektnummer (Index im Verzeichnis der gleichnamigen TBL), u32 Drehung um
+die Hochachse (2^32 = voller Kreis, gegen den Uhrzeigersinn; Richtung an den Baumgruppen geprüft), s32 x, y, z. Welt: x, y waagerecht,
+z oben, Boden bei z = 0; Modellpunkte mal 2^Maßstab, gedreht, plus Position. PTPLANE.WLD hat 18
+Objekte: Flugplatz (−5632, 1024), vier Hangars (Objekt 6) bei x = 1224 und y = 4096, 2048, 0,
+−2048, Hangar 5 bei (−3300, −5150), Fahne (−124, −4991), Turm (−1423, 6838), sechs Baumgruppen
+in 5000 bis 21000 Einheiten Entfernung und vier Hügel 280000 bis 470000 Einheiten entfernt. Die Größen von TERR1-5.WLD sind
+Vielfache von 20.
 
 ## CLG (Lackierung, gehört zur gleichnamigen TBL)
 6 x u16 Anzahl, danach 6 Listen mit u16-Offsets. Offset + 8 = Position eines Flächensatzes in

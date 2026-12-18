@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "formats/model.h"
+#include "formats/world.h"
 #include "render/framebuffer.h"
 
 namespace rb {
@@ -65,7 +66,22 @@ void renderModel(Framebuffer& fb, const Model& m, const ModelView& v);
 // Flugzeug am Boden mit Schatten, wie in VIEW AIRPLANES. Weltkoordinaten wie im Modell (z oben),
 // der Boden liegt auf Hoehe der tiefsten Modellpunkte. Himmel und Boden zeichnet der Aufrufer
 // (horizonRow). Alle Kamerawerte sind ANNAHMEN, nach dem Screenshot referenz/ps_004 eingestellt.
+// Landschaft hinter dem Flugzeug (PTPLANE.TBL/.WLD). Welt: x, y waagerecht, z oben, Boden bei z = 0,
+// Einheiten wie in der WLD. Die Landschaft hat eine eigene Kamera; das Flugzeug steht nicht in ihr.
+struct Landscape {
+    const std::vector<Model>* objects = nullptr;    // Verzeichnis der TBL
+    const std::vector<WorldObject>* world = nullptr; // Aufstellung aus der WLD
+    int side = 0;        // Schalter 0 der Objekte: 0 = deutsch, 1 = alliiert (Hangars, Fahne)
+    double eyeX = 0, eyeY = 0, eyeZ = 0; // Augpunkt
+    double yaw = 0;      // Blickrichtung, Bogenmass, 0 = +x, gegen den Uhrzeigersinn
+    double focal = 0;    // Brennweite in Pixeln (Raster 320x200), 0 = wie beim Flugzeug
+    double pivot = 0;    // Abstand vom Auge zum Drehpunkt in Blickrichtung (ROTATE)
+    double turn = 0;     // Drehung durch den Nutzer, Bogenmass (wie GroundView::heading)
+    double tilt = 0;     // Neigung durch den Nutzer, Bogenmass, positiv = nach unten
+};
+
 struct GroundView {
+    const Landscape* landscape = nullptr;
     double heading = 0;           // Drehung des Flugzeugs um die Hochachse, Bogenmass
     // ANNAHME: Das Flugzeug steht auf Raedern und Sporn (ps_004): Die Nase wird angehoben, bis der
     // erste Punkt hinter dem tiefsten Punkt den Boden beruehrt.

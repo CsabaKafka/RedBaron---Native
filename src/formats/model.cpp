@@ -16,7 +16,7 @@ bool isSingleModel(ByteView f) {
            std::all_of(f.begin() + 1, f.begin() + 8, [](auto b) { return b == 0; });
 }
 
-static Face parseFace(ByteView f, std::size_t at, std::size_t pointCount) {
+static Face parseFace(ByteView f, std::size_t base, std::size_t at, std::size_t pointCount) {
     Reader r(slice(f, at, 8, "Fläche"), "Fläche");
     Face face;
     face.offset = at;
@@ -25,7 +25,7 @@ static Face parseFace(ByteView f, std::size_t at, std::size_t pointCount) {
     face.color2 = r.u8();
     r.skip(2); // vermutlich EGA-Farben
     const auto normal = r.u8();
-    std::size_t p = r.u16();
+    std::size_t p = base + r.u16();
     if (face.flags & 1) {
         if (normal >= pointCount) throw FormatError("Fläche: Normalenindex ungültig");
         face.normal = normal;
@@ -35,18 +35,19 @@ static Face parseFace(ByteView f, std::size_t at, std::size_t pointCount) {
         if (i == 0xFF) break;
         if (i >= pointCount) throw FormatError("Fläche: Punktindex ungültig");
         face.indices.push_back(i);
+        if (face.indices.size() > 255) throw FormatError("Fläche: Indexliste ohne Ende");
     }
     if (face.indices.size() < 2) throw FormatError("Fläche mit weniger als 2 Punkten");
     return face;
 }
 
-static Part parsePart(ByteView f, std::size_t at) {
+static Part parsePart(ByteView f, std::size_t base, std::size_t at) {
     Part part;
     part.switchId = s16At(f, at, "Bauteil");
     const std::size_t nPoints = u8At(f, at + 3, "Bauteil");
-    const std::size_t oPoints = u16At(f, at + 4, "Bauteil");
+    const std::size_t oPoints = base + u16At(f, at + 4, "Bauteil");
     const std::size_t nGroups = u8At(f, at + 6, "Bauteil");
-    const std::size_t oGroups = u16At(f, at + 8, "Bauteil");
+    const std::size_t oGroups = base + u16At(f, at + 8, "Bauteil");
     part.groupCount = static_cast<std::uint8_t>(nGroups);
     for (std::size_t i = 0; i < nPoints; ++i) {
         const auto o = oPoints + i * 6;
@@ -57,9 +58,9 @@ static Part parsePart(ByteView f, std::size_t at) {
         const auto type = u8At(f, o, "Flächengruppe");
         if (type == 0) {
             const std::size_t n = u8At(f, o + 1, "Flächengruppe");
-            const std::size_t faces = u16At(f, o + 3, "Flächengruppe");
+            const std::size_t faces = base + u16At(f, o + 3, "Flächengruppe");
             for (std::size_t i = 0; i < n; ++i) {
-                part.faces.push_back(parseFace(f, faces + i * 8, nPoints));
+                part.faces.push_back(parseFace(f, base, faces + i * 8, nPoints));
                 part.faces.back().group = static_cast<std::uint8_t>(g);
             }
         } else if (type == 1) {
@@ -73,25 +74,49 @@ static Part parsePart(ByteView f, std::size_t at) {
     return part;
 }
 
-Model parseModel(ByteView f) {
-    if (!isSingleModel(f)) throw FormatError("Kein Einzelmodell (anderer TBL-Aufbau)");
+Model parseModelAt(ByteView f, std::size_t base, std::size_t at) {
+    const std::size_t h = base + at;
     Model m;
-    m.radius = u16At(f, 0x0C, "TBL-Kopf");
-    const std::size_t n = u16At(f, 0x14, "TBL-Kopf");
-    const std::size_t table = u16At(f, 0x16, "TBL-Kopf");
-    if (m.radius == 0 || n == 0 || n > 16) throw FormatError("TBL-Kopf unplausibel");
+    m.shift = u8At(f, h, "TBL-Kopf");
+    m.radius = u16At(f, h + 4, "TBL-Kopf");
+    const std::size_t n = u16At(f, h + 12, "TBL-Kopf");
+    const std::size_t table = base + u16At(f, h + 14, "TBL-Kopf");
+    if (n > 16 || m.shift > 15) throw FormatError("TBL-Kopf unplausibel");
     for (std::size_t i = 0; i < n; ++i) {
         const auto o = table + i * 6;
         Detail d;
         d.threshold = u16At(f, o, "Detailtabelle");
-        if (u8At(f, o + 2, "Detailtabelle") != 0x40)
-            throw FormatError("Detailtabelle: Kennbyte 40 fehlt");
+        d.flags = u8At(f, o + 2, "Detailtabelle");
+        if (d.flags != 0x40 && d.flags != 0x00) throw FormatError("Detailtabelle: Kennbyte weder 40 noch 00");
         const std::size_t parts = u8At(f, o + 3, "Detailtabelle");
-        const std::size_t at = u16At(f, o + 4, "Detailtabelle");
-        for (std::size_t k = 0; k < parts; ++k) d.parts.push_back(parsePart(f, at + k * 10));
+        const std::size_t partsAt = base + u16At(f, o + 4, "Detailtabelle");
+        for (std::size_t k = 0; k < parts; ++k) d.parts.push_back(parsePart(f, base, partsAt + k * 10));
         m.details.push_back(std::move(d));
     }
     return m;
+}
+
+Model parseModel(ByteView f) {
+    if (!isSingleModel(f)) throw FormatError("Kein Einzelmodell (anderer TBL-Aufbau)");
+    Model m = parseModelAt(f, 0, 8);
+    if (m.radius == 0 || m.details.empty()) throw FormatError("TBL-Kopf unplausibel");
+    for (const auto& d : m.details)
+        if (d.flags != 0x40) throw FormatError("Detailtabelle: Kennbyte 40 fehlt");
+    return m;
+}
+
+std::vector<Model> parseModelCollection(ByteView f) {
+    std::vector<Model> r;
+    std::size_t first = f.size();
+    for (std::size_t i = 0; 4 * i + 4 <= first; ++i) {
+        const std::size_t at = u16At(f, 4 * i, "TBL-Verzeichnis");
+        const std::size_t seg = u16At(f, 4 * i + 2, "TBL-Verzeichnis");
+        if (seg == 0) throw FormatError("TBL-Verzeichnis: Segment 0");
+        first = std::min(first, seg * 16);
+        r.push_back(parseModelAt(f, seg * 16, at));
+    }
+    if (r.empty()) throw FormatError("TBL-Verzeichnis leer");
+    return r;
 }
 
 Livery parseLivery(ByteView file) {

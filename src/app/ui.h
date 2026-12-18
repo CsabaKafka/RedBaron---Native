@@ -109,6 +109,8 @@ struct AirplaneOptions {
     std::optional<std::array<double, 8>> camera;
     std::optional<int> horizon; // Horizontzeile statt der Szene der Seite
     std::optional<int> marking; // Abzeichen-Gruppe (Schalter 2), -1 = keine
+    std::optional<std::array<double, 6>> world; // Landschaftskamera: Auge x, y, z, Blickrichtung, Brennweite, Drehabstand
+    bool noLandscape = false;   // ohne Landschaft (zum Abgleich der Flugzeugkamera)
 };
 std::unique_ptr<Screen> makeAirplaneViewer(App& app, const AirplaneOptions& opt);
 // Famous Aces: Liste der Asse (ps_017 bis ps_022) und die Flugzeuge eines Asses (ps_023 bis

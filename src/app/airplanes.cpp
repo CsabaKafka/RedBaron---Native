@@ -14,6 +14,7 @@
 #include "formats/aces.h"
 #include "formats/fighters.h"
 #include "formats/model.h"
+#include "formats/world.h"
 #include "render/menustyle.h"
 #include "render/raster.h"
 
@@ -233,6 +234,27 @@ public:
             if (e.fighter >= fighters_.size()) throw FormatError("Flugzeug fehlt in FIGHTER.DAT");
         if (list_.empty()) throw FormatError("FIGHTER.DAT: keine Flugzeuge dieser Seite");
         cursor_ = loadCursor(app.data);
+        // Landschaft: Objekte aus PTPLANE.TBL, aufgestellt nach PTPLANE.WLD (Hangars, Fahne, Turm,
+        // Baeume, Flugplatz, Huegel). Schalter 0 der Objekte waehlt die Seite.
+        landObjects_ = parseModelCollection(app.data.load("PTPLANE.TBL"));
+        landWorld_ = parseWorld(app.data.load("PTPLANE.WLD"));
+        landscape_.objects = &landObjects_;
+        landscape_.world = &landWorld_;
+        landscape_.side = force_ == AirForce::Central ? 0 : 1;
+        // Kamera der Landschaft, angepasst an die Hintergrundplatten (haeufigster Pixelwert je Stelle)
+        // von ps_028 bis ps_096: Fahnenmast und -tuch, sechs Baumkronen, Huegelspitze und 21 Punkte
+        // auf den Kanten der Bodenflaechen liegen im Mittel unter 1 Pixel (Fahnenspitze: 3 Zeilen,
+        // siehe OFFEN.md). Beide Seiten zeigen denselben Ausschnitt, nur um die Horizontzeile
+        // verschoben (78 bzw. 74). Drehpunkt: gemeinsam angepasst an ps_008 bis ps_010 (8,3/15,8/24,9
+        // Grad) und ps_004/ps_005 (-88,7/-86,7 Grad); er liegt 679 Einheiten vor dem Auge auf der
+        // Blickachse (seitlich 0,6), also dort, wo das Flugzeug steht. Die Flugzeugkamera allein
+        // ergibt fuer ps_004 dieselbe Drehung (88,9 Grad).
+        landscape_.eyeX = 633.5;
+        landscape_.eyeY = 319.8;
+        landscape_.eyeZ = 136.2;
+        landscape_.yaw = -2.3827;
+        landscape_.focal = 132.3;
+        landscape_.pivot = 678.7;
         show(0);
     }
 
@@ -476,6 +498,18 @@ private:
         v.sun = {v.sun.x * ca - v.sun.y * sa, v.sun.x * sa + v.sun.y * ca, v.sun.z};
         v.zoneColors = zones_;
         v.state[2] = options_.marking.value_or(entry().marking);
+        landscape_.turn = heading_;
+        landscape_.tilt = tilt_;
+        if (options_.world) {
+            const auto& w = *options_.world;
+            landscape_.eyeX = w[0];
+            landscape_.eyeY = w[1];
+            landscape_.eyeZ = w[2];
+            landscape_.yaw = w[3];
+            landscape_.focal = w[4];
+            landscape_.pivot = w[5];
+        }
+        v.landscape = options_.noLandscape ? nullptr : &landscape_;
         return v;
     }
 
@@ -520,6 +554,9 @@ private:
     double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
     double& tilt_;    // Neigung durch den Nutzer, Bogenmass, positiv = Kamera hoeher
     bool& high_;      // hohe Aufloesung, gehoert zur Sitzung (App::airplaneHighRes)
+    std::vector<Model> landObjects_;
+    std::vector<WorldObject> landWorld_;
+    mutable Landscape landscape_;
     std::vector<ViewerEntry> list_;
     std::string fixedTitle_;
 

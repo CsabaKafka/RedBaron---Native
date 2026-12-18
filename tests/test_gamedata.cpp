@@ -13,6 +13,7 @@
 #include "formats/font.h"
 #include "formats/image.h"
 #include "formats/model.h"
+#include "formats/world.h"
 #include "render/framebuffer.h"
 
 using namespace rb;
@@ -125,6 +126,41 @@ TEST_CASE("Modelle: Bauteile/Flaechen je Detailstufe") {
         V got;
         for (const auto& d : loadModel(game(), name).model.details) got.emplace_back(d.parts.size(), d.faceCount());
         CHECK(got == want);
+    }
+}
+
+TEST_CASE("PTPLANE: Landschaft von VIEW AIRPLANES") {
+    const auto& g = game();
+    const auto objs = parseModelCollection(g.load("PTPLANE.TBL"));
+    REQUIRE(objs.size() == 32);
+    for (std::size_t i : {0u, 4u, 11u}) CHECK(objs[i].details.empty());
+    // Flugplatz: Bodenflaeche (Kennbyte 00), Punkte mal 4
+    REQUIRE(objs[9].details.size() == 1);
+    CHECK(objs[9].details[0].flags == 0);
+    CHECK(objs[9].shift == 2);
+    CHECK(objs[9].radius == 3779);
+    // Fahne: Schalter 0 waehlt die Seite, zwei Bauteile
+    CHECK(objs[8].shift == 0);
+    CHECK(objs[8].radius == 750);
+    CHECK(objs[8].details.at(0).flags == 0x40);
+    CHECK(objs[8].details.at(0).parts.size() == 2);
+    // Huegel: Punkte mal 128
+    for (std::size_t i : {1u, 2u, 3u}) CHECK(objs[i].shift == 7);
+    CHECK(objs[12].details.size() == 2); // Baeume
+
+    const auto w = parseWorld(g.load("PTPLANE.WLD"));
+    REQUIRE(w.size() == 18);
+    CHECK(w[0].type == 9);
+    CHECK(w[0].x == -5632);
+    CHECK(w[0].y == 1024);
+    CHECK(w[16].type == 8);
+    CHECK(w[16].x == -124);
+    CHECK(w[16].y == -4991);
+    CHECK(w[9].angle == 0x80000000u);
+    for (const auto& o : w) {
+        REQUIRE(o.type < objs.size());
+        CHECK_FALSE(objs[o.type].details.empty());
+        CHECK(o.z == 0);
     }
 }
 

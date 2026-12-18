@@ -852,6 +852,70 @@ TEST_CASE("VIEW AIRPLANES: Reihenfolge, Titel und Himmel gleichen ps_075 bis ps_
     }
 }
 
+// Landschaft aus PTPLANE.TBL/.WLD: Schwerpunkte von Fahne, Hangar, Baeumen und Turm (je Farben in
+// einem Ausschnitt) liegen hoechstens 3 Pixel neben denen der Screenshots. Die Drehwinkel von ps_009
+// (-15,81 Grad) und ps_004 (88,74 Grad) stammen aus der gemeinsamen Anpassung aller gedrehten
+// Bilder; die Flugzeugkamera allein ergibt fuer ps_004 88,9 Grad. Der Huegel fehlt, weil ihn das
+// Flugzeug im Original teilweise verdeckt.
+TEST_CASE("VIEW AIRPLANES: Landschaft steht wie in ps_075, ps_085, ps_009 und ps_004") {
+    struct Obj {
+        const char* name;
+        std::vector<int> colors;
+        int y0, y1, x0, x1;
+    };
+    struct Shot {
+        const char* file;
+        const char* plane;
+        double turnDeg;
+        std::vector<Obj> objs;
+    };
+    const std::vector<int> trees{133, 134, 120, 123};
+    const std::vector<int> hangar{16, 21, 32, 65, 68, 72, 76, 79, 132, 73, 82, 12, 19, 20, 22, 23};
+    const Shot shots[] = {
+        {"ps_075.png", "Fokker Eindecker", 0,
+         {{"Fahne", {78, 64, 84, 30, 135}, 55, 84, 40, 70}, {"Hangar", hangar, 65, 84, 95, 140}, {"Baeume", trees, 65, 84, 290, 320}}},
+        {"ps_085.png", "Nieuport 11", 0,
+         {{"Fahne", {78, 79, 29, 105, 20}, 50, 80, 40, 70}, {"Hangar", hangar, 61, 80, 95, 140}, {"Baeume", trees, 61, 80, 290, 320}}},
+        {"ps_009.png", "Fokker Eindecker", -15.81, {{"Fahne", {78, 64, 84, 30, 135}, 55, 84, 85, 115}, {"Baeume", trees, 65, 84, 190, 260}}},
+        {"ps_004.png", "Spad 7", 88.74, {{"Turm", {69, 66, 43, 124, 127}, 55, 78, 200, 270}, {"Baeume", trees, 55, 78, 40, 80}}}};
+    for (const Shot& s : shots) {
+        const auto file = std::filesystem::path(RB_REFERENCE_DIR) / s.file;
+        if (!std::filesystem::exists(file)) {
+            MESSAGE("Uebersprungen, fehlt: " << file.string());
+            continue;
+        }
+        SDL_Surface* png = SDL_LoadPNG(file.string().c_str());
+        REQUIRE_MESSAGE(png, SDL_GetError());
+        REQUIRE(png->format == SDL_PIXELFORMAT_INDEX8);
+        App a(game());
+        a.airplaneCamera.heading = s.turnDeg * 3.14159265358979323846 / 180;
+        a.push(makeAirplaneViewer(a, s.plane));
+        a.applyChanges();
+        a.input(mouse(Input::MouseMove, 319.5, 199.5));
+        Canvas c;
+        a.draw(c);
+        for (const Obj& o : s.objs) {
+            double sum[2][3] = {};
+            for (int y = o.y0; y < o.y1; ++y)
+                for (int x = o.x0; x < o.x1; ++x) {
+                    const int v[2] = {static_cast<const Uint8*>(png->pixels)[y * png->pitch + x], c.fb.px[c.fb.index(x, y)]};
+                    for (int k = 0; k < 2; ++k)
+                        if (std::find(o.colors.begin(), o.colors.end(), v[k]) != o.colors.end()) {
+                            sum[k][0] += x;
+                            sum[k][1] += y;
+                            sum[k][2] += 1;
+                        }
+                }
+            INFO(s.file << " " << o.name);
+            REQUIRE(sum[0][2] > 20);
+            REQUIRE(sum[1][2] > 20);
+            CHECK(std::abs(sum[1][0] / sum[1][2] - sum[0][0] / sum[0][2]) <= 3);
+            CHECK(std::abs(sum[1][1] / sum[1][2] - sum[0][1] / sum[0][2]) <= 3);
+        }
+        SDL_DestroySurface(png);
+    }
+}
+
 // Rahmen von VIEW AIRPLANES gegen ps_004 (Spad 7), ps_005 (Nieuport 11) und die Fokker Eindecker. Die Szene ist nur
 // angenaehert; verglichen werden die Titelleiste mit dem Himmel darunter und die untere Leiste
 // ohne das auf Wunsch des Nutzers geaenderte Textfeld mit ROTATE (x ab 60, Zeilen 141..175) und

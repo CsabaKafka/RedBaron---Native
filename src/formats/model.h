@@ -43,18 +43,25 @@ struct Part {
 
 struct Detail {
     std::uint16_t threshold = 0;
+    std::uint8_t flags = 0x40; // 0x40 bei Flugzeugen; 0x00 bei Bodenflaechen (ANNAHME: flach am Boden)
     std::vector<Part> parts;
     std::size_t faceCount() const; // alle Flaechen, auch die der Alternativen
 };
 
 struct Model {
     std::uint16_t radius = 0;
-    std::vector<Detail> details; // letzte = feinste Stufe
+    std::uint8_t shift = 0;      // Punkte mal 2^shift ergeben Welteinheiten (Huegel 7, Flugzeuge 0)
+    std::vector<Detail> details; // letzte = feinste Stufe; leer bei Platzhaltern
 };
 
 // Erstes u16 == 8 und folgende 6 Byte 0.
 bool isSingleModel(ByteView file);
 Model parseModel(ByteView file);
+// Modell an einem DOS-Zeiger: alle Offsets zaehlen ab base (Segment * 16), der Kopf beginnt bei
+// base + at. Ein Einzelmodell ist der Fall base 0, at 8.
+Model parseModelAt(ByteView file, std::size_t base, std::size_t at);
+// Sammlung (PTPLANE, TERR1-5, MISC): Verzeichnis aus (u16 Offset, u16 Segment) bis zum ersten Objekt.
+std::vector<Model> parseModelCollection(ByteView file);
 
 inline constexpr std::array<std::uint8_t, 6> kZonePlaceholder{0xC2, 0xFF, 0xCE, 0xD3, 0xF3, 0xE0};
 using Livery = std::array<std::vector<std::size_t>, 6>; // Flaechenpositionen in der TBL

@@ -26,6 +26,7 @@ add_library(rb_formats STATIC
   src/formats/font.cpp
   src/formats/image.cpp
   src/formats/model.cpp
+  src/formats/world.cpp
   src/formats/png.cpp)
 target_link_libraries(rb_formats PUBLIC rb_options)
 

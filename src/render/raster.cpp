@@ -145,6 +145,7 @@ struct Style {
     std::array<std::uint8_t, 6> zoneColors = kZonePlaceholder;
     bool wireframe = false;
     int thick = 1;
+    double scale = 1; // Modelleinheit in Welteinheiten (fuer Kreise)
 };
 
 // Zeichnet die gewaehlten Alternativen aller Bauteile. place bildet Modellpunkte in
@@ -153,7 +154,7 @@ template <class Place, class Turn>
 void drawDetail(Raster& r, const Model& m, const Detail& d, const Style& st, Place place, Turn turn) {
     // ANNAHME: Tiefenversatz fuer deckungsgleiche Flaechen, spaetere in der Datei liegen oben.
     const double bias = 1.5; // Modelleinheiten; die Punkte sind auf ganze Einheiten gerundet
-    r.decalBias = m.radius * 0.04;
+    r.decalBias = m.radius * st.scale * 0.04;
     std::vector<Vec3> pts, poly;
     for (const Part& part : d.parts) {
         pts.clear();
@@ -186,7 +187,7 @@ void drawDetail(Raster& r, const Model& m, const Detail& d, const Style& st, Pla
                     for (std::size_t i = 0; i < poly.size(); ++i) r.line(poly[i], poly[(i + 1) % poly.size()], color, bias, 1);
             }
         }
-        for (const Disc& c : part.discs) r.disc(pts[c.point], c.radius, c.color, bias);
+        for (const Disc& c : part.discs) r.disc(pts[c.point], c.radius * st.scale, c.color, bias);
     }
 }
 
@@ -217,6 +218,66 @@ void renderModel(Framebuffer& fb, const Model& m, const ModelView& v) {
 
 double horizonRow(const GroundView& v) {
     return v.centerY - v.focal / v.pixelAspect * std::tan(v.pitch);
+}
+
+// Landschaft mit eigener Kamera in Welteinheiten. Sie wird vor dem Flugzeug gezeichnet und von ihm
+// immer verdeckt (eigener Tiefenpuffer).
+// Die Kamera blickt waagerecht (belegt: der Fahnenmast bleibt im Bild senkrecht, bei freier Neigung
+// ergibt die Anpassung an ps_075 0,004 rad). Beim Heben (tilt) steigt das Auge so, dass der Drehpunkt
+// an seiner Stelle im Bild bleibt, wie beim Flugzeug. ANNAHME: Seitenverhaeltnis 1,2 wie beim
+// Flugzeug; Brennweite eigens angepasst (L.focal).
+static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView& v, double k) {
+    const double focal = L.focal > 0 ? L.focal : v.focal;
+    const double fy = focal / v.pixelAspect;
+    const double yaw = L.yaw - L.turn; // ROTATE: die Kamera kreist um den Drehpunkt
+    const double fx0 = std::cos(L.yaw), fy0 = std::sin(L.yaw);
+    const double cx = L.eyeX + L.pivot * fx0, cyW = L.eyeY + L.pivot * fy0; // Drehpunkt
+    const double fwx = std::cos(yaw), fwy = std::sin(yaw);
+    const double ex = cx - L.pivot * fwx, ey = cyW - L.pivot * fwy, ez = L.eyeZ + L.pivot * std::tan(L.tilt);
+    const double cp = std::cos(L.tilt), sp = std::sin(L.tilt);
+    // Gleiche Horizontzeile wie Himmel und Boden des Aufrufers.
+    const double centerY = horizonRow(v) + fy * std::tan(L.tilt);
+    auto dir = [&](double x, double y, double z) { // Welt -> Kamera (x rechts, y vorn, z oben)
+        const double r = x * fwy - y * fwx, d = x * fwx + y * fwy;
+        return Vec3{r, d * cp - z * sp, d * sp + z * cp};
+    };
+    // ANNAHME: Bodenflaechen (Kennbyte 00 in der Detailtabelle) liegen unter allem anderen und
+    // werden zuerst gezeichnet, ohne Tiefenvergleich mit dem Rest.
+    Raster flat(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k);
+    Raster r(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k);
+    for (int pass = 0; pass < 2; ++pass)
+        for (const WorldObject& o : *L.world) {
+            if (o.type >= L.objects->size()) throw FormatError("WLD: Objektnummer ohne Eintrag in der TBL");
+            const Model& om = (*L.objects)[o.type];
+            if (om.details.empty()) continue;
+            const Detail& od = om.details.back(); // ANNAHME: immer die feinste Stufe
+            if ((od.flags == 0) != (pass == 0)) continue;
+            const double s = std::ldexp(1.0, om.shift);
+            // ANNAHME: Ein Objekt entfaellt ganz, wenn sein Ursprung hinter dem Auge liegt oder wenn der
+            // Kreis mit dem Kopfradius um den Ursprung, in der Tiefe Ursprung + Radius abgebildet, ganz
+            // neben dem Bild liegt. Belegt durch ps_075/ps_006: Dort fehlt der Hangar bei 1224/-2048,
+            // von dem sonst links ein Stueck im Bild laege; die Baeume bei -20772/3168 (Ursprung knapp
+            // rechts ausserhalb) sind zu sehen. Widerspruch: ps_010 zeigt links ein schmales Stueck
+            // des Hangars bei 1224/0, das hier entfaellt (siehe OFFEN.md).
+            if (pass == 1) {
+                const Vec3 c = dir(o.x - ex, o.y - ey, o.z - ez);
+                if (c.y <= 0) continue;
+                const double rad = om.radius * s, x = focal * c.x / c.y, half = focal * rad / (c.y + rad);
+                if (x + half < -v.centerX || x - half > 320 - v.centerX) continue;
+            }
+            const double a = o.angle * (2 * 3.14159265358979323846 / 4294967296.0);
+            const double ca = std::cos(a), sa = std::sin(a);
+            auto place = [&](const Point3& p) {
+                const double x = p.x * s, y = p.y * s;
+                return dir(o.x + x * ca - y * sa - ex, o.y + x * sa + y * ca - ey, o.z + p.z * s - ez);
+            };
+            auto turnO = [&](const Point3& p) { return dir(p.x * ca - p.y * sa, p.x * sa + p.y * ca, p.z); };
+            Style os;
+            os.state = {L.side, 0, 0};
+            os.thick = std::max(1, fb.width / 640);
+            os.scale = s;
+            drawDetail(pass == 0 ? flat : r, om, od, os, place, turnO);
+        }
 }
 
 void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
@@ -263,6 +324,8 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
         const Vec3 w = world(p);
         return Vec3{w.x, w.y * cp - w.z * sp, w.y * sp + w.z * cp};
     };
+
+    if (v.landscape && v.landscape->objects && v.landscape->world) drawLandscape(fb, *v.landscape, v, k);
 
     // Schatten: alle Flaechen der gewaehlten Alternativen, entlang des Lichts auf den Boden gelegt.
     // ANNAHME: einfarbig, ohne Ruecksicht auf die Blickrichtung.
