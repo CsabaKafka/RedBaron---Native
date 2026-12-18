@@ -1010,7 +1010,7 @@ TEST_CASE("VIEW AIRPLANES: verfeinerte Albatros D. III, Taste M zeigt das Origin
     int differ = 0;
     for (std::size_t i = 0; i < fine.size(); ++i) differ += fine[i] != plain[i];
     CHECK(differ > 200); // in 320x200 rund 400 Pixel (Umriss von Rumpf, Haube, Profilen)
-    CHECK(shotOf("Fokker Eindecker", true) == shotOf("Fokker Eindecker", false));
+    CHECK(shotOf("Sopwith Camel", true) == shotOf("Sopwith Camel", false));
 
     App a(game());
     a.push(makeAirplaneViewer(a, "Albatros D. III"));

@@ -2,8 +2,9 @@
 // feinsten Detailstufe eines Originalmodells entsteht ein Netz mit mehr Flaechen. Der Rumpf wird rund,
 // Tragflaechen und Leitwerke bekommen ein Profil und damit Volumen, die Propellerhaube wird eine runde
 // Spitze. Masse, Umrisse, Farben und Lackierzonen kommen aus dem Original; Kreuze und Abzeichen werden
-// auf die neue Oberflaeche gelegt. Alle anderen Flaechen (Streben, Raeder, Propeller) bleiben wie im
-// Original. Die Formen (Querschnitt, Profil, Dicke) sind frei gewaehlt (ANNAHME).
+// auf die neue Oberflaeche gelegt. Raeder werden rund, Streben Rohre mit Tropfenprofil, statt der
+// Bogenstriche steht ein Propeller, Spanndraehte kommen hinzu. Die Formen (Querschnitt, Profil, Dicke)
+// sind frei gewaehlt (ANNAHME). Verfeinert werden die deutschen Flugzeuge.
 #pragma once
 #include <optional>
 #include <string>
@@ -39,10 +40,11 @@ struct Mesh {
     std::vector<Vec3> pos, nrm; // Modelleinheiten wie im Original (x quer, y zur Nase, z oben)
     std::vector<MeshFace> faces;
     std::vector<MeshDisc> discs;
+    std::string report; // was erkannt wurde (Rumpf, Flaechen, Raeder ...), fuer --dump-model
 };
 
 // Netz fuer die feinste Detailstufe; ohne Ergebnis, wenn das Modell nicht passt (dann bleibt das
-// Original). Bisher fuer ALBA_D3 (Albatros D. III) eingeschaltet.
-std::optional<Mesh> remodel(const std::string& name, const Model& m);
+// Original). Eingeschaltet fuer die Modelle in kDetailedModels (mesh.cpp); force: auch andere.
+std::optional<Mesh> remodel(const std::string& name, const Model& m, bool force = false);
 
 } // namespace rb

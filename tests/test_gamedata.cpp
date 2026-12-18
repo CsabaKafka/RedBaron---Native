@@ -131,12 +131,12 @@ TEST_CASE("Modelle: Bauteile/Flaechen je Detailstufe") {
 }
 
 // Verfeinertes Modell der Albatros D. III (Wunsch des Nutzers): viele Flaechen, gleiche Masse und
-// Lackierzonen wie die feinste Detailstufe; andere Modelle bleiben vorerst unveraendert.
+// Lackierzonen wie die feinste Detailstufe; alliierte Modelle bleiben vorerst unveraendert.
 TEST_CASE("Verfeinertes Modell: Albatros D. III") {
     const Model m = loadModel(game(), "ALBA_D3").model;
     const auto mesh = remodel("ALBA_D3", m);
     REQUIRE(mesh);
-    CHECK_FALSE(remodel("FOKDR1", loadModel(game(), "FOKDR1").model));
+    CHECK_FALSE(remodel("CAMEL", loadModel(game(), "CAMEL").model));
     CHECK(mesh->faces.size() > 3000u);
     CHECK(mesh->nrm.size() == mesh->pos.size());
     // Ausdehnung der sichtbaren Flaechen (Alternative 0) gegen das Original
@@ -194,6 +194,64 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
         CAPTURE(k);
         CHECK(std::abs(mlo[k] - lo[k]) <= 8);
         CHECK(std::abs(mhi[k] - hi[k]) <= 8);
+    }
+}
+
+// Alle deutschen Flugzeuge werden verfeinert. Gleiche Ausdehnung und Lackierzonen wie das Original
+// (ohne Propeller), zwei Raeder mit Reifen, alle Linien als Strebe oder Draht. Spanndraehte: aus dem
+// Original beim Eindecker, keine bei den freitragenden Fokker Dr. I, D. VII und D. VIII.
+TEST_CASE("Verfeinerte Modelle: alle deutschen Flugzeuge") {
+    const std::pair<const char*, int> planes[] = {{"FOKE3", 12}, {"HALBD2", -1}, {"ALBA_D2", -1}, {"ALBA_D3", 10}, {"ALBA_D5", 10},
+                                                  {"PFALZ", -1},  {"FOKDR1", 0},  {"FOKD7", 0},    {"SIEMENS", -1}, {"FOKD8", 0}};
+    for (const auto& [name, expectWires] : planes) {
+        CAPTURE(name);
+        const Model m = loadModel(game(), name).model;
+        const auto mesh = remodel(name, m);
+        REQUIRE(mesh);
+        CHECK(mesh->faces.size() > 3000u);
+        REQUIRE(mesh->nrm.size() == mesh->pos.size());
+        double lo[3] = {1e9, 1e9, 1e9}, hi[3] = {-1e9, -1e9, -1e9};
+        std::set<int> zones;
+        for (const Part& p : m.details.back().parts)
+            for (const Face& f : p.faces) {
+                if (f.group != 0 || p.switchId == 0) continue;
+                zones.insert(f.zone);
+                for (auto i : f.indices) {
+                    const double c[3] = {double(p.points[i].x), double(p.points[i].y), double(p.points[i].z)};
+                    for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], c[k]), hi[k] = std::max(hi[k], c[k]);
+                }
+            }
+        double mlo[3] = {1e9, 1e9, 1e9}, mhi[3] = {-1e9, -1e9, -1e9};
+        std::set<int> meshZones;
+        int tire = 0, wires = 0, blades = 0, badNormals = 0;
+        for (const MeshFace& f : mesh->faces) {
+            for (auto i : f.v) REQUIRE(i < mesh->pos.size());
+            if (f.group != 0) continue;
+            tire += f.color == 67;
+            wires += f.wire;
+            if (f.color == 40 && f.smooth) { // Propellerblaetter
+                ++blades;
+                continue;
+            }
+            meshZones.insert(f.zone);
+            if (f.smooth)
+                for (auto i : f.v) badNormals += std::abs(std::sqrt(dot(mesh->nrm[i], mesh->nrm[i])) - 1) > 1e-6;
+            for (auto i : f.v) {
+                const double c[3] = {mesh->pos[i].x, mesh->pos[i].y, mesh->pos[i].z};
+                for (int k = 0; k < 3; ++k) mlo[k] = std::min(mlo[k], c[k]), mhi[k] = std::max(mhi[k], c[k]);
+            }
+        }
+        CHECK(badNormals == 0);
+        CHECK(tire > 2 * 24 * 10);
+        CHECK(blades > 100);
+        if (expectWires >= 0) CHECK(wires == expectWires);
+        else CHECK(wires >= 10);
+        CHECK(meshZones == zones);
+        for (int k = 0; k < 3; ++k) {
+            CAPTURE(k);
+            CHECK(std::abs(mlo[k] - lo[k]) <= 8);
+            CHECK(std::abs(mhi[k] - hi[k]) <= 8);
+        }
     }
 }
 

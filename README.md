@@ -67,7 +67,7 @@ Programmende stehen, wie im Original.
 | Taste R | Auflösung 320x200 (wie im Original) oder 1280x800; bleibt bis zum Programmende eingestellt |
 | Taste H | Himmel dunkler wie ein realer Himmel (Vorgabe, auf Wunsch) oder in den blassen Farben des Originals; bleibt bis zum Programmende eingestellt |
 | Taste F | Echtfarben (Vorgabe, auf Wunsch) oder 256 Farben wie im Original; bleibt bis zum Programmende eingestellt |
-| Taste M | verfeinerte Flugzeugmodelle (Vorgabe, auf Wunsch; bisher Albatros D. III) oder die Modelle des Originals |
+| Taste M | verfeinerte Flugzeugmodelle (Vorgabe, auf Wunsch; alle deutschen Flugzeuge) oder die Modelle des Originals |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
 
 Echtfarben (Abweichung auf Wunsch): Die Szene wird zusätzlich in 16,7 Mio. Farben gerechnet.
@@ -75,12 +75,13 @@ Flächen werden je nach Sonnenstand heller oder dunkler, der Himmel ist ein stuf
 Boden und Landschaft gehen mit der Entfernung in Dunst über, der Schatten dunkelt den Boden ab statt
 ihn schwarz zu färben. Rahmen, Knöpfe, Text und Mauszeiger bleiben die Originalgrafik.
 
-Verfeinerte Modelle (Abweichung auf Wunsch, bisher Albatros D. III): Das Programm baut beim Laden
+Verfeinerte Modelle (Abweichung auf Wunsch, alle deutschen Flugzeuge): Das Programm baut beim Laden
 aus dem Originalmodell ein Netz mit mehreren tausend Flächen. Der Rumpf wird rund, Tragflächen,
 Höhen- und Seitenleitwerk bekommen ein Profil, die Propellerhaube wird eine runde Spitze. Die Räder
 sind rund mit Reifenwulst, statt der Bogenstriche des Originals steht ein Zweiblattpropeller aus Holz,
-und Spanndrähte verspannen Tragflächen und Fahrwerk (die Drähte gibt es im Original nicht). Die
-Streben sind stromlinienförmige Rohre. Maße,
+und Spanndrähte verspannen Tragflächen und Fahrwerk (bei den Doppeldeckern gibt es die Drähte im
+Original nicht; die Fokker Dr. I, D. VII und D. VIII bleiben wie im Vorbild ohne Drähte, der Eindecker
+behält seine Drähte aus dem Original). Die Streben sind stromlinienförmige Rohre. Maße,
 Umrisse, Farben und Lackierung bleiben, Kreuze und Abzeichen liegen auf der neuen Oberfläche. In
 Echtfarben werden die runden Flächen weich schattiert.
 

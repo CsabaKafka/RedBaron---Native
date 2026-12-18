@@ -33,6 +33,7 @@ constexpr double kTireTube = 0.22;
 constexpr std::uint8_t kTireColor = 67, kWoodColor = 40, kWireColor = 65;
 // Streben (ANNAHME): Tropfenprofil 7 Einheiten tief, 35 % davon dick, Vorderkante in Flugrichtung.
 constexpr double kStrutChord = 7, kStrutThickness = 0.35;
+constexpr double kNarrowChord = 12; // schmalere ebene Flaechen sind Streben (Profil wie oben)
 constexpr double kBladeChord = 0.13, kBladePitch = 20 * kPi / 180, kBladeAngle = 55 * kPi / 180;
 
 Vec3 pointOf(const Part& p, std::size_t i) {
@@ -208,12 +209,73 @@ std::vector<std::array<Vec3, 3>> subdivide(const std::vector<Vec3>& poly, double
 
 enum class Axis { X, Z }; // Ebene x = const (Seitenleitwerk) oder z = const (Tragflaeche, Hoehenleitwerk)
 
+// Ebene eines Vielecks: d = plane + tiltS * s + tiltY * y mit d = z (Achse Z, s = x) oder d = x
+// (Achse X, s = z). Leicht geneigte Ebenen (bis 15 Grad, Abweichung hoechstens 1 Einheit) zaehlen
+// mit, etwa das Hoehenleitwerk des Dreideckers.
+struct Plane {
+    Axis axis = Axis::Z;
+    double plane = 0, tiltS = 0, tiltY = 0;
+    bool operator<(const Plane& o) const { return std::tie(axis, plane, tiltS, tiltY) < std::tie(o.axis, o.plane, o.tiltS, o.tiltY); }
+};
+
+bool fitPlane(const std::vector<Vec3>& poly, Axis axis, Plane& out) {
+    auto sd = [&](Vec3 p) { return axis == Axis::Z ? std::array<double, 3>{p.x, p.y, p.z} : std::array<double, 3>{p.z, p.y, p.x}; };
+    bool same = true;
+    for (const auto& p : poly) same = same && sd(p)[2] == sd(poly[0])[2];
+    out = {axis, sd(poly[0])[2], 0, 0};
+    if (same) return true;
+    // kleinste Quadrate fuer d = a + b s + c y
+    double m[3][4] = {};
+    for (const auto& p : poly) {
+        const auto [s, y, d] = sd(p);
+        const double r[3] = {1, s, y};
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) m[i][j] += r[i] * r[j];
+            m[i][3] += r[i] * d;
+        }
+    }
+    for (int c = 0; c < 3; ++c) { // Gauss mit Pivotsuche
+        int piv = c;
+        for (int r = c + 1; r < 3; ++r)
+            if (std::abs(m[r][c]) > std::abs(m[piv][c])) piv = r;
+        if (std::abs(m[piv][c]) < 1e-9) return false;
+        for (int k = 0; k < 4; ++k) std::swap(m[c][k], m[piv][k]);
+        for (int r = 0; r < 3; ++r) {
+            if (r == c) continue;
+            const double f = m[r][c] / m[c][c];
+            for (int k = 0; k < 4; ++k) m[r][k] -= f * m[c][k];
+        }
+    }
+    out.plane = m[0][3] / m[0][0];
+    out.tiltS = m[1][3] / m[1][1];
+    out.tiltY = m[2][3] / m[2][2];
+    if (std::hypot(out.tiltS, out.tiltY) > std::tan(15 * kPi / 180)) return false;
+    for (const auto& p : poly) {
+        const auto [s, y, d] = sd(p);
+        if (std::abs(out.plane + out.tiltS * s + out.tiltY * y - d) > 1) return false;
+    }
+    return true;
+}
+
+bool planeOf(const std::vector<Vec3>& poly, Plane& out) {
+    if (poly.size() < 3) return false;
+    bool sameX = true, sameZ = true;
+    for (const auto& p : poly) {
+        sameX = sameX && p.x == poly[0].x;
+        sameZ = sameZ && p.z == poly[0].z;
+    }
+    if (sameZ) return fitPlane(poly, Axis::Z, out);
+    if (sameX) return fitPlane(poly, Axis::X, out);
+    return fitPlane(poly, Axis::Z, out) || fitPlane(poly, Axis::X, out);
+}
+
 struct Surface {
     Axis axis = Axis::Z;
-    double plane = 0;
+    double plane = 0, tiltS = 0, tiltY = 0;
     std::vector<std::vector<std::pair<double, double>>> polys; // (Spannweite s, Laengsachse y)
     MeshFace style;
     double thickness = kTailThickness, camber = 0;
+    bool wing = false; // Tragflaeche (sonst Leitwerk oder Verkleidung)
 
     double smin() const {
         double v = 1e30;
@@ -260,16 +322,17 @@ struct Surface {
         const double m = u < p ? camber / (p * p) * (2 * p * u - u * u) : camber / ((1 - p) * (1 - p)) * (1 - 2 * p + 2 * p * u - u * u);
         return m - camber / 2;
     }
+    double at(double s, double y) const { return plane + tiltS * s + tiltY * y; } // Mittelebene
     Vec3 place(double s, double y, double d) const { return axis == Axis::Z ? Vec3{s, y, d} : Vec3{d, y, s}; }
     Vec3 normalDir() const { return axis == Axis::Z ? Vec3{0, 0, 1} : Vec3{1, 0, 0}; }
     Vec3 spanDir() const { return axis == Axis::Z ? Vec3{1, 0, 0} : Vec3{0, 0, 1}; }
     // Punkt auf der Oberseite (side +1) oder Unterseite (-1) ueber (s, y).
     Vec3 onSurface(double s, double y, int side, double lift) const {
         double ylo, yhi;
-        if (!chord(s, ylo, yhi)) return place(s, y, plane + side * lift);
+        if (!chord(s, ylo, yhi)) return place(s, y, at(s, y) + side * lift);
         const double c = std::max(yhi - ylo, 1e-6);
         const double u = std::clamp((yhi - y) / c, 0.0, 1.0);
-        return place(s, y, plane + (meanLine(u) + side * halfThickness(thickness, u)) * c + side * lift);
+        return place(s, y, at(s, y) + (meanLine(u) + side * halfThickness(thickness, u)) * c + side * lift);
     }
 };
 
@@ -305,7 +368,7 @@ void buildSurface(Builder& b, const Surface& sf) {
         const double c = yhi - ylo;
         std::vector<std::uint32_t> row;
         for (const auto& [u, side] : loop)
-            row.push_back(b.add(sf.place(s, yhi - u * c, sf.plane + (sf.meanLine(u) + side * Surface::halfThickness(sf.thickness, u)) * c)));
+            row.push_back(b.add(sf.place(s, yhi - u * c, sf.at(s, yhi - u * c) + (sf.meanLine(u) + side * Surface::halfThickness(sf.thickness, u)) * c)));
         g.push_back(std::move(row));
         chords.push_back(c);
     }
@@ -473,49 +536,153 @@ void addDecal(Builder& b, const std::vector<Vec3>& poly, const Part& part, const
 
 } // namespace
 
-std::optional<Mesh> remodel(const std::string& name, const Model& m) {
-    if (name != "ALBA_D3" || m.details.empty()) return std::nullopt;
+std::optional<Mesh> remodel(const std::string& name, const Model& m, bool force) {
+    // Verfeinert werden die deutschen Flugzeuge (Wunsch des Nutzers), die uebrigen bleiben wie im Original.
+    static const char* const kDetailedModels[] = {"FOKE3", "HALBD2", "ALBA_D2", "ALBA_D3", "ALBA_D5",
+                                                  "PFALZ", "FOKDR1", "FOKD7", "SIEMENS", "FOKD8"};
+    // ANNAHME (Vorbild, nicht aus den Daten): Fokker Dr. I, D. VII und D. VIII hatten freitragende
+    // Flaechen ohne Spanndraehte.
+    static const char* const kCantilever[] = {"FOKDR1", "FOKD7", "FOKD8"};
+    bool known = force, cantilever = false;
+    for (const char* n : kDetailedModels) known = known || name == n;
+    for (const char* n : kCantilever) cantilever = cantilever || name == n;
+    if (!known || m.details.empty()) return std::nullopt;
     const Detail& d = m.details.back();
     if (d.parts.empty()) return std::nullopt;
     Builder b;
+    auto note = [&](const std::string& t) { b.m.report += t + "\n"; };
+    auto polyOf = [](const Part& p, const Face& f) {
+        std::vector<Vec3> v;
+        for (auto i : f.indices) v.push_back(pointOf(p, i));
+        return v;
+    };
+    auto centreOf = [](const std::vector<Vec3>& poly) {
+        Vec3 c;
+        for (const auto& p : poly) c = c + p * (1.0 / poly.size());
+        return c;
+    };
+    const std::size_t none = d.parts.size();
 
-    // Rumpf: Bauteil 0. Ringe sind die y-Werte mit mindestens 4 Ecken, dazu vorderstes und hinterstes
-    // Ende. Flaechen nur aus Ringecken bilden die Huelle, die uebrigen (Cockpit) liegen darauf.
-    const Part& body = d.parts[0];
-    std::map<int, std::vector<Vec3>> byY;
-    for (const Face& f : body.faces)
-        if (f.indices.size() >= 3 && f.group == 0)
-            for (auto i : f.indices) byY[body.points.at(i).y].push_back(pointOf(body, i));
-    if (byY.size() < 3) return std::nullopt;
-    std::vector<int> rings;
-    for (auto& [y, pts] : byY) {
-        std::sort(pts.begin(), pts.end(), [](Vec3 a, Vec3 c) { return std::tie(a.x, a.z) < std::tie(c.x, c.z); });
-        pts.erase(std::unique(pts.begin(), pts.end(), [](Vec3 a, Vec3 c) { return a.x == c.x && a.z == c.z; }), pts.end());
-        if (pts.size() >= 4 || y == byY.begin()->first || y == byY.rbegin()->first) rings.push_back(y);
+    // Rumpf: das Bauteil ohne Schalter mit den meisten Flaechen in Zone 4 (Rumpf). Dazu kommen Bauteile
+    // ohne Schalter und ohne Linien, deren Vielecke ueberwiegend in Zone 5 (Motorhaube) liegen, beide
+    // Seiten umfassen und an den Rumpf reichen (Bug von Halberstadt, Siemens, D. VIII). Ein Bauteil nur
+    // aus Zone 5 vor dem Rumpf ist dagegen die Propellerhaube.
+    std::size_t main = none;
+    int mainCount = 0;
+    for (std::size_t pi = 0; pi < d.parts.size(); ++pi) {
+        const Part& p = d.parts[pi];
+        if (p.switchId != -1) continue;
+        int n = 0;
+        for (const Face& f : p.faces) n += f.indices.size() >= 3 && f.group == 0 && f.zone == 4;
+        if (n > mainCount) mainCount = n, main = pi;
     }
-    auto isRing = [&](std::int16_t y) { return std::find(rings.begin(), rings.end(), y) != rings.end(); };
-    std::vector<const Face*> hull, inset;
-    for (const Face& f : body.faces) {
-        if (f.indices.size() < 3 || f.group != 0) continue;
-        bool all = true;
-        for (auto i : f.indices) all = all && isRing(body.points.at(i).y);
-        (all ? hull : inset).push_back(&f);
-    }
-    Profile raw;
-    for (auto it = rings.rbegin(); it != rings.rend(); ++it) {
-        Station s{double(*it), 0, -1e30, 1e30};
-        for (const Face* f : hull)
-            for (auto i : f->indices) {
-                const Vec3 p = pointOf(body, i);
-                if (p.y != s.y) continue;
-                s.w = std::max(s.w, std::abs(p.x));
-                s.top = std::max(s.top, p.z);
-                s.bot = std::min(s.bot, p.z);
+    if (main == none || mainCount < 3) return std::nullopt;
+    double mainFront = -1e30;
+    for (const Face& f : d.parts[main].faces)
+        if (f.indices.size() >= 3)
+            for (auto i : f.indices) mainFront = std::max(mainFront, double(d.parts[main].points.at(i).y));
+    std::vector<bool> isBody(d.parts.size(), false);
+    isBody[main] = true;
+    auto zone5Only = [](const Part& p) {
+        bool ok = !p.faces.empty();
+        for (const Face& f : p.faces) ok = ok && f.zone == 5 && f.indices.size() >= 3;
+        return ok;
+    };
+    for (std::size_t pi = 0; pi < d.parts.size(); ++pi) {
+        const Part& p = d.parts[pi];
+        if (pi == main || p.switchId != -1 || p.faces.empty()) continue;
+        int polys = 0, cowl = 0;
+        bool lines = false;
+        double xmin = 1e30, xmax = -1e30, ymin = 1e30;
+        for (const Face& f : p.faces) {
+            if (f.indices.size() < 3) {
+                lines = true;
+                continue;
             }
-        if (s.top >= s.bot) raw.st.push_back(s);
+            ++polys;
+            cowl += f.zone == 5;
+            for (auto i : f.indices) {
+                xmin = std::min(xmin, double(p.points.at(i).x));
+                xmax = std::max(xmax, double(p.points.at(i).x));
+                ymin = std::min(ymin, double(p.points.at(i).y));
+            }
+        }
+        if (lines || polys == 0 || 2 * cowl < polys || xmin >= 0 || xmax <= 0 || ymin > mainFront + 1) continue;
+        if (zone5Only(p) && ymin >= mainFront - 1) continue; // Propellerhaube
+        isBody[pi] = true;
+    }
+    struct BodyFace {
+        const Part* part;
+        const Face* f;
+        std::vector<Vec3> pts;
+    };
+    std::vector<BodyFace> bodyFaces;
+    std::string bodyParts;
+    for (std::size_t pi = 0; pi < d.parts.size(); ++pi) {
+        if (!isBody[pi]) continue;
+        bodyParts += " " + std::to_string(pi);
+        for (const Face& f : d.parts[pi].faces) bodyFaces.push_back({&d.parts[pi], &f, polyOf(d.parts[pi], f)});
+    }
+
+    // Flaechen, deren Ecken alle auf einer groesseren Rumpfflaeche liegen (Cockpit), liegen auf; die
+    // uebrigen bilden die Huelle. Den Laengsverlauf liefern Schnitte der Huelle bei festem y: halbe
+    // Breite, Ober- und Unterkante des Schnitts.
+    auto areaOf = [](const std::vector<Vec3>& poly) { return std::sqrt(dot(newell(poly), newell(poly))); };
+    std::vector<const BodyFace*> hull, inset;
+    for (const BodyFace& bf : bodyFaces) {
+        if (bf.pts.size() < 3 || bf.f->group != 0) continue;
+        bool lies = false;
+        for (const BodyFace& o : bodyFaces) {
+            if (&o == &bf || o.pts.size() < 3 || o.f->group != 0 || areaOf(o.pts) <= areaOf(bf.pts)) continue;
+            bool all = true;
+            for (const Vec3& p : bf.pts) {
+                const double dist = onPolygon(o.pts, p, 1.0);
+                all = all && dist >= 0 && dist <= 1.5;
+            }
+            lies = lies || all;
+        }
+        (lies ? inset : hull).push_back(&bf);
+    }
+    auto sectionAt = [&](double y, Station& s) {
+        s = {y, 0, -1e30, 1e30};
+        auto take = [&](Vec3 p) {
+            s.w = std::max(s.w, std::abs(p.x));
+            s.top = std::max(s.top, p.z);
+            s.bot = std::min(s.bot, p.z);
+        };
+        for (const BodyFace* f : hull)
+            for (std::size_t i = 0; i < f->pts.size(); ++i) {
+                const Vec3 a = f->pts[i], c = f->pts[(i + 1) % f->pts.size()];
+                if (a.y == y) take(a);
+                if ((a.y - y) * (c.y - y) < 0) take(a + (c - a) * ((y - a.y) / (c.y - a.y)));
+            }
+        return s.top >= s.bot;
+    };
+    std::vector<double> breaks;
+    for (const BodyFace* f : hull)
+        for (const Vec3& p : f->pts) breaks.push_back(p.y);
+    std::sort(breaks.rbegin(), breaks.rend());
+    breaks.erase(std::unique(breaks.begin(), breaks.end()), breaks.end());
+    if (breaks.size() < 2) return std::nullopt;
+    Profile raw;
+    for (std::size_t i = 0; i < breaks.size(); ++i) {
+        const int fill = i + 1 < breaks.size() ? std::max(1, static_cast<int>(std::ceil((breaks[i] - breaks[i + 1]) / 4))) : 1;
+        for (int k = 0; k < fill; ++k) {
+            Station s;
+            if (sectionAt(i + 1 < breaks.size() ? breaks[i] - (breaks[i] - breaks[i + 1]) * k / fill : breaks[i], s)) raw.st.push_back(s);
+        }
     }
     if (raw.st.size() < 3) return std::nullopt;
     const double yFront = raw.st.front().y, yTail = raw.st.back().y;
+    {
+        std::string t = "Rumpf (Bauteile" + bodyParts + "): Schnitte";
+        for (double y : breaks) {
+            Station st;
+            if (sectionAt(y, st))
+                t += " y" + std::to_string(int(st.y)) + "(b" + std::to_string(int(st.w)) + " z" + std::to_string(int(st.bot)) + ".." + std::to_string(int(st.top)) + ")";
+        }
+        note(t + ", Huelle " + std::to_string(hull.size()) + ", aufliegend " + std::to_string(inset.size()));
+    }
     Profile pr;
     const int count = std::max(2, static_cast<int>(std::ceil((yFront - yTail) / kStationStep)));
     for (int i = 0; i <= count; ++i) {
@@ -531,12 +698,10 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
         if (i == count) acc.w = 0; // hinten laeuft der Rumpf wie im Original in eine Kante aus
         pr.st.push_back(acc);
     }
+    double bodyBottom = 1e30;
+    for (const Station& st : pr.st) bodyBottom = std::min(bodyBottom, st.bot);
     std::vector<std::vector<Vec3>> hullPolys;
-    for (const Face* f : hull) {
-        std::vector<Vec3> p;
-        for (auto i : f->indices) p.push_back(pointOf(body, i));
-        hullPolys.push_back(std::move(p));
-    }
+    for (const BodyFace* f : hull) hullPolys.push_back(f->pts);
     auto bodyStyle = [&](Vec3 c) { // Farbe der Originalflaeche, die der Strahl von der Achse trifft
         const Station s = pr.at(c.y);
         const Vec3 a{0, c.y, s.zc()}, dir = normalized({c.x, 0, c.z - s.zc()});
@@ -548,15 +713,14 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
         }
         if (bt == 1e30) { // kein Treffer: naechster Flaechenmittelpunkt
             for (std::size_t i = 0; i < hullPolys.size(); ++i) {
-                Vec3 m0;
-                for (const auto& p : hullPolys[i]) m0 = m0 + p * (1.0 / hullPolys[i].size());
+                const Vec3 m0 = centreOf(hullPolys[i]);
                 const double dd = dot(m0 - c, m0 - c);
                 if (dd < bt) bt = dd, best = i;
             }
         }
         MeshFace st;
-        st.color = hull[best]->color1;
-        st.zone = hull[best]->zone;
+        st.color = hull[best]->f->color1;
+        st.zone = hull[best]->f->zone;
         st.bias = 0.3;
         return st;
     };
@@ -570,20 +734,19 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
 
     // Propellerhaube: Bauteil nur aus Zone 5 vor dem Rumpf. Runde Spitze vom vorderen Rumpfring bis
     // zur Spitze des Originals.
-    std::size_t spinner = d.parts.size();
-    for (std::size_t pi = 1; pi < d.parts.size(); ++pi) {
+    std::size_t spinner = none;
+    for (std::size_t pi = 0; pi < d.parts.size(); ++pi) {
         const Part& p = d.parts[pi];
-        bool ok = !p.faces.empty();
+        if (isBody[pi] || !zone5Only(p)) continue;
         double ymin = 1e30;
-        for (const Face& f : p.faces) {
-            ok = ok && f.zone == 5 && f.indices.size() >= 3;
+        for (const Face& f : p.faces)
             for (auto i : f.indices) ymin = std::min(ymin, double(p.points.at(i).y));
-        }
-        if (ok && ymin >= yFront - 1) spinner = pi;
+        if (ymin >= yFront - 1) spinner = pi;
     }
     const Station front = pr.st.front();
     Vec3 hub{0, front.y, front.zc()}; // Propellernabe
-    if (spinner < d.parts.size()) {
+    note(spinner < none ? "Haube: Bauteil " + std::to_string(spinner) : "Haube: keine");
+    if (spinner < none) {
         const Part& p = d.parts[spinner];
         double ymax = -1e30;
         for (const Face& f : p.faces)
@@ -627,89 +790,27 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
 
     // Cockpit und andere Flaechen auf dem Rumpf
     auto ontoBody = [&](Vec3 p) { return onFuselage(pr, p, kDecalLift); };
-    for (const Face* f : inset) {
-        std::vector<Vec3> poly;
-        for (auto i : f->indices) poly.push_back(pointOf(body, i));
-        Vec3 c;
-        for (const auto& p : poly) c = c + p * (1.0 / poly.size());
-        addDecal(b, poly, body, *f, Vec3{c.x, 0, c.z - pr.at(c.y).zc()}, ontoBody);
-    }
-    for (const Face& f : body.faces) {
-        if (f.indices.size() == 2) {
+    auto outwardOf = [&](const std::vector<Vec3>& poly) {
+        const Vec3 c = centreOf(poly);
+        return Vec3{c.x, 0, c.z - pr.at(c.y).zc()};
+    };
+    for (const BodyFace* f : inset) addDecal(b, f->pts, *f->part, *f->f, outwardOf(f->pts), ontoBody);
+    for (const BodyFace& bf : bodyFaces) {
+        if (bf.pts.size() == 2) {
             MeshFace st;
-            st.color = f.color1;
-            st.zone = f.zone;
-            st.switchId = body.switchId;
-            st.group = f.group;
-            buildStrut(b, pointOf(body, f.indices[0]), pointOf(body, f.indices[1]), st);
-        } else if (f.indices.size() < 3 || f.group != 0) {
-            copyFace(b, body, f);
+            st.color = bf.f->color1;
+            st.zone = bf.f->zone;
+            st.switchId = bf.part->switchId;
+            st.group = bf.f->group;
+            buildStrut(b, bf.pts[0], bf.pts[1], st);
+        } else if (bf.pts.size() < 3 || bf.f->group != 0) {
+            copyFace(b, *bf.part, *bf.f);
         }
     }
-    for (const Disc& c : body.discs) b.m.discs.push_back({b.add(pointOf(body, c.point)), double(c.radius), c.color, -1, 0});
+    for (std::size_t pi = 0; pi < d.parts.size(); ++pi)
+        if (isBody[pi])
+            for (const Disc& c : d.parts[pi].discs) b.m.discs.push_back({b.add(pointOf(d.parts[pi], c.point)), double(c.radius), c.color, -1, 0});
 
-    // Ebene Flaechen mit Lackierzone in Ebenen x = const oder z = const werden Tragflaechen und Leitwerke.
-    auto planeOf = [](const std::vector<Vec3>& poly, Axis& axis, double& value) {
-        bool sameX = true, sameZ = true;
-        for (const auto& p : poly) {
-            sameX = sameX && p.x == poly[0].x;
-            sameZ = sameZ && p.z == poly[0].z;
-        }
-        if (sameZ) axis = Axis::Z, value = poly[0].z;
-        else if (sameX) axis = Axis::X, value = poly[0].x;
-        return sameX || sameZ;
-    };
-    struct Key {
-        std::size_t part;
-        std::uint8_t group;
-        Axis axis;
-        double plane;
-        bool operator<(const Key& o) const { return std::tie(part, group, axis, plane) < std::tie(o.part, o.group, o.axis, o.plane); }
-    };
-    std::map<Key, Surface> surfaces;
-    for (std::size_t pi = 1; pi < d.parts.size(); ++pi) {
-        if (pi == spinner) continue;
-        const Part& p = d.parts[pi];
-        for (const Face& f : p.faces) {
-            if (f.indices.size() < 3 || f.zone < 0) continue;
-            std::vector<Vec3> poly;
-            for (auto i : f.indices) poly.push_back(pointOf(p, i));
-            Axis axis;
-            double value;
-            if (!planeOf(poly, axis, value)) continue;
-            Surface& sf = surfaces[{pi, f.group, axis, value}];
-            sf.axis = axis;
-            sf.plane = value;
-            std::vector<std::pair<double, double>> q;
-            for (const auto& v : poly) q.push_back(to2(sf, v));
-            sf.polys.push_back(std::move(q));
-            sf.style.color = f.color1;
-            sf.style.zone = f.zone;
-            sf.style.switchId = p.switchId;
-            sf.style.group = f.group;
-            sf.style.bias = 0.3;
-        }
-    }
-    for (auto& [k, sf] : surfaces) {
-        const bool wing = sf.axis == Axis::Z && sf.smax() - sf.smin() > 0.35 * m.radius;
-        sf.thickness = wing ? kWingThickness : kTailThickness;
-        sf.camber = wing ? kWingCamber : 0;
-        buildSurface(b, sf);
-    }
-    auto surfaceUnder = [&](const std::vector<Vec3>& poly) -> const Surface* {
-        Axis axis;
-        double value;
-        if (!planeOf(poly, axis, value)) return nullptr;
-        Vec3 c;
-        for (const auto& p : poly) c = c + p * (1.0 / poly.size());
-        for (const auto& [k, sf] : surfaces) {
-            if (sf.axis != axis || std::abs(sf.plane - value) > 0.5) continue;
-            const auto [s, y] = to2(sf, c);
-            for (const auto& q : sf.polys)
-                if (insidePolygon2(q, s, y, 0.5)) return &sf;
-        }
-        return nullptr;
-    };
     auto onHull = [&](const std::vector<Vec3>& poly) {
         for (const auto& v : poly) {
             bool near = false;
@@ -721,6 +822,129 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
         }
         return true;
     };
+    // Raeder: ebene Vielecke ohne Zone mit mindestens 6 Ecken in einer Ebene x = const unter dem Rumpf.
+    auto wheelOf = [&](const Part& p, const Face& f, Vec3& centre, double& radius) {
+        if (f.indices.size() < 6 || f.zone >= 0) return false;
+        const std::vector<Vec3> poly = polyOf(p, f);
+        for (const auto& v : poly)
+            if (v.x != poly[0].x) return false;
+        centre = centreOf(poly);
+        if (centre.z >= bodyBottom) return false;
+        double zmin = 1e30;
+        radius = 0;
+        for (const auto& v : poly) radius += std::hypot(v.y - centre.y, v.z - centre.z) / poly.size(), zmin = std::min(zmin, v.z);
+        centre.z = zmin + radius; // steht wie das Original auf dem Boden
+        return true;
+    };
+
+    // Ebene Flaechen werden Tragflaechen, Leitwerke und Verkleidungen: Vielecke mit Lackierzone, dazu
+    // Vielecke ohne Zone, die weder Rad noch Abzeichen sind (nicht am Rumpf, nicht auf einer anderen
+    // Flaeche, nicht in einem groesseren Vieleck derselben Ebene), etwa das weisse Ruder des
+    // Eindeckers oder die Brettstreben des Dreideckers.
+    struct Key {
+        std::size_t part;
+        std::uint8_t group;
+        Plane pl;
+        bool operator<(const Key& o) const { return std::tie(part, group, pl) < std::tie(o.part, o.group, o.pl); }
+    };
+    std::map<Key, Surface> surfaces;
+    auto addSurface = [&](std::size_t pi, const Face& f, const std::vector<Vec3>& poly, const Plane& pl) {
+        Surface& sf = surfaces[{pi, f.group, pl}];
+        sf.axis = pl.axis;
+        sf.plane = pl.plane;
+        sf.tiltS = pl.tiltS;
+        sf.tiltY = pl.tiltY;
+        std::vector<std::pair<double, double>> q;
+        for (const auto& v : poly) q.push_back(to2(sf, v));
+        sf.polys.push_back(std::move(q));
+        sf.style.color = f.color1;
+        sf.style.zone = f.zone;
+        sf.style.switchId = d.parts[pi].switchId;
+        sf.style.group = f.group;
+        sf.style.bias = 0.3;
+    };
+    auto planeDist = [](const Surface& sf, Vec3 v) {
+        const auto [s, y] = to2(sf, v);
+        return std::abs((sf.axis == Axis::Z ? v.z : v.x) - sf.at(s, y));
+    };
+    for (std::size_t pi = 0; pi < d.parts.size(); ++pi) {
+        if (isBody[pi] || pi == spinner) continue;
+        for (const Face& f : d.parts[pi].faces) {
+            if (f.indices.size() < 3 || f.zone < 0) continue;
+            const auto poly = polyOf(d.parts[pi], f);
+            Plane pl;
+            if (planeOf(poly, pl)) addSurface(pi, f, poly, pl);
+        }
+    }
+    auto surfaceUnder = [&](const std::vector<Vec3>& poly) -> const Surface* {
+        Plane pl;
+        if (!planeOf(poly, pl)) return nullptr;
+        const Vec3 c = centreOf(poly);
+        for (const auto& [k, sf] : surfaces) {
+            if (sf.axis != pl.axis || planeDist(sf, c) > 1) continue;
+            const auto [s, y] = to2(sf, c);
+            for (const auto& q : sf.polys)
+                if (insidePolygon2(q, s, y, 0.5)) return &sf;
+        }
+        return nullptr;
+    };
+    std::vector<const Face*> roots;
+    {
+        std::vector<std::tuple<std::size_t, const Face*, std::vector<Vec3>, Plane>> found;
+        for (std::size_t pi = 0; pi < d.parts.size(); ++pi) {
+            const Part& p = d.parts[pi];
+            if (isBody[pi] || pi == spinner || (p.switchId != -1 && p.switchId != 1)) continue;
+            for (const Face& f : p.faces) {
+                if (f.indices.size() < 3 || f.zone >= 0) continue;
+                const auto poly = polyOf(p, f);
+                Plane pl;
+                Vec3 wc;
+                double wr;
+                if (!planeOf(poly, pl) || wheelOf(p, f, wc, wr) || onHull(poly) || surfaceUnder(poly)) continue;
+                Surface probe;
+                probe.axis = pl.axis;
+                probe.plane = pl.plane;
+                probe.tiltS = pl.tiltS;
+                probe.tiltY = pl.tiltY;
+                const Vec3 c = centreOf(poly);
+                const auto [cs, cy] = to2(probe, c);
+                const double area = std::sqrt(dot(newell(poly), newell(poly)));
+                bool inner = false;
+                for (const Face& o : p.faces) {
+                    if (&o == &f || o.indices.size() < 3 || o.group != f.group) continue;
+                    const auto op = polyOf(p, o);
+                    if (std::sqrt(dot(newell(op), newell(op))) <= area) continue;
+                    bool flat = true;
+                    for (const auto& v : op) flat = flat && planeDist(probe, v) <= 1;
+                    if (!flat) continue;
+                    std::vector<std::pair<double, double>> q;
+                    for (const auto& v : op) q.push_back(to2(probe, v));
+                    inner = inner || insidePolygon2(q, cs, cy, 0.5);
+                }
+                if (!inner) found.emplace_back(pi, &f, poly, pl);
+            }
+        }
+        for (const auto& [pi, f, poly, pl] : found) {
+            addSurface(pi, *f, poly, pl);
+            roots.push_back(f);
+        }
+    }
+    for (auto& [k, sf] : surfaces) {
+        sf.wing = sf.axis == Axis::Z && sf.smax() - sf.smin() > 0.35 * m.radius;
+        note("Flaeche: Bauteil " + std::to_string(k.part) + " Alternative " + std::to_string(k.group) + (sf.axis == Axis::Z ? " z=" : " x=") +
+             std::to_string(int(std::lround(sf.plane))) + (sf.tiltS != 0 || sf.tiltY != 0 ? " geneigt" : "") + " Spannweite " +
+             std::to_string(int(sf.smin())) + ".." + std::to_string(int(sf.smax())) + (sf.wing ? " Tragflaeche" : " Leitwerk") + " Farbe " +
+             std::to_string(sf.style.color) + " Zone " + std::to_string(sf.style.zone));
+        // Schmale Flaechen (Brettstreben des Dreideckers, Kufen) bekommen das Tropfenprofil der Streben.
+        double maxChord = 0;
+        for (int j = 1; j < 16; ++j) {
+            double ylo, yhi;
+            if (sf.chord(sf.smin() + (sf.smax() - sf.smin()) * j / 16, ylo, yhi)) maxChord = std::max(maxChord, yhi - ylo);
+        }
+        sf.thickness = sf.wing ? kWingThickness : maxChord < kNarrowChord ? kStrutThickness : kTailThickness;
+        sf.camber = sf.wing ? kWingCamber : 0;
+        buildSurface(b, sf);
+    }
 
     // Propeller: Bauteile mit Schalter 0 (im Original Bogenstriche als Bewegungsunschaerfe). Radius:
     // weitester Punkt ihrer Striche von der Drehachse.
@@ -730,41 +954,69 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
             for (const Face& f : p.faces)
                 for (auto i : f.indices) propRadius = std::max(propRadius, std::hypot(p.points.at(i).x - hub.x, p.points.at(i).z - hub.z));
     if (propRadius > 0) buildPropeller(b, hub, propRadius);
-    // Raeder: ebene Vielecke ohne Zone mit mindestens 6 Ecken in einer Ebene x = const unter dem Rumpf.
-    double bodyBottom = 1e30;
-    for (const Station& st : pr.st) bodyBottom = std::min(bodyBottom, st.bot);
-    auto wheelOf = [&](const Part& p, const Face& f, Vec3& centre, double& radius) {
-        if (f.indices.size() < 6 || f.zone >= 0) return false;
-        std::vector<Vec3> poly;
-        for (auto i : f.indices) poly.push_back(pointOf(p, i));
-        Axis axis;
-        double value;
-        if (!planeOf(poly, axis, value) || axis != Axis::X) return false;
-        centre = {};
-        double zmin = 1e30;
-        for (const auto& v : poly) centre = centre + v * (1.0 / poly.size()), zmin = std::min(zmin, v.z);
-        if (centre.z >= bodyBottom) return false;
-        radius = 0;
-        for (const auto& v : poly) radius += std::hypot(v.y - centre.y, v.z - centre.z) / poly.size();
-        centre.z = zmin + radius; // steht wie das Original auf dem Boden
-        return true;
-    };
+    note("Propeller: Radius " + std::to_string(int(propRadius)) + ", Nabe y" + std::to_string(int(hub.y)) + " z" + std::to_string(int(hub.z)));
 
-    for (std::size_t pi = 1; pi < d.parts.size(); ++pi) {
+    // Spanndraehte im Original (Eindecker): Linien, die an einer Tragflaeche ausserhalb des Rumpfs
+    // enden und flacher als 1 : 2 verlaufen. Alle Linien dieser Farbe im selben Bauteil gelten als
+    // Draht, auch in der Schadensvariante.
+    auto onWing = [&](Vec3 v) {
+        for (const auto& [k, sf] : surfaces) {
+            if (!sf.wing || k.group != 0 || planeDist(sf, v) > 2 || std::abs(v.x) <= 60) continue;
+            const auto [s, y] = to2(sf, v);
+            for (const auto& q : sf.polys)
+                if (insidePolygon2(q, s, y, 1)) return true;
+        }
+        return false;
+    };
+    std::vector<std::pair<std::size_t, std::uint8_t>> dataWires; // (Bauteil, Farbe)
+    for (std::size_t pi = 0; pi < d.parts.size(); ++pi) {
         const Part& p = d.parts[pi];
-        if (pi == spinner || (p.switchId == 0 && propRadius > 0)) continue;
+        if (isBody[pi] || p.switchId == 0) continue;
+        for (const Face& f : p.faces) {
+            if (f.indices.size() != 2 || f.group != 0) continue;
+            const Vec3 a = pointOf(p, f.indices[0]), c = pointOf(p, f.indices[1]);
+            if (std::abs(a.x - c.x) >= 2 * std::abs(a.z - c.z) && (onWing(a) || onWing(c)) &&
+                std::find(dataWires.begin(), dataWires.end(), std::pair{pi, f.color1}) == dataWires.end())
+                dataWires.push_back({pi, f.color1});
+        }
+    }
+
+    // Schmaler Viereckstreifen (Pylon des Eindeckers): Strebe ueber die Mitten der kurzen Kanten.
+    auto stripStrut = [&](const Part& p, const Face& f, const std::vector<Vec3>& poly) {
+        if (poly.size() != 4) return false;
+        auto len = [&](std::size_t i) {
+            const Vec3 e = poly[(i + 1) % 4] - poly[i % 4];
+            return std::sqrt(dot(e, e));
+        };
+        for (std::size_t i = 0; i < 2; ++i) {
+            const double shortEdge = std::max(len(i), len(i + 2)), longEdge = std::min(len(i + 1), len(i + 3));
+            if (shortEdge > kStrutChord || longEdge < 3 * shortEdge) continue;
+            MeshFace st;
+            st.color = f.color1;
+            st.zone = f.zone;
+            st.switchId = p.switchId;
+            st.group = f.group;
+            buildStrut(b, (poly[i] + poly[i + 1]) * 0.5, (poly[i + 2] + poly[(i + 3) % 4]) * 0.5, st);
+            return true;
+        }
+        return false;
+    };
+    int strutCount = 0, wireCount = 0;
+    for (std::size_t pi = 0; pi < d.parts.size(); ++pi) {
+        const Part& p = d.parts[pi];
+        if (isBody[pi] || pi == spinner || (p.switchId == 0 && propRadius > 0)) continue;
         for (const Face& f : p.faces) {
             Vec3 wc;
             double wr;
             if (wheelOf(p, f, wc, wr)) {
+                note("Rad: Bauteil " + std::to_string(pi) + " x" + std::to_string(int(wc.x)) + " Radius " + std::to_string(int(wr)));
                 buildWheel(b, wc, wr, f.color1);
                 continue;
             }
-            std::vector<Vec3> poly;
-            for (auto i : f.indices) poly.push_back(pointOf(p, i));
-            Axis axis;
-            double value;
-            if (f.indices.size() >= 3 && f.zone >= 0 && planeOf(poly, axis, value)) continue; // schon Flaeche
+            const std::vector<Vec3> poly = polyOf(p, f);
+            Plane pl;
+            if (f.indices.size() >= 3 && f.zone >= 0 && planeOf(poly, pl)) continue; // schon Flaeche
+            if (std::find(roots.begin(), roots.end(), &f) != roots.end()) continue;
             if (f.indices.size() >= 3 && f.zone < 0) {
                 if (const Surface* sf = surfaceUnder(poly)) { // Kreuz oder Abzeichen auf einer Flaeche
                     int sides[2] = {+1, -1};
@@ -774,6 +1026,7 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
                         sides[0] = a >= 0 ? +1 : -1;
                         n = 1;
                     }
+                    note("Abzeichen auf Flaeche: Bauteil " + std::to_string(pi) + " Farbe " + std::to_string(f.color1));
                     for (int k = 0; k < n; ++k) {
                         const int side = sides[k];
                         addDecal(b, poly, p, f, sf->normalDir() * side, [&](Vec3 v) {
@@ -784,34 +1037,51 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
                     continue;
                 }
                 if (onHull(poly)) { // Abzeichen am Rumpf
-                    Vec3 c;
-                    for (const auto& v : poly) c = c + v * (1.0 / poly.size());
-                    addDecal(b, poly, p, f, Vec3{c.x, 0, c.z - pr.at(c.y).zc()}, ontoBody);
+                    note("Abzeichen am Rumpf: Bauteil " + std::to_string(pi) + " Farbe " + std::to_string(f.color1));
+                    addDecal(b, poly, p, f, outwardOf(poly), ontoBody);
                     continue;
                 }
             }
-            if (f.indices.size() == 2) { // Strebe
+            if (f.indices.size() == 2) {
                 MeshFace st;
                 st.color = f.color1;
                 st.zone = f.zone;
                 st.switchId = p.switchId;
                 st.group = f.group;
-                buildStrut(b, poly[0], poly[1], st);
+                if (std::find(dataWires.begin(), dataWires.end(), std::pair{pi, f.color1}) != dataWires.end()) {
+                    st.wire = true; // Spanndraht aus dem Original, 1 Pixel
+                    st.v = {b.add(poly[0]), b.add(poly[1])};
+                    b.m.faces.push_back(std::move(st));
+                    ++wireCount;
+                } else {
+                    buildStrut(b, poly[0], poly[1], st);
+                    ++strutCount;
+                }
                 continue;
             }
+            if (stripStrut(p, f, poly)) {
+                ++strutCount;
+                continue;
+            }
+            note("unveraendert: Bauteil " + std::to_string(pi) + " Flaeche @" + std::to_string(f.offset) + " Ecken " +
+                 std::to_string(f.indices.size()) + " Farbe " + std::to_string(f.color1) + " Zone " + std::to_string(f.zone));
             copyFace(b, p, f);
         }
         for (const Disc& c : p.discs) b.m.discs.push_back({b.add(pointOf(p, c.point)), double(c.radius), c.color, -1, 0});
     }
+    note("Streben " + std::to_string(strutCount) + ", Draehte aus dem Original " + std::to_string(wireCount));
+
     // Spanndraehte (nicht in den Daten, Wunsch des Nutzers; ANNAHME nach dem ueblichen Muster eines
-    // Doppeldeckers mit V-Streben): Befestigungspunkte sind die Enden der Streben aus dem Original.
+    // verspannten Doppeldeckers): Befestigungspunkte sind die Enden der Streben aus dem Original.
     // Je Seite laufen Tragdraehte von der Unterflaeche am Rumpf zu den oberen Enden der
-    // Flaechenstreben, Landedraehte von den oberen Enden der Baldachinstreben zum Fuss der
-    // Flaechenstrebe; zwischen den vorderen Fahrwerksstreben ein Kreuz.
+    // Flaechenstreben, Landedraehte von den oberen Enden der Baldachinstreben zu den Fuessen der
+    // Flaechenstreben; zwischen den vorderen Fahrwerksstreben ein Kreuz.
     double upper = -1e30, lower = 1e30;
     for (const auto& [k, sf] : surfaces)
-        if (sf.axis == Axis::Z && sf.thickness == kWingThickness && k.group == 0) upper = std::max(upper, sf.plane), lower = std::min(lower, sf.plane);
-    if (upper > lower) {
+        if (sf.wing && k.group == 0) upper = std::max(upper, sf.plane), lower = std::min(lower, sf.plane);
+    if (cantilever || !dataWires.empty()) {
+        note(cantilever ? "Draehte: keine (freitragend)" : "Draehte: aus dem Original");
+    } else if (upper > lower) {
         struct End {
             Vec3 p;
             std::int16_t sw;
@@ -828,7 +1098,7 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
                 if (f.indices.size() != 2 || f.group != 0) continue;
                 Vec3 a = pointOf(p, f.indices[0]), c = pointOf(p, f.indices[1]);
                 if (a.z < c.z) std::swap(a, c); // a oben
-                if (std::abs(a.z - upper) < 4 && std::abs(c.z - lower) < 4 && std::abs(a.x) > 100) {
+                if (std::abs(a.z - upper) < 4 && std::abs(c.z - lower) < 4 && std::abs(a.x) > 60) {
                     addEnd(strutTop, {a, p.switchId});
                     addEnd(strutFoot, {c, p.switchId});
                 } else if (std::abs(a.z - upper) < 4 && c.z < upper - 20 && std::abs(c.x) < 60) {
@@ -839,6 +1109,8 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
                 }
             }
         }
+        note("Draehte: Ebenen z" + std::to_string(int(lower)) + "/" + std::to_string(int(upper)) + ", Flaechenstreben " + std::to_string(strutTop.size()) +
+             "/" + std::to_string(strutFoot.size()) + ", Baldachin " + std::to_string(cabaneTop.size()) + ", Fahrwerk " + std::to_string(gearTop.size()));
         auto wire = [&](Vec3 from, Vec3 to, std::int16_t sw) {
             MeshFace f;
             f.color = kWireColor;

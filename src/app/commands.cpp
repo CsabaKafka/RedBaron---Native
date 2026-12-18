@@ -6,6 +6,7 @@
 #include "app/config.h"
 #include "app/ui.h"
 #include "formats/png.h"
+#include "render/mesh.h"
 #include "render/raster.h"
 
 namespace rb {
@@ -115,6 +116,8 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 }
             }
         }
+        if (const auto mesh = remodel(m.name, m.model, true)) t += "--- Umbau (" + std::to_string(mesh->faces.size()) + " Flaechen) ---\n" + mesh->report;
+        else t += "--- Umbau: nicht moeglich ---\n";
         print(t);
         return 0;
     }
