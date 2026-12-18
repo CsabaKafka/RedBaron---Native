@@ -55,7 +55,7 @@ constexpr Livery kLiveries[] = {
     {"NIEUPORT", {87, 87, 87, 79, 75, 87}}, // ps_089 Nieuport 17, Zone 1, 5 nicht sichtbar
     {"SPAD_7", {99, 96, 99, 99, 93, 99}}, // ps_090 Spad 7, Zone 2, 5 nicht sichtbar
     {"SOPTRI", {99, 94, 99, 99, 88, 99}}, // ps_091 Sopwith Triplane, Zone 3, 5 nicht sichtbar
-    {"SE5", {99, 90, 90, 95, 90, 90}}, // ps_092 S. E. 5a, Zone 2, 5 nicht sichtbar
+    {"SE5", {99, 90, 90, 95, 90, 90}}, // ps_092 S. E. 5a, Zone 2 nicht sichtbar, Zone 5 = Motorhaube
     {"CAMEL", {99, 90, 99, 95, 99, 99}}, // ps_093 Sopwith Camel, Zone 5 nicht sichtbar
     {"SPAD_13", {99, 96, 99, 99, 93, 99}}, // ps_094 Spad 13, Zone 2, 5 nicht sichtbar
     {"NIEU28", {99, 99, 99, 99, 88, 99}}, // ps_095 Nieuport 28, Zone 1, 5 nicht sichtbar

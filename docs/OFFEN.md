@@ -54,7 +54,6 @@
   Einheit der Detailschwelle.
 - Woher die Staffel- und Ass-Farben für die 6 CLG-Zonen kommen (auch die Lackierung in VIEW AIRPLANES). Die Ass-Lackierungen sind vorerst aus den Screenshots gemessen.
 - Ass-Kennzeichen (Schalter 2): Woher das Original wählt, welche Gruppe ein Ass trägt (Datei oder fest im Programm), ist offen. Bekannte Lücken:
-  - Bishops blaue und Balls rote Motorhaube (ps_059, ps_070) fehlen. Sie sind weder Lackierzone noch Abzeichen-Gruppe.
   - Spad 7 und Spad 13: Gruppe 0 (Strich an der Tragfläche) ist in keinem Screenshot belegt. Gruppe 1 der Spad 7 („2“, Guynemers Nummer) zeigt auch Guynemers Spad 7 nicht (ps_066).
   - S.E.5a: Die Gruppen 2 und 3 unterscheiden sich nur in wenigen Pixeln. Bishop trägt 2, Ball 3, gemessen an ps_059 und ps_070.
 - Schattierung: FIGHTER.PAL besteht aus Farbreihen von dunkel nach hell (u. a. Grau 64–87,

@@ -761,6 +761,23 @@ TEST_CASE("Famous Aces: Abzeichen nur beim eigenen Ass") {
     CHECK(differ(plain(o), d7) > 20);
 }
 
+// Zone 5 der S.E.5a ist die Motorhaube: bei Ball rot (Farbe 26, ps_070), bei Mannock gruen wie in
+// VIEW AIRPLANES (ps_057, ps_092). Farbe 26 traegt an Balls S.E.5a nur die Motorhaube.
+TEST_CASE("Famous Aces: Motorhaube der S.E.5a") {
+    auto count26 = [](std::size_t ace) {
+        App a(game());
+        a.push(makeAceViewer(a, ace));
+        a.applyChanges();
+        click(a, 160, 186); // NEXT: zweites Flugzeug, die S.E.5a
+        a.input(mouse(Input::MouseMove, 319.5, 199.5));
+        Canvas c;
+        a.draw(c);
+        return std::count(c.fb.px.begin() + 40 * 320, c.fb.px.begin() + 140 * 320, std::uint8_t{26});
+    };
+    CHECK(count26(14) > 200); // Ball
+    CHECK(count26(11) == 0);  // Mannock
+}
+
 // Blaettern durch beide Seiten: Titel und Himmel (Zeilen 0..35; der obere Fluegel des Dreideckers
 // reicht bis Zeile 37) gleichen ps_075 bis ps_096 in der
 // Reihenfolge der Screenshots (German Air Service ab ps_075, Royal Flying Corps ab ps_085).

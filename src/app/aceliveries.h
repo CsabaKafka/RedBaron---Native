@@ -10,6 +10,8 @@ namespace rb {
 // APLANE.DAT. Gemessen wie bei VIEW AIRPLANES: Kamera an Umriss und Schatten des Screenshots
 // angepasst, dann je Zone die haeufigste Farbe unter ihren Pixeln. Das Original schattiert je
 // Flaeche (mehrere Toene einer Farbreihe je Zone); hier traegt jede Zone ihren haeufigsten Ton.
+// Zone 5 ist nur an der S.E.5a zu sehen (Motorhaube); sie liegt vor Hangar und Baeumen und wurde
+// deshalb ohne Ausblendung des Hintergrunds gemessen.
 // ANNAHME: Nicht sichtbare Zonen tragen die haeufigste gemessene Farbe des Flugzeugs. Muster
 // innerhalb einer Zone (Udets roter Streifen am Eindecker, Bishops blaue Streifen, das Rot an Balls
 // S.E.5a) liefert nicht die Lackierung, sondern die Abzeichen-Gruppe (marking).
@@ -53,20 +55,20 @@ inline constexpr AceLivery kAceLiveries[] = {
     {"Max Immelmann", 18, {99, 99, 99, 99, 93, 99}, -1}, // ps_054 Fokker Eindecker, Zone 1, 3, 5 nicht sichtbar
     {"Rene Fonck", 5, {99, 96, 99, 99, 93, 99}, -1}, // ps_055 Spad 7, Zone 2, 5 nicht sichtbar
     {"Edward Mannock", 2, {87, 87, 87, 79, 75, 87}, -1}, // ps_056 Nieuport 17, Zone 1, 5 nicht sichtbar
-    {"Edward Mannock", 6, {99, 90, 90, 95, 90, 90}, 0}, // ps_057 S. E. 5a, Zone 2, 5 nicht sichtbar
+    {"Edward Mannock", 6, {99, 90, 90, 95, 90, 90}, 0}, // ps_057 S. E. 5a, Zone 2 nicht sichtbar, Zone 5 = Motorhaube
     {"William Bishop", 2, {87, 87, 87, 79, 75, 87}, 0}, // ps_058 Nieuport 17, Zone 1, 5 nicht sichtbar
-    {"William Bishop", 6, {111, 102, 95, 95, 90, 95}, 2}, // ps_059 S. E. 5a, Zone 2, 5 nicht sichtbar
+    {"William Bishop", 6, {111, 102, 95, 95, 90, 102}, 2}, // ps_059 S. E. 5a, Zone 2 nicht sichtbar, Zone 5 = Motorhaube
     {"Raymond Collishaw", 3, {99, 90, 99, 95, 90, 95}, -1}, // ps_060 Sopwith Pup, Zone 5 nicht sichtbar
     {"Raymond Collishaw", 4, {75, 70, 75, 75, 75, 75}, -1}, // ps_061 Sopwith Triplane, Zone 3, 5 nicht sichtbar
     {"Raymond Collishaw", 7, {99, 90, 99, 95, 90, 95}, -1}, // ps_062 Sopwith Camel, Zone 5 nicht sichtbar
-    {"James McCudden", 6, {99, 90, 90, 95, 90, 90}, 1}, // ps_063 S. E. 5a, Zone 2, 5 nicht sichtbar
+    {"James McCudden", 6, {99, 90, 90, 95, 90, 90}, 1}, // ps_063 S. E. 5a, Zone 2 nicht sichtbar, Zone 5 = Motorhaube
     {"Donald Maclaren", 7, {99, 90, 99, 95, 90, 95}, -1}, // ps_064 Sopwith Camel, Zone 5 nicht sichtbar
     {"Georges Guynemer", 2, {87, 87, 87, 87, 81, 87}, -1}, // ps_065 Nieuport 17, Zone 1, 5 nicht sichtbar
     {"Georges Guynemer", 5, {23, 18, 23, 23, 14, 23}, -1}, // ps_066 Spad 7, Zone 5 nicht sichtbar
     {"William George Barker", 9, {99, 90, 99, 95, 90, 95}, -1}, // ps_067 Sopwith Snipe, Zone 5 nicht sichtbar
     {"Charles Nungesser", 2, {87, 87, 87, 79, 75, 87}, 1}, // ps_068 Nieuport 17, Zone 1, 5 nicht sichtbar
     {"Albert Ball", 2, {87, 87, 87, 79, 75, 87}, -1}, // ps_069 Nieuport 17, Zone 1, 5 nicht sichtbar
-    {"Albert Ball", 6, {87, 81, 95, 95, 90, 95}, 3}, // ps_070 S. E. 5a, Zone 2, 5 nicht sichtbar
+    {"Albert Ball", 6, {87, 81, 95, 95, 90, 26}, 3}, // ps_070 S. E. 5a, Zone 2 nicht sichtbar, Zone 5 = Motorhaube
     {"Roderic Stanley Dallas", 7, {99, 90, 99, 95, 90, 95}, -1}, // ps_071 Sopwith Camel, Zone 5 nicht sichtbar
     {"Edward Rickenbacker", 8, {99, 96, 99, 99, 93, 99}, 1}, // ps_072 Spad 13, Zone 2, 5 nicht sichtbar
     {"Frank Luke", 8, {99, 96, 99, 99, 93, 99}, -1}, // ps_073 Spad 13, Zone 2, 5 nicht sichtbar
