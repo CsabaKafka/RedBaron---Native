@@ -778,6 +778,52 @@ TEST_CASE("Famous Aces: Motorhaube der S.E.5a") {
     CHECK(count26(11) == 0);  // Mannock
 }
 
+// Taste R schaltet VIEW AIRPLANES auf 1280x800 und zurueck; die Einstellung gehoert zur Sitzung.
+// Rahmen, Titel und untere Leiste sind die 320x200-Grafik, 4-fach vergroessert; das Flugzeug ist
+// feiner gerechnet (4x4-Bloecke mit mehr als einer Farbe).
+TEST_CASE("VIEW AIRPLANES: Taste R schaltet die hohe Aufloesung") {
+    App a(game());
+    a.push(makeAirplaneViewer(a, "Fokker Dr. I"));
+    a.applyChanges();
+    a.input(mouse(Input::MouseMove, 319.5, 199.5));
+    Canvas lo;
+    a.draw(lo);
+    REQUIRE(lo.fb.width == 320);
+    a.input(key(Key::Char, 'R'));
+    CHECK(a.airplaneHighRes);
+    Canvas hi;
+    a.draw(hi);
+    REQUIRE(hi.fb.width == 1280);
+    REQUIRE(hi.fb.height == 800);
+    int frameWrong = 0, fineBlocks = 0;
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 320; ++x) {
+            const auto c0 = hi.fb.px[hi.fb.index(4 * x, 4 * y)];
+            bool uniform = true;
+            for (int j = 0; j < 4; ++j)
+                for (int i = 0; i < 4; ++i) uniform &= hi.fb.px[hi.fb.index(4 * x + i, 4 * y + j)] == c0;
+            if (y < 12 || y >= 140) frameWrong += !uniform || c0 != lo.fb.px[lo.fb.index(x, y)];
+            else fineBlocks += !uniform;
+        }
+    CHECK(frameWrong == 0);
+    CHECK(fineBlocks > 100);
+
+    // Bleibt beim naechsten Oeffnen, R schaltet zurueck auf das Bild des Originals.
+    a.input(key(Key::Escape));
+    a.applyChanges();
+    a.push(makeAirplaneViewer(a, "Fokker Dr. I"));
+    a.applyChanges();
+    a.input(mouse(Input::MouseMove, 319.5, 199.5));
+    Canvas again;
+    a.draw(again);
+    CHECK(again.fb.width == 1280);
+    a.input(key(Key::Char, 'R'));
+    Canvas back;
+    a.draw(back);
+    CHECK(back.fb.width == 320);
+    CHECK(back.fb.px == lo.fb.px);
+}
+
 // Blaettern durch beide Seiten: Titel und Himmel (Zeilen 0..35; der obere Fluegel des Dreideckers
 // reicht bis Zeile 37) gleichen ps_075 bis ps_096 in der
 // Reihenfolge der Screenshots (German Air Service ab ps_075, Royal Flying Corps ab ps_085).

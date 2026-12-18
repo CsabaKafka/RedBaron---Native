@@ -216,7 +216,7 @@ public:
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
           fighters_(std::move(fighters)), data_(app.data), options_(opt), force_(force), scene_(scene.value_or(sceneOf(force))),
-          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), list_(std::move(entries)),
+          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), high_(app.airplaneHighRes), list_(std::move(entries)),
           fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
         // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
@@ -307,6 +307,7 @@ public:
             case Key::PageDown: choose(Next, app); break;
             case Key::Char:
                 if (in.ch == 'A') choose(Rotate, app); // wie im eigenen 3D-Betrachter
+                if (in.ch == 'R') high_ = !high_;     // Aufloesung, wie im eigenen 3D-Betrachter
                 break;
             default: break;
             }
@@ -318,10 +319,31 @@ public:
     void draw(Canvas& c) override {
         c.pal = pal_;
         auto& fb = c.fb;
-        fb.resize(320, 200);
+        if (!high_ || !error_.empty()) {
+            fb.resize(320, 200);
+            drawScene(fb);
+            drawFrame(fb);
+            if (mouseSeen_) drawSprite(fb, cursor_, mouseX_, mouseY_);
+            return;
+        }
+        // Hohe Aufloesung (1280x800): Himmel, Boden und Flugzeug 4-fach gerechnet; Rahmen, Knoepfe,
+        // Text und Mauszeiger sind die Grafik des Originals, 4-fach vergroessert. Was der Rahmen
+        // durchscheinen laesst, ergibt sich aus zwei Durchgaengen auf verschiedenem Grund.
+        constexpr int k = 4;
+        fb.resize(320 * k, 200 * k);
         drawScene(fb);
-        drawFrame(fb);
-        if (mouseSeen_) drawSprite(fb, cursor_, mouseX_, mouseY_);
+        Framebuffer a(320, 200), b(320, 200);
+        a.clear(0);
+        b.clear(1);
+        for (Framebuffer* ui : {&a, &b}) {
+            drawFrame(*ui);
+            if (mouseSeen_) drawSprite(*ui, cursor_, mouseX_, mouseY_);
+        }
+        for (int y = 0; y < 200; ++y)
+            for (int x = 0; x < 320; ++x) {
+                const auto i = a.index(x, y);
+                if (a.px[i] == b.px[i]) fb.fillRect(x * k, y * k, k, k, a.px[i]);
+            }
     }
 
 private:
@@ -392,8 +414,10 @@ private:
         if (i == Rotate) rotating_ = !rotating_;
     }
 
+    // fb: 320x200 oder ein Vielfaches davon (hohe Aufloesung).
     void drawScene(Framebuffer& fb) const {
         GroundView v = camera();
+        const int k = fb.width / 320;
         // Himmel: Baender zu 4 Zeilen von Farbe 63 am Horizont aufwaerts bis 49, darueber 48 (ps_004).
         const int horizon = static_cast<int>(std::lround(horizonRow(v)));
         for (int y = 0; y <= kSceneBottom; ++y) {
@@ -401,13 +425,13 @@ private:
             if (y < horizon) col = static_cast<std::uint8_t>(std::max(48, 63 - (horizon - 1 - y) / 4));
             else if (y == horizon) col = 119; // Horizontlinie wie in ps_004
             else col = 125; // ANNAHME: Boden einfarbig; Felder, Huegel und Baeume folgen mit dem Gelaende
-            drawHLine(fb, 0, 319, y, col);
+            fb.fillRect(0, y * k, 320 * k, k, col);
         }
         if (!error_.empty()) {
             drawText(fb, textFont_, error_, 160 - textWidth(textFont_, error_) / 2, 90, 248);
             return;
         }
-        Framebuffer scene(320, kSceneBottom + 1);
+        Framebuffer scene(320 * k, (kSceneBottom + 1) * k);
         scene.px.assign(fb.px.begin(), fb.px.begin() + static_cast<std::ptrdiff_t>(scene.px.size()));
         renderGroundScene(scene, model_.model, v);
         std::copy(scene.px.begin(), scene.px.end(), fb.px.begin());
@@ -495,6 +519,7 @@ private:
     Scene scene_;
     double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
     double& tilt_;    // Neigung durch den Nutzer, Bogenmass, positiv = Kamera hoeher
+    bool& high_;      // hohe Aufloesung, gehoert zur Sitzung (App::airplaneHighRes)
     std::vector<ViewerEntry> list_;
     std::string fixedTitle_;
 

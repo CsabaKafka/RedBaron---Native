@@ -61,6 +61,8 @@ public:
         double heading = 0; // Drehung durch Pfeilraute und ROTATE, Bogenmass
         double tilt = 0;    // Neigung durch die Pfeilraute, Bogenmass, positiv = Kamera hoeher
     } airplaneCamera;
+    // VIEW AIRPLANES in hoher Aufloesung (Taste R, Wunsch des Nutzers; das Original kennt nur 320x200).
+    bool airplaneHighRes = false;
 
     void push(std::unique_ptr<Screen> s) { pending_ = std::move(s); }
     void pop() { popRequested_ = true; }

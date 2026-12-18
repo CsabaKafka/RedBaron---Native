@@ -62,9 +62,12 @@ stehen, wie im Original.
 | BACK, Esc, Rechtsklick | zurück zur Auswahl der Seite (im Original heißt der Knopf CONTINUE und führt ins Hauptmenü) |
 | Pfeilraute | gedrückt halten: Kamera gleitet um das Flugzeug (links/rechts) oder nach oben/unten (im Original je Klick ein Schritt und Zoom, auf Wunsch geändert) |
 | ROTATE, Taste A | Kamera kreist von selbst um das Flugzeug, erneut drücken hält an |
+| Taste R | Auflösung 320x200 (wie im Original) oder 1280x800; bleibt bis zum Programmende eingestellt |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
 
-ROTATE gibt es im Original nicht; dafür ist das Textfeld schmaler und eine Zeile höher.
+ROTATE gibt es im Original nicht; dafür ist das Textfeld schmaler und eine Zeile höher. In hoher
+Auflösung werden Himmel, Boden und Flugzeug 4-fach gerechnet; Rahmen, Knöpfe, Text und Mauszeiger
+bleiben die Originalgrafik, vergrößert.
 
 ### Bildbetrachter
 | Taste | Wirkung |
@@ -116,6 +119,7 @@ redbaron.exe --render-screen ass bild.png 0                     (Flugzeuge von A
 redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I"
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --zonen 99 96 99 99 98 98 --kamera 0.706 1.56 -0.01 0.32 0.164 148.6 0.126 -0.177
 redbaron.exe --render-screen flugzeuge bild.png "Fokker D. VII" --abzeichen 0   (mit Udets "LO"; -1 = keins)
+redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I" --hoch            (1280x800)
 redbaron.exe --help
 ```
 In den Spieleordner schreibt das Programm grundsätzlich nicht.
