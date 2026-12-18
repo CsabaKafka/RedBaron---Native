@@ -31,6 +31,8 @@ constexpr double kDecalLift = 0.5, kDecalEdge = 5;
 // Spanndraehte in Farbe 65, immer 1 Pixel breit.
 constexpr double kTireTube = 0.22;
 constexpr std::uint8_t kTireColor = 67, kWoodColor = 40, kWireColor = 65;
+// Streben (ANNAHME): Tropfenprofil 7 Einheiten tief, 35 % davon dick, Vorderkante in Flugrichtung.
+constexpr double kStrutChord = 7, kStrutThickness = 0.35;
 constexpr double kBladeChord = 0.13, kBladePitch = 20 * kPi / 180, kBladeAngle = 55 * kPi / 180;
 
 Vec3 pointOf(const Part& p, std::size_t i) {
@@ -405,6 +407,41 @@ void buildPropeller(Builder& b, Vec3 hub, double radius) {
     }
 }
 
+// Strebe von a nach c als Rohr mit Tropfenprofil. Darunter bleibt die Linie des Originals (1 Pixel),
+// damit die Strebe auch dort sichtbar ist, wo das Rohr schmaler als ein Pixel waere.
+void buildStrut(Builder& b, Vec3 a, Vec3 c, const MeshFace& style) {
+    MeshFace line = style;
+    line.thin = true;
+    line.v = {b.add(a), b.add(c)};
+    b.m.faces.push_back(line);
+    const Vec3 axis = normalized(c - a);
+    if (dot(c - a, c - a) < 1) return;
+    Vec3 chord = Vec3{0, 1, 0} - axis * axis.y; // Flugrichtung quer zur Strebe
+    if (dot(chord, chord) < 1e-4) chord = Vec3{1, 0, 0} - axis * axis.x;
+    chord = normalized(chord);
+    const Vec3 side = normalized(cross(axis, chord));
+    constexpr int n = 6;
+    std::vector<std::pair<double, int>> loop; // (u, Seite), Hinterkante -> Vorderkante -> Hinterkante
+    for (int k = n; k >= 0; --k) loop.push_back({(1 - std::cos(kPi * k / n)) / 2, +1});
+    for (int k = 1; k < n; ++k) loop.push_back({(1 - std::cos(kPi * k / n)) / 2, -1});
+    MeshFace st = style;
+    st.bias = 0.3;
+    std::vector<std::vector<std::uint32_t>> g;
+    for (const Vec3 end : {a, c}) {
+        std::vector<std::uint32_t> row;
+        for (const auto& [u, sd] : loop)
+            row.push_back(b.add(end + chord * (kStrutChord * (0.35 - u)) + side * (sd * kStrutChord * Surface::halfThickness(kStrutThickness, u))));
+        g.push_back(std::move(row));
+    }
+    const Vec3 mid = (a + c) * 0.5;
+    b.grid(g, true, [&](Vec3 p, std::size_t, std::size_t) { const Vec3 r = p - mid; return r - axis * dot(r, axis); }, [&](Vec3) { return st; });
+    for (int e = 0; e < 2; ++e) { // Enden (meist in Flaeche oder Rumpf verborgen)
+        std::vector<std::uint32_t> cap;
+        for (auto i : g[static_cast<std::size_t>(e)]) cap.push_back(b.add(b.m.pos[i]));
+        b.face(std::move(cap), e == 0 ? -axis : axis, st, false);
+    }
+}
+
 std::pair<double, double> to2(const Surface& sf, Vec3 p) { return sf.axis == Axis::Z ? std::pair{p.x, p.y} : std::pair{p.z, p.y}; }
 
 // Originalflaeche als eigenes Stueck des Netzes uebernehmen.
@@ -597,8 +634,18 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
         for (const auto& p : poly) c = c + p * (1.0 / poly.size());
         addDecal(b, poly, body, *f, Vec3{c.x, 0, c.z - pr.at(c.y).zc()}, ontoBody);
     }
-    for (const Face& f : body.faces)
-        if (f.indices.size() < 3 || f.group != 0) copyFace(b, body, f);
+    for (const Face& f : body.faces) {
+        if (f.indices.size() == 2) {
+            MeshFace st;
+            st.color = f.color1;
+            st.zone = f.zone;
+            st.switchId = body.switchId;
+            st.group = f.group;
+            buildStrut(b, pointOf(body, f.indices[0]), pointOf(body, f.indices[1]), st);
+        } else if (f.indices.size() < 3 || f.group != 0) {
+            copyFace(b, body, f);
+        }
+    }
     for (const Disc& c : body.discs) b.m.discs.push_back({b.add(pointOf(body, c.point)), double(c.radius), c.color, -1, 0});
 
     // Ebene Flaechen mit Lackierzone in Ebenen x = const oder z = const werden Tragflaechen und Leitwerke.
@@ -742,6 +789,15 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
                     addDecal(b, poly, p, f, Vec3{c.x, 0, c.z - pr.at(c.y).zc()}, ontoBody);
                     continue;
                 }
+            }
+            if (f.indices.size() == 2) { // Strebe
+                MeshFace st;
+                st.color = f.color1;
+                st.zone = f.zone;
+                st.switchId = p.switchId;
+                st.group = f.group;
+                buildStrut(b, poly[0], poly[1], st);
+                continue;
             }
             copyFace(b, p, f);
         }

@@ -24,6 +24,7 @@ struct MeshFace {
     bool smooth = false;          // Eckennormalen fuer weiche Schattierung
     double bias = 1.5;            // Tiefenversatz wie in Raster::polygon
     bool wire = false;            // Spanndraht: Linie immer 1 Pixel breit
+    bool thin = false;            // Linie unter einer Strebe, ebenfalls 1 Pixel
 };
 
 struct MeshDisc {

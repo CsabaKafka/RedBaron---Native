@@ -158,13 +158,15 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
         }
     double mlo[3] = {1e9, 1e9, 1e9}, mhi[3] = {-1e9, -1e9, -1e9};
     std::set<int> meshZones;
-    int smooth = 0, tire = 0, wires = 0;
+    int smooth = 0, tire = 0, wires = 0, struts = 0, strutFaces = 0;
     double bladeRadius = 0;
     for (const MeshFace& f : mesh->faces) {
         for (auto i : f.v) REQUIRE(i < mesh->pos.size());
         if (f.group != 0) continue;
         tire += f.color == 67;
         wires += f.wire;
+        struts += f.thin;
+        strutFaces += f.smooth && (f.color == 120 || f.color == 70);
         if (f.wire) // Draehte enden an Rumpfseite, Streben oder Fahrwerk, nie in der Rumpfmitte
             for (auto i : f.v) CHECK(std::abs(mesh->pos[i].x) > 20);
         if (f.color == 40) { // Propellerblaetter (Holz)
@@ -184,6 +186,8 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
     CHECK(smooth > 2000);
     CHECK(tire > 2 * 24 * 10);          // zwei Raeder mit Reifenwulst
     CHECK(wires == 10);                 // je Seite 2 Trag- und 2 Landedraehte, Kreuz am Fahrwerk
+    CHECK(struts == 12);                // alle Linien des Originals (Flaechen-, Baldachin-, Fahrwerksstreben)
+    CHECK(strutFaces == 12 * 12);       // je Strebe ein Rohr aus 12 Seitenflaechen
     CHECK(std::abs(bladeRadius - propRadius) < 0.03 * propRadius);
     CHECK(meshZones == zones);
     for (int k = 0; k < 3; ++k) {

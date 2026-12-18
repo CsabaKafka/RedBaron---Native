@@ -79,7 +79,8 @@ Verfeinerte Modelle (Abweichung auf Wunsch, bisher Albatros D. III): Das Program
 aus dem Originalmodell ein Netz mit mehreren tausend Flächen. Der Rumpf wird rund, Tragflächen,
 Höhen- und Seitenleitwerk bekommen ein Profil, die Propellerhaube wird eine runde Spitze. Die Räder
 sind rund mit Reifenwulst, statt der Bogenstriche des Originals steht ein Zweiblattpropeller aus Holz,
-und Spanndrähte verspannen Tragflächen und Fahrwerk (die Drähte gibt es im Original nicht). Maße,
+und Spanndrähte verspannen Tragflächen und Fahrwerk (die Drähte gibt es im Original nicht). Die
+Streben sind stromlinienförmige Rohre. Maße,
 Umrisse, Farben und Lackierung bleiben, Kreuze und Abzeichen liegen auf der neuen Oberfläche. In
 Echtfarben werden die runden Flächen weich schattiert.
 
