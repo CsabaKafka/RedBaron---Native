@@ -116,6 +116,7 @@ Input keyInput(const SDL_KeyboardEvent& e) {
     case SDLK_SPACE: in.key = Key::Space; break;
     case SDLK_BACKSPACE: in.key = Key::Backspace; break;
     case SDLK_F2: in.key = Key::F2; break;
+    case SDLK_F3: in.key = Key::F3; break;
     default:
         if ((e.key >= 'a' && e.key <= 'z') || (e.key >= '0' && e.key <= '9')) {
             in.key = Key::Char;

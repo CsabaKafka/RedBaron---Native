@@ -41,10 +41,23 @@ direkt ins Hauptmenü); im Hauptmenü tun sie nichts.
 | Knopf oder Taste | Wirkung |
 |---|---|
 | FLY SINGLE MISSION | Untermenü, darin RETURN TO MAIN zurück |
-| VIEW AIRPLANES | Flugzeugbetrachter |
+| VIEW AIRPLANES | Flugzeugansicht wie im Original |
 | QUIT | Programm beenden |
 | F2 | Bildbetrachter |
+| F3 | eigener 3D-Betrachter |
 | alle anderen Knöpfe | Hinweis „Kommt in einer späteren Stufe“ |
+
+### VIEW AIRPLANES
+Nachbau der Originalansicht: Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT,
+das Flugzeug steht auf dem Boden. Der Rahmen gleicht dem Screenshot pixelgenau, die Szene ist
+angenähert (einfarbiger Boden, Kamera nach Augenmaß).
+
+| Eingabe | Wirkung |
+|---|---|
+| PREVIOUS / NEXT, Bild auf/ab | voriges / nächstes Flugzeug (im Kreis) |
+| CONTINUE, Esc, Rechtsklick | zurück ins Hauptmenü |
+| Pfeilraute gedrückt halten | links/rechts drehen, hoch/runter Kamera neigen |
+| Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
 
 ### Bildbetrachter
 | Taste | Wirkung |
@@ -61,7 +74,7 @@ direkt ins Hauptmenü); im Hauptmenü tun sie nichts.
 
 Ein "?" hinter der Palette heißt: Die Zuordnung ist eine Annahme.
 
-### Flugzeugbetrachter
+### 3D-Betrachter (F3)
 | Taste | Wirkung |
 |---|---|
 | Maus ziehen | drehen |
@@ -90,6 +103,7 @@ redbaron.exe --render-model FOKDR1 bild.png
 redbaron.exe --render-model ALBA_D3 bild.png --yaw 150 --pitch 30 --detail 4 --schaden 1
 redbaron.exe --render-screen menue bild.png --maus 100 106
 redbaron.exe --render-screen einzel bild.png --maus 200 125 --klick
+redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I"
 redbaron.exe --help
 ```
 In den Spieleordner schreibt das Programm grundsätzlich nicht.

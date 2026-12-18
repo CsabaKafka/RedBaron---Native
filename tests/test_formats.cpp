@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "formats/chunk.h"
+#include "formats/fighters.h"
 #include "formats/font.h"
 #include "formats/image.h"
 #include "formats/model.h"
@@ -166,6 +167,58 @@ TEST_CASE("Jede abgeschnittene oder verfaelschte Datei fuehrt hoechstens zu Form
         auto m = model;
         for (int k = 0; k < 3; ++k) m[rnd() % m.size()] = static_cast<std::uint8_t>(rnd());
         try { (void)parseModel(m); } catch (const FormatError&) {}
+    }
+}
+
+namespace {
+// Zwei Flugzeuge: Tabelle zu 9 Byte, Namen; Texte mit 0 als Zeilenende, in anderer Reihenfolge.
+Bytes tinyFighters() {
+    Bytes b;
+    put16(b, 4); // "Bbb" steht hinter "Aaa"
+    b.insert(b.end(), {0, 1, 2, 3, 4, 5, 6});
+    put16(b, 0);
+    b.insert(b.end(), {2, 9, 9, 9, 9, 9, 9});
+    for (char ch : std::string("Aaa")) b.push_back(static_cast<std::uint8_t>(ch));
+    b.push_back(0);
+    for (char ch : std::string("Bbb")) b.push_back(static_cast<std::uint8_t>(ch));
+    b.push_back(0);
+    return b;
+}
+Bytes tinyTexts() {
+    Bytes b;
+    put16(b, 5);
+    put16(b, 0);
+    for (char ch : std::string("Zwei")) b.push_back(static_cast<std::uint8_t>(ch));
+    b.push_back(0);
+    for (char ch : std::string("Eins")) b.push_back(static_cast<std::uint8_t>(ch));
+    b.push_back(0);
+    for (char ch : std::string("zwei")) b.push_back(static_cast<std::uint8_t>(ch));
+    b.push_back(0);
+    return b;
+}
+} // namespace
+
+TEST_CASE("FIGHTER.DAT und FTEXT.DAT: Anzahl, Namen, Texte, defekte Dateien") {
+    const auto f = tinyFighters(), t = tinyTexts();
+    const auto v = parseFighters(f, t);
+    REQUIRE(v.size() == 2u);
+    CHECK(v[0].name == "Bbb");
+    CHECK(v[0].design == 0);
+    CHECK(v[0].values == std::array<std::uint8_t, 6>{1, 2, 3, 4, 5, 6});
+    CHECK(v[0].text == "Eins zwei");
+    CHECK(v[1].name == "Aaa");
+    CHECK(v[1].design == 2);
+    CHECK(v[1].text == "Zwei");
+    for (std::size_t n = 0; n < f.size(); ++n)
+        CHECK_THROWS_AS(parseFighters(ByteView(f).first(n), t), FormatError);
+    for (std::size_t n = 0; n < 4; ++n) CHECK_THROWS_AS(parseFighters(f, ByteView(t).first(n)), FormatError);
+    unsigned seed = 7;
+    auto rnd = [&] { seed = seed * 1103515245u + 12345u; return seed >> 16; };
+    for (int i = 0; i < 5000; ++i) {
+        auto a = f, b = t;
+        a[rnd() % a.size()] = static_cast<std::uint8_t>(rnd());
+        b[rnd() % b.size()] = static_cast<std::uint8_t>(rnd());
+        try { (void)parseFighters(a, b); } catch (const FormatError&) {}
     }
 }
 

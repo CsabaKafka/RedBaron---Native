@@ -21,6 +21,7 @@ add_library(rb_formats STATIC
   src/formats/archive.cpp
   src/formats/bytes.cpp
   src/formats/chunk.cpp
+  src/formats/fighters.cpp
   src/formats/font.cpp
   src/formats/image.cpp
   src/formats/model.cpp
@@ -35,6 +36,7 @@ target_link_libraries(rb_render PUBLIC rb_formats)
 
 # Bildschirme und Befehle, noch ohne SDL
 add_library(rb_ui STATIC
+  src/app/airplanes.cpp
   src/app/commands.cpp
   src/app/config.cpp
   src/app/imageviewer.cpp

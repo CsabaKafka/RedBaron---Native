@@ -31,7 +31,9 @@ ctest --preset release
 ## Stand
 Stufe 1 fertig (17.12.2026): Formatleser, Bildbetrachter, Flugzeugbetrachter, Kommandozeile, Tests.
 18.12.2026: Hauptmenü und FLY SINGLE MISSION nach den DOSBox-Screenshots in `referenz/` pixelgenau
-nachgebaut (`render/menustyle.*`, `app/menu.cpp`), Bildbetrachter auf F2. `referenz/` gehört dem
+nachgebaut (`render/menustyle.*`, `app/menu.cpp`), Bildbetrachter auf F2. VIEW AIRPLANES nach
+`ps_004` (`app/airplanes.cpp`, `formats/fighters.*`, Bodenszene in `render/raster.cpp`), eigener
+3D-Betrachter auf F3. `referenz/` gehört dem
 Nutzer und kommt nicht ins Repository; die Vergleichstests überspringen sich ohne sie. Stufe 2 (Fliegen, Cockpit, Landschaft)
 erst auf ausdrücklichen Auftrag beginnen.
 

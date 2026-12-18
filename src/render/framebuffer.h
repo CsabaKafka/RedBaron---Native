@@ -2,6 +2,7 @@
 #pragma once
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "formats/font.h"
 #include "formats/image.h"
@@ -31,5 +32,8 @@ struct Framebuffer {
 // umschrieben (ae, oe, ue, ss).
 int textWidth(const Font& f, std::string_view utf8, int scale = 1);
 void drawText(Framebuffer& fb, const Font& f, std::string_view utf8, int x, int y, std::uint8_t color, int scale = 1);
+// Bricht an Leerzeichen um, so dass jede Zeile hoechstens maxWidth breit ist. Ein einzelnes zu
+// langes Wort bleibt ungeteilt. Leerzeichen am Zeilenende entfallen.
+std::vector<std::string> wrapText(const Font& f, std::string_view utf8, int maxWidth);
 
 } // namespace rb

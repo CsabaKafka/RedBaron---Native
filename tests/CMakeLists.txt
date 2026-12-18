@@ -10,7 +10,7 @@ add_test(NAME synthetisch COMMAND tests_synthetic)
 
 # Pruefwerte an den Originaldaten; ohne Spieldaten "Skipped" statt gruen
 add_executable(tests_gamedata test_gamedata.cpp)
-target_link_libraries(tests_gamedata PRIVATE rb_test_main)
+target_link_libraries(tests_gamedata PRIVATE rb_test_main rb_render)
 add_test(NAME originaldaten COMMAND tests_gamedata)
 set_tests_properties(originaldaten PROPERTIES SKIP_RETURN_CODE 77)
 

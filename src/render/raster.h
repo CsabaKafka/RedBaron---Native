@@ -18,7 +18,8 @@ inline double dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 class Raster {
 public:
     // pixelAspect: Hoehe eines Pixels geteilt durch seine Breite (1,2 im Original).
-    Raster(Framebuffer& fb, double focal, double pixelAspect = 1.2);
+    // Projektionsmitte (cx, cy) in Pixeln; ohne Angabe die Bildmitte.
+    Raster(Framebuffer& fb, double focal, double pixelAspect = 1.2, double cx = -1, double cy = -1);
 
     // Neues Bauteil: Hoheitszeichen werden nur auf Flaechen desselben Bauteils angehoben.
     double decalBias = 0;
@@ -45,7 +46,7 @@ private:
     std::vector<std::uint32_t> owner_; // Index in owners_ je Pixel, 0 = keiner
     std::vector<Vec3> owners_{Vec3{}};  // zum Betrachter zeigende Normale je Flaeche
     std::size_t partStart_ = 1;
-    double fx_, fy_;
+    double fx_, fy_, cx_, cy_;
 };
 
 struct ModelView {
@@ -60,5 +61,31 @@ struct ModelView {
 };
 
 void renderModel(Framebuffer& fb, const Model& m, const ModelView& v);
+
+// Flugzeug am Boden mit Schatten, wie in VIEW AIRPLANES. Weltkoordinaten wie im Modell (z oben),
+// der Boden liegt auf Hoehe der tiefsten Modellpunkte. Himmel und Boden zeichnet der Aufrufer
+// (horizonRow). Alle Kamerawerte sind ANNAHMEN, nach dem Screenshot referenz/ps_004 eingestellt.
+struct GroundView {
+    double heading = 0;           // Drehung des Flugzeugs um die Hochachse, Bogenmass
+    // ANNAHME: Das Flugzeug steht auf Raedern und Sporn (ps_004): Die Nase wird angehoben, bis der
+    // erste Punkt hinter dem tiefsten Punkt den Boden beruehrt.
+    bool restOnTail = true;
+    double distance = 3;          // Kamera vor der Modellmitte (waagerecht), in Modellradien
+    double side = 0;              // Kamera seitlich verschoben, in Modellradien
+    double height = 0.5;          // Augenhoehe ueber dem Boden, in Modellradien
+    double pitch = 0.1;           // Blick nach unten, Bogenmass
+    double focal = 320;           // Brennweite in Pixeln des Rasters 320x200
+    double centerX = 160, centerY = 100; // Projektionsmitte im Raster 320x200
+    Vec3 sun{-0.4, -0.5, -1};     // Lichtrichtung (nach unten), Welt fest, Flugzeug dreht sich
+    std::uint8_t shadowColor = 64;
+    std::size_t detail = 99;      // groesser als vorhanden = feinste Stufe
+    std::array<int, 3> state{0, 0, 0};
+    std::array<std::uint8_t, 6> zoneColors = kZonePlaceholder;
+    double pixelAspect = 1.2;
+};
+
+// Zeile des Horizonts im Raster 320x200 (unendlich ferne Punkte des Bodens).
+double horizonRow(const GroundView& v);
+void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v);
 
 } // namespace rb

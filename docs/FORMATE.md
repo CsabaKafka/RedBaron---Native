@@ -130,3 +130,17 @@ der TBL. Die 6 Zonen haben in der TBL die Platzhalterfarben C2, FF, CE, D3, F3, 
 **[geprüft]** 22 der 34 Modelle haben eine CLG. Die lose FOKD7.CLG gehört zur losen FOKD7.TBL:
 TBL und CLG immer aus derselben Quelle laden. Ohne CLG sind AVIATIK, BE2, BRISTOL, DH4, FE2,
 GOTHA, HANDLEY, JUNKER, RE8, ROLAND, RUMPLER und ZEPPELIN.
+
+## FIGHTER.DAT und FTEXT.DAT (VIEW AIRPLANES)
+Lose Datei und Volume unterscheiden sich: lose 22 Flugzeuge (497 Byte), Volume 17 (367 Byte).
+Namen in der losen Datei mit Leerzeichen („Airco D. H. 2“), im Volume ohne („Airco D.H.2“).
+
+**FIGHTER.DAT** **[geprüft]**: n Einträge zu 9 Byte, danach n nullterminierte Namen.
+- u16 Position des Namens, gezählt ab Ende der Tabelle (n·9)
+- u8 Bauart, vermutlich 0 Doppeldecker, 1 Dreidecker, 2 Eindecker, 3 Druckpropeller
+- 6 Byte ungedeutet (Byte 4: 15 bis 18, vermutlich Jahr − 1900)
+- n steht nicht in der Datei. Die Namensliste hat eine andere Reihenfolge als die Tabelle.
+
+**FTEXT.DAT** **[geprüft]**: n u16-Positionen, gezählt ab Ende der Tabelle (n·2), danach die
+Texte in ASCII. 0 trennt Zeilen; ein Text reicht bis zum nächsten Textanfang. Gleiche Reihenfolge
+wie die Tabelle in FIGHTER.DAT. Das Original ignoriert die Zeilenenden und bricht neu um (ps_004).

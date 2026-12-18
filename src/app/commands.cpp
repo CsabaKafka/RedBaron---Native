@@ -18,7 +18,7 @@ const char* const kUsage =
     "  --render-model <Name> <Datei.png>     Modell zeichnen, dazu optional:\n"
     "      --detail <n>  --yaw <Grad>  --pitch <Grad>  --abstand <Radien>\n"
     "      --volume | --lose  --draht  --propeller <n>  --schaden <n>  --abzeichen <n>\n"
-    "  --render-screen <menue|einzel|bilder|modelle> <Datei.png> [Name]\n"
+    "  --render-screen <menue|einzel|bilder|modelle|flugzeuge> <Datei.png> [Name]\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
@@ -143,6 +143,7 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         else if (a[1] == "einzel") app.push(makeSingleMissionMenu(app));
         else if (a[1] == "bilder") app.push(makeImageViewer(app, first));
         else if (a[1] == "modelle") app.push(makeModelViewer(app, first));
+        else if (a[1] == "flugzeuge") app.push(makeAirplaneViewer(app, first));
         else throw FormatError("Unbekannter Bildschirm: " + a[1]);
         app.applyChanges();
         if (moved) app.input(mouse);

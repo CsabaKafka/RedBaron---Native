@@ -13,7 +13,7 @@
 
 namespace rb {
 
-enum class Key { None, Left, Right, Up, Down, PageUp, PageDown, Home, Enter, Escape, Space, Backspace, Char, F2 };
+enum class Key { None, Left, Right, Up, Down, PageUp, PageDown, Home, Enter, Escape, Space, Backspace, Char, F2, F3 };
 
 struct Input {
     enum Type { KeyDown, MouseMove, MouseDown, MouseUp, Wheel, MouseLeave } type = KeyDown;
@@ -85,5 +85,7 @@ std::unique_ptr<Screen> makeMainMenu(App& app);
 std::unique_ptr<Screen> makeSingleMissionMenu(App& app);
 std::unique_ptr<Screen> makeImageViewer(App& app, const std::string& first = {});
 std::unique_ptr<Screen> makeModelViewer(App& app, const std::string& first = {});
+// VIEW AIRPLANES wie im Original; first = Name aus FIGHTER.DAT, z. B. "Spad 7".
+std::unique_ptr<Screen> makeAirplaneViewer(App& app, const std::string& first = {});
 
 } // namespace rb

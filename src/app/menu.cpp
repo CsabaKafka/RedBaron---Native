@@ -104,6 +104,7 @@ public:
                 if (layout_.back) layout_.back(app);
                 break;
             case Key::F2: app.push(makeImageViewer(app)); break;
+            case Key::F3: app.push(makeModelViewer(app)); break; // eigener 3D-Betrachter
             default: break;
             }
         }
@@ -217,7 +218,7 @@ std::unique_ptr<Screen> makeMainMenu(App& app) {
                            "OTHER OPTIONS",         "MISSION RECORDER",   "QUIT"};
     for (int i = 0; i < 7; ++i) l.buttons.push_back(button(17, 142, 38 + 20 * i, names[i]));
     l.buttons[1].action = [](App& a) { a.push(makeSingleMissionMenu(a)); };
-    l.buttons[3].action = [](App& a) { a.push(makeModelViewer(a)); };
+    l.buttons[3].action = [](App& a) { a.push(makeAirplaneViewer(a)); };
     l.buttons[6].action = [](App& a) { a.quit(); };
     // Esc und Rechtsklick tun im Hauptmenue nichts; beendet wird nur ueber QUIT.
     return std::make_unique<Menu>(app, std::move(l));

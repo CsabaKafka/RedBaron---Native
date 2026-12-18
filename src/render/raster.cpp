@@ -8,12 +8,13 @@ namespace rb {
 
 constexpr double kNear = 1.0;
 
-Raster::Raster(Framebuffer& fb, double focal, double pixelAspect)
+Raster::Raster(Framebuffer& fb, double focal, double pixelAspect, double cx, double cy)
     : fb_(fb), depth_(fb.px.size(), std::numeric_limits<float>::infinity()),
-      owner_(fb.px.size(), 0), fx_(focal), fy_(focal / pixelAspect) {}
+      owner_(fb.px.size(), 0), fx_(focal), fy_(focal / pixelAspect), cx_(cx < 0 ? fb.width * 0.5 : cx),
+      cy_(cy < 0 ? fb.height * 0.5 : cy) {}
 
 Raster::P2 Raster::project(Vec3 v) const {
-    return {fb_.width * 0.5 + fx_ * v.x / v.y, fb_.height * 0.5 - fy_ * v.z / v.y, 1.0 / v.y};
+    return {cx_ + fx_ * v.x / v.y, cy_ - fy_ * v.z / v.y, 1.0 / v.y};
 }
 
 void Raster::plot(int x, int y, double w, std::uint8_t c, double bias) {
@@ -137,48 +138,45 @@ void Raster::disc(Vec3 c, double radius, std::uint8_t color, double bias) {
         }
 }
 
-void renderModel(Framebuffer& fb, const Model& m, const ModelView& v) {
-    const Detail& d = m.details.at(std::min(v.detail, m.details.size() - 1));
-    const double dist = v.distance * m.radius;
-    // Modell mit Radius 1 fuellt bei Abstand 2,5 etwa die Bildhoehe.
-    Raster r(fb, fb.width * 1.0, v.pixelAspect);
-    const double cy = std::cos(v.yaw), sy = std::sin(v.yaw), cp = std::cos(v.pitch), sp = std::sin(v.pitch);
-    auto rotate = [&](const Point3& p) {
-        const double x = p.x * cy - p.y * sy, y = p.x * sy + p.y * cy;
-        return Vec3{x, y * cp - p.z * sp, y * sp + p.z * cp};
-    };
-    const int thick = std::max(1, fb.width / 640); // ANNAHME: Linien in 4-fach 2 Pixel breit
+namespace {
+
+struct Style {
+    std::array<int, 3> state{0, 0, 0};
+    std::array<std::uint8_t, 6> zoneColors = kZonePlaceholder;
+    bool wireframe = false;
+    int thick = 1;
+};
+
+// Zeichnet die gewaehlten Alternativen aller Bauteile. place bildet Modellpunkte in
+// Kamerakoordinaten ab, turn nur die Drehung (fuer Normalen).
+template <class Place, class Turn>
+void drawDetail(Raster& r, const Model& m, const Detail& d, const Style& st, Place place, Turn turn) {
     // ANNAHME: Tiefenversatz fuer deckungsgleiche Flaechen, spaetere in der Datei liegen oben.
     const double bias = 1.5; // Modelleinheiten; die Punkte sind auf ganze Einheiten gerundet
     r.decalBias = m.radius * 0.04;
-
     std::vector<Vec3> pts, poly;
     for (const Part& part : d.parts) {
         pts.clear();
         r.beginPart();
-        for (const auto& p : part.points) {
-            auto q = rotate(p);
-            q.y += dist;
-            pts.push_back(q);
-        }
-        const bool switched = part.switchId >= 0 && part.switchId < static_cast<int>(v.state.size());
-        const int wanted = switched ? v.state[static_cast<std::size_t>(part.switchId)] : 0;
+        for (const auto& p : part.points) pts.push_back(place(p));
+        const bool switched = part.switchId >= 0 && part.switchId < static_cast<int>(st.state.size());
+        const int wanted = switched ? st.state[static_cast<std::size_t>(part.switchId)] : 0;
         for (const Face& f : part.faces) {
             // ANNAHME: fehlt die gewaehlte Alternative, entfaellt das Bauteil.
             if (f.group != wanted) continue;
-            const std::uint8_t color = f.zone >= 0 ? v.zoneColors[static_cast<std::size_t>(f.zone)] : f.color1;
-            if (v.wireframe) {
+            const std::uint8_t color = f.zone >= 0 ? st.zoneColors[static_cast<std::size_t>(f.zone)] : f.color1;
+            if (st.wireframe) {
                 const std::size_t n = f.indices.size();
                 for (std::size_t i = 0; i < (n == 2 ? 1 : n); ++i)
-                    r.line(pts[f.indices[i]], pts[f.indices[(i + 1) % n]], color, bias, thick);
+                    r.line(pts[f.indices[i]], pts[f.indices[(i + 1) % n]], color, bias, st.thick);
                 continue;
             }
             if (f.normal >= 0) {
-                const Vec3 n = rotate(part.points[static_cast<std::size_t>(f.normal)]);
+                const Vec3 n = turn(part.points[static_cast<std::size_t>(f.normal)]);
                 if (dot(n, pts[f.indices[0]]) >= 0) continue; // zeigt vom Betrachter weg
             }
             if (f.indices.size() == 2) {
-                r.line(pts[f.indices[0]], pts[f.indices[1]], color, bias, thick);
+                r.line(pts[f.indices[0]], pts[f.indices[1]], color, bias, st.thick);
             } else {
                 poly.clear();
                 for (auto i : f.indices) poly.push_back(pts[i]);
@@ -190,6 +188,107 @@ void renderModel(Framebuffer& fb, const Model& m, const ModelView& v) {
         }
         for (const Disc& c : part.discs) r.disc(pts[c.point], c.radius, c.color, bias);
     }
+}
+
+const Detail& pickDetail(const Model& m, std::size_t detail) {
+    if (m.details.empty()) throw FormatError("Modell ohne Detailstufen");
+    return m.details[std::min(detail, m.details.size() - 1)];
+}
+
+} // namespace
+
+void renderModel(Framebuffer& fb, const Model& m, const ModelView& v) {
+    const Detail& d = pickDetail(m, v.detail);
+    const double dist = v.distance * m.radius;
+    // Modell mit Radius 1 fuellt bei Abstand 2,5 etwa die Bildhoehe.
+    Raster r(fb, fb.width * 1.0, v.pixelAspect);
+    const double cy = std::cos(v.yaw), sy = std::sin(v.yaw), cp = std::cos(v.pitch), sp = std::sin(v.pitch);
+    auto rotate = [&](const Point3& p) {
+        const double x = p.x * cy - p.y * sy, y = p.x * sy + p.y * cy;
+        return Vec3{x, y * cp - p.z * sp, y * sp + p.z * cp};
+    };
+    Style st;
+    st.state = v.state;
+    st.zoneColors = v.zoneColors;
+    st.wireframe = v.wireframe;
+    st.thick = std::max(1, fb.width / 640); // ANNAHME: Linien in 4-fach 2 Pixel breit
+    drawDetail(r, m, d, st, [&](const Point3& p) { auto q = rotate(p); q.y += dist; return q; }, rotate);
+}
+
+double horizonRow(const GroundView& v) {
+    return v.centerY - v.focal / v.pixelAspect * std::tan(v.pitch);
+}
+
+void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
+    const Detail& d = pickDetail(m, v.detail);
+    const double k = fb.width / 320.0, R = m.radius;
+    Raster r(fb, v.focal * k, v.pixelAspect, v.centerX * k, v.centerY * k);
+    // Boden = tiefster Punkt der gezeichneten Flaechen. Die Punktliste enthaelt auch Normalen,
+    // die nicht zur Gestalt gehoeren.
+    auto chosen = [&](const Part& part, const Face& f) {
+        const bool switched = part.switchId >= 0 && part.switchId < static_cast<int>(v.state.size());
+        return f.group == (switched ? v.state[static_cast<std::size_t>(part.switchId)] : 0);
+    };
+    std::vector<Point3> shape; // Punkte der gezeichneten Flaechen
+    for (const Part& part : d.parts)
+        for (const Face& f : part.faces)
+            if (chosen(part, f))
+                for (auto i : f.indices) shape.push_back(part.points[i]);
+    if (shape.empty()) return;
+    const Point3 low = *std::min_element(shape.begin(), shape.end(), [](auto& a, auto& b) { return a.z < b.z; });
+    double tilt = 0; // Nase hoch, Bogenmass
+    if (v.restOnTail) {
+        double best = -1;
+        for (const auto& p : shape)
+            if (p.y < low.y - m.radius * 0.1) {
+                const double t = std::atan2(double(p.z) - low.z, double(low.y) - p.y);
+                if (best < 0 || t < best) best = t;
+            }
+        if (best > 0) tilt = best;
+    }
+    const double ct = std::cos(tilt), stl = std::sin(tilt);
+    const double ch = std::cos(v.heading), sh = std::sin(v.heading), cp = std::cos(v.pitch), sp = std::sin(v.pitch);
+    auto world = [&](const Point3& p) {
+        const double y = p.y * ct - p.z * stl, z = p.y * stl + p.z * ct;
+        return Vec3{p.x * ch - y * sh, p.x * sh + y * ch, z};
+    };
+    double ground = world(shape.front()).z;
+    for (const auto& p : shape) ground = std::min(ground, world(p).z);
+    const Vec3 eye{v.side * R, -v.distance * R, ground + v.height * R};
+    auto view = [&](Vec3 w) { // Welt -> Kamera, Kamera um pitch nach unten geneigt
+        const Vec3 q = w - eye;
+        return Vec3{q.x, q.y * cp - q.z * sp, q.y * sp + q.z * cp};
+    };
+    auto turn = [&](const Point3& p) {
+        const Vec3 w = world(p);
+        return Vec3{w.x, w.y * cp - w.z * sp, w.y * sp + w.z * cp};
+    };
+
+    // Schatten: alle Flaechen der gewaehlten Alternativen, entlang des Lichts auf den Boden gelegt.
+    // ANNAHME: einfarbig, ohne Ruecksicht auf die Blickrichtung.
+    if (v.sun.z < 0) {
+        r.beginPart();
+        std::vector<Vec3> poly;
+        for (const Part& part : d.parts) {
+            for (const Face& f : part.faces) {
+                if (!chosen(part, f)) continue;
+                poly.clear();
+                for (auto i : f.indices) {
+                    const Vec3 w = world(part.points[i]);
+                    const double t = (w.z - ground) / -v.sun.z;
+                    poly.push_back(view({w.x + t * v.sun.x, w.y + t * v.sun.y, ground}));
+                }
+                if (poly.size() == 2) r.line(poly[0], poly[1], v.shadowColor, 0, 1);
+                else r.polygon(poly, v.shadowColor, 0);
+            }
+        }
+    }
+
+    Style st;
+    st.state = v.state;
+    st.zoneColors = v.zoneColors;
+    st.thick = std::max(1, fb.width / 640);
+    drawDetail(r, m, d, st, [&](const Point3& p) { return view(world(p)); }, turn);
 }
 
 } // namespace rb

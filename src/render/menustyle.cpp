@@ -90,13 +90,16 @@ void drawTitlePlate(Framebuffer& fb, const Font& font, std::string_view text, in
         const int d = std::min(2, y - (top + 3));
         fillGradient(fb, {x0 - d, y, x1 + d, y}, ax, top);
     }
-    // Schrift 208, darueber Licht 227, darunter Schatten 235.
-    const int ty = top + 2;
+    drawEmbossedTitle(fb, font, text, x, top + 2);
+}
+
+void drawEmbossedTitle(Framebuffer& fb, const Font& font, std::string_view text, int x, int y) {
+    const Framebuffer m = textMask(font, text);
     for (int yy = -1; yy <= m.height; ++yy)
         for (int xx = 0; xx < m.width; ++xx) {
-            if (ink(m, xx, yy)) fb.put(x + xx, ty + yy, 208);
-            else if (ink(m, xx, yy + 1)) fb.put(x + xx, ty + yy, 227);
-            else if (ink(m, xx, yy - 1)) fb.put(x + xx, ty + yy, 235);
+            if (ink(m, xx, yy)) fb.put(x + xx, y + yy, 208);
+            else if (ink(m, xx, yy + 1)) fb.put(x + xx, y + yy, 227);
+            else if (ink(m, xx, yy - 1)) fb.put(x + xx, y + yy, 235);
         }
 }
 

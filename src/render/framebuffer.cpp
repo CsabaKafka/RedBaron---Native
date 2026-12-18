@@ -96,4 +96,28 @@ void drawText(Framebuffer& fb, const Font& f, std::string_view s, int x, int y, 
     });
 }
 
+std::vector<std::string> wrapText(const Font& f, std::string_view s, int maxWidth) {
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (true) {
+        while (start < s.size() && s[start] == ' ') ++start;
+        if (start >= s.size()) break;
+        // Ende des ersten Worts, dann so viele weitere Woerter wie passen
+        std::size_t end = s.find(' ', start);
+        if (end == std::string_view::npos) end = s.size();
+        while (end < s.size()) {
+            std::size_t next = end;
+            while (next < s.size() && s[next] == ' ') ++next;
+            if (next >= s.size()) break;
+            std::size_t wordEnd = s.find(' ', next);
+            if (wordEnd == std::string_view::npos) wordEnd = s.size();
+            if (textWidth(f, s.substr(start, wordEnd - start)) > maxWidth) break;
+            end = wordEnd;
+        }
+        lines.emplace_back(s.substr(start, end - start));
+        start = end;
+    }
+    return lines;
+}
+
 } // namespace rb

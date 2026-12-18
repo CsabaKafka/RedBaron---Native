@@ -28,6 +28,8 @@ void drawPanel(Framebuffer& fb, const Box& b);
 void drawGroove(Framebuffer& fb, int x0, int x1, int y);
 // Titelschild mit Praegeschrift in Farbe 208; Text links oben bei (x, top + 2).
 void drawTitlePlate(Framebuffer& fb, const Font& font, std::string_view text, int x, int top);
+// Praegeschrift der Titel: Schrift 208, darueber Licht 227, darunter Schatten 235; Text links oben bei (x, y).
+void drawEmbossedTitle(Framebuffer& fb, const Font& font, std::string_view text, int x, int y);
 // Knopf; hot = Mauszeiger darueber.
 void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_view text, bool hot);
 // Bild mit Farbindex 0 als durchsichtig, wahlweise waagerecht gespiegelt.

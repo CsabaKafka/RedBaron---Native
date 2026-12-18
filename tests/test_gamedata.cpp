@@ -8,9 +8,11 @@
 
 #include "formats/archive.h"
 #include "formats/chunk.h"
+#include "formats/fighters.h"
 #include "formats/font.h"
 #include "formats/image.h"
 #include "formats/model.h"
+#include "render/framebuffer.h"
 
 using namespace rb;
 
@@ -149,4 +151,33 @@ TEST_CASE("Alle 34 Modelle mit Normalen und CLG") {
         }
     CHECK(files == 35); // FOKD7 liegt doppelt vor
     CHECK(liveries == 23);
+}
+
+TEST_CASE("FIGHTER.DAT/FTEXT.DAT: 22 Flugzeuge lose, 17 im Volume, Text wie im Screenshot") {
+    const auto loose = parseFighters(game().load("FIGHTER.DAT", Source::Loose), game().load("FTEXT.DAT", Source::Loose));
+    const std::vector<std::string> names{
+        "Morane Bullet",   "Airco D. H. 2",   "Nieuport 17",    "Sopwith Pup",       "Sopwith Triplane", "Spad 7",
+        "S. E. 5a",        "Sopwith Camel",   "Spad 13",        "Sopwith Snipe",     "Nieuport 11",      "Nieuport 28",
+        "Fokker Eindecker", "Albatros D. II", "Albatros D. III", "Fokker Dr. I",     "Pfalz D. III",     "Albatros D. Va",
+        "Fokker D. VII",   "Fokker D. VIII",  "Halberstadt D. II", "Siemens Schuckert"};
+    // Reihenfolge der Tabelle, nicht der Namensliste (dort steht Albatros D. Va vor Fokker Dr. I).
+    REQUIRE(loose.size() == names.size());
+    for (std::size_t i = 0; i < names.size(); ++i) CHECK(loose[i].name == names[i]);
+    CHECK(loose[1].design == 3);  // Druckpropeller
+    CHECK(loose[4].design == 1);  // Dreidecker
+    CHECK(loose[15].design == 1);
+    CHECK(loose[0].design == 2);  // Eindecker
+    CHECK(loose[5].design == 0);
+    const auto vol = parseFighters(game().load("FIGHTER.DAT", Source::Volume), game().load("FTEXT.DAT", Source::Volume));
+    REQUIRE(vol.size() == 17u);
+    CHECK(vol[5].name == "Spad 7");
+    CHECK(vol[16].name == "Fokker D.VII");
+
+    // Screenshot referenz/ps_004: Umbruch mit FONT3 auf 238 Pixel.
+    const Font f3 = parseFont(game().load("FONT3.FNT"));
+    CHECK(wrapText(f3, loose[5].text, 238) ==
+          std::vector<std::string>{"Fast and sturdy, the Spad is a capable fighter.",
+                                   "However, it is underarmed, as it has only one", "machine gun."});
+    for (const auto& p : loose)
+        for (char ch : p.text) CHECK(static_cast<unsigned char>(ch) < 128); // reines ASCII
 }

@@ -113,7 +113,7 @@ TEST_CASE("Alle Modelle, Detailstufen und Zustaende lassen sich zeichnen") {
     }
 }
 
-TEST_CASE("Hauptmenue: Untermenue, Hinweis, Bildbetrachter auf F2, Flugzeuge, Beenden") {
+TEST_CASE("Hauptmenue: Untermenue, Hinweis, Bildbetrachter auf F2, Flugzeuge, F3, Beenden") {
     App a(game());
     a.push(makeMainMenu(a));
     a.applyChanges();
@@ -159,7 +159,16 @@ TEST_CASE("Hauptmenue: Untermenue, Hinweis, Bildbetrachter auf F2, Flugzeuge, Be
     // Tastatur: erste Pfeiltaste waehlt DOGFIGHT, dann drei nach unten auf VIEW AIRPLANES.
     for (int i = 0; i < 4; ++i) a.input(key(Key::Down));
     a.input(key(Key::Enter));
-    CHECK(shot(a).size() == 1280u * 800u); // Flugzeugbetrachter
+    const auto airplanes = shot(a); // VIEW AIRPLANES wie im Original
+    CHECK(airplanes.size() == 320u * 200u);
+    CHECK(airplanes != menu);
+    CHECK(a.drawsCursor());
+    a.input(key(Key::Escape));
+    REQUIRE(a.running());
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == menu);
+    a.input(key(Key::F3)); // eigener 3D-Betrachter
+    CHECK(shot(a).size() == 1280u * 800u);
     a.input(key(Key::Escape));
     REQUIRE(a.running());
     a.input(key(Key::Escape)); // Esc und Rechtsklick im Hauptmenue tun nichts
@@ -241,6 +250,89 @@ TEST_CASE("Menues gleichen den Screenshots des Originals pixelgenau") {
         INFO(r.file);
         CHECK(wrong == 0);
     }
+}
+
+TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
+    App b(game());
+    b.push(makeMainMenu(b));
+    b.applyChanges();
+    click(b, 80, 106); // VIEW AIRPLANES
+    REQUIRE(b.running());
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    const auto first = shot(b);
+
+    // Alle Flugzeuge lassen sich zeigen, NEXT laeuft am Ende wieder auf das erste.
+    std::set<Bytes> seen{first};
+    for (int i = 0; i < 21; ++i) {
+        click(b, 160, 186); // NEXT
+        b.input(mouse(Input::MouseLeave, 0, 0));
+        seen.insert(shot(b));
+    }
+    CHECK(seen.size() == 22u);
+    click(b, 160, 186);
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == first);
+    click(b, 55, 186); // PREVIOUS vom ersten auf das letzte
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) != first);
+    b.input(key(Key::PageDown));
+    CHECK(shot(b) == first);
+
+    // Pfeilraute: gedrueckt halten dreht das Flugzeug.
+    b.input(mouse(Input::MouseDown, 43, 159)); // rechts
+    CHECK(b.animating());
+    b.update(0.5);
+    b.input(mouse(Input::MouseUp, 43, 159));
+    CHECK_FALSE(b.animating());
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) != first);
+
+    // Pfeiltasten waehlen die Knoepfe reihum, der Mauszeiger folgt; Enter loest aus.
+    using P = std::pair<double, double>;
+    b.input(key(Key::Right));
+    CHECK(b.takeMouseWarp() == P{54.5, 186.5});
+    b.input(key(Key::Left));
+    CHECK(b.takeMouseWarp() == P{264.5, 186.5});
+    b.input(key(Key::Enter)); // CONTINUE: zurueck ins Hauptmenue
+    REQUIRE(b.running());
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    App c(game());
+    c.push(makeMainMenu(c));
+    c.applyChanges();
+    CHECK(shot(b) == shot(c));
+    click(b, 80, 106);
+    b.input(key(Key::Escape));
+    b.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(b) == shot(c));
+}
+
+// Rahmen von VIEW AIRPLANES gegen ps_004 (Spad 7). Die Szene ist nur angenaehert; verglichen
+// werden die Titelleiste mit dem Himmel darunter (Zeilen 0..55) und die untere Leiste (140..199).
+TEST_CASE("VIEW AIRPLANES: Rahmen gleicht dem Screenshot pixelgenau") {
+    const auto file = std::filesystem::path(RB_REFERENCE_DIR) / "ps_004.png";
+    if (!std::filesystem::exists(file)) {
+        MESSAGE("Uebersprungen, fehlt: " << file.string());
+        return;
+    }
+    SDL_Surface* png = SDL_LoadPNG(file.string().c_str());
+    REQUIRE_MESSAGE(png, SDL_GetError());
+    App a(game());
+    a.push(makeAirplaneViewer(a, "Spad 7"));
+    a.applyChanges();
+    a.input(mouse(Input::MouseMove, 309.5, 130.5));
+    Canvas c;
+    a.draw(c);
+    int wrong = -1;
+    if (png->format == SDL_PIXELFORMAT_INDEX8 && png->w == 320 && png->h == 200) {
+        wrong = 0;
+        for (int y = 0; y < 200; ++y) {
+            if (y > 55 && y < 140) continue;
+            for (int x = 0; x < 320; ++x)
+                wrong += static_cast<const Uint8*>(png->pixels)[y * png->pitch + x] != c.fb.px[c.fb.index(x, y)];
+        }
+    }
+    SDL_DestroySurface(png);
+    CHECK(wrong == 0);
 }
 
 TEST_CASE("Bildbetrachter blaettert durch alle 60 Bilder") {
