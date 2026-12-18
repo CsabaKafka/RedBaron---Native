@@ -22,7 +22,7 @@ const char* const kUsage =
     "      asse: [Name] = Listenplatz der Auswahl; ass: [Name] = Nummer in ACE.DAT\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken (mehrfach erlaubt)\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
-    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  (zum Abgleich mit Screenshots)\n";
+    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
     auto a = fs::weakly_canonical(fs::absolute(p));
@@ -154,6 +154,11 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 const double h = number(a[i + 1]);
                 if (h < 20 || h > 139) throw FormatError("--horizont: Zeile außerhalb 20..139");
                 planes.horizon = static_cast<int>(h);
+                ++i;
+            } else if (a[i] == "--abzeichen" && i + 1 < a.size()) {
+                const double m = number(a[i + 1]);
+                if (m < -1 || m > 15) throw FormatError("--abzeichen: Gruppe außerhalb -1..15");
+                planes.marking = static_cast<int>(m);
                 ++i;
             } else if (a[i] == "--klick") {
                 if (++clicks > 20) throw FormatError("--klick: höchstens 20 Mal");

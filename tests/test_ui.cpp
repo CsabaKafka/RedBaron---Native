@@ -700,6 +700,67 @@ TEST_CASE("Famous Aces: Lackierung und Szene fuer jedes Ass-Flugzeug") {
     CHECK(count35(b) == 0);
 }
 
+// Abzeichen (Schalter 2) nur beim Ass, das sie im Original traegt. Udets Eindecker (ACE.DAT 1, ps_031)
+// und Boelckes (ACE.DAT 5, ps_047) haben dieselbe Lackierung und Szene wie die Eindecker in VIEW
+// AIRPLANES; nur Udets zeigt den roten Streifen (Gruppe 0). Verglichen wird die Szene unter der
+// Titelleiste (Zeilen 40..139).
+TEST_CASE("Famous Aces: Abzeichen nur beim eigenen Ass") {
+    int marked = 0;
+    for (const auto& l : kAceLiveries) {
+        INFO(l.ace << " " << l.type);
+        CHECK(l.marking >= -1);
+        CHECK(l.marking <= 3);
+        marked += l.marking >= 0;
+    }
+    CHECK(marked == 16);
+
+    auto scene = [](std::unique_ptr<Screen> (*make)(App&, std::size_t), std::size_t ace) {
+        App a(game());
+        a.push(make(a, ace));
+        a.applyChanges();
+        a.input(mouse(Input::MouseMove, 319.5, 199.5));
+        Canvas c;
+        a.draw(c);
+        return std::vector<std::uint8_t>(c.fb.px.begin() + 40 * 320, c.fb.px.begin() + 140 * 320);
+    };
+    auto plain = [](const AirplaneOptions& o) {
+        App a(game());
+        a.push(makeAirplaneViewer(a, o));
+        a.applyChanges();
+        a.input(mouse(Input::MouseMove, 319.5, 199.5));
+        Canvas c;
+        a.draw(c);
+        return std::vector<std::uint8_t>(c.fb.px.begin() + 40 * 320, c.fb.px.begin() + 140 * 320);
+    };
+    AirplaneOptions o;
+    o.first = "Fokker Eindecker";
+    const auto normal = plain(o);
+    const auto udet = scene(makeAceViewer, 1);
+    const auto boelcke = scene(makeAceViewer, 5);
+    auto differ = [](const std::vector<std::uint8_t>& x, const std::vector<std::uint8_t>& y) {
+        int n = 0;
+        for (std::size_t i = 0; i < x.size(); ++i) n += x[i] != y[i];
+        return n;
+    };
+    CHECK(differ(boelcke, normal) == 0);
+    int diff = 0, red = 0;
+    for (std::size_t i = 0; i < normal.size(); ++i)
+        if (udet[i] != normal[i]) {
+            ++diff;
+            red += udet[i] >= 24 && udet[i] <= 35; // Rotreihe von FIGHTER.PAL (85,0,0 bis 166,44,44)
+        }
+    CHECK(diff > 20);
+    CHECK(red == diff);
+
+    // Die D.VII zeigt in VIEW AIRPLANES kein "LO" (ps_084), obwohl das Modell es als Gruppe 0 enthaelt.
+    o.first = "Fokker D. VII";
+    const auto d7 = plain(o);
+    o.marking = -1;
+    CHECK(differ(plain(o), d7) == 0);
+    o.marking = 0;
+    CHECK(differ(plain(o), d7) > 20);
+}
+
 // Blaettern durch beide Seiten: Titel und Himmel (Zeilen 0..35; der obere Fluegel des Dreideckers
 // reicht bis Zeile 37) gleichen ps_075 bis ps_096 in der
 // Reihenfolge der Screenshots (German Air Service ab ps_075, Royal Flying Corps ab ps_085).

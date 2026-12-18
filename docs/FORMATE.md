@@ -105,7 +105,7 @@ BALLOON, EXPLO, FLAK, SMOKE, MISC, PTPLANE, TERR1-5. Offsets zählen ab Dateianf
     | -1 | kein Schalter, Gruppe 0 gilt | bei BE2, BRISTOL, DH4, MORANE, RE8 gibt es eine zweite Gruppe mit verbogener Geometrie |
     | 0 | Propellerphase | immer 2 Gruppen, beim ZEPPELIN 4 |
     | 1 | Tragwerk: 0 = heil, 1 = gebrochen | obere Tragfläche flach bzw. steil hochgeklappt, Streben senkrecht bzw. schräg |
-    | 2 | vermutlich Abzeichen | 1 bis 4 Gruppen, teils leer; FOKD7 zeigt "LO" und zwei figürliche Zeichen |
+    | 2 | Kennzeichen einzelner Asse | 1 bis 4 Gruppen; je Ass-Flugzeug gerendert und mit ps_028 bis ps_074 verglichen, z. B. FOKE3 0 = Udets Streifen, FOKD7 0 = Udets "LO", 1 = Degelows Hirsch, 2 = Bertholds Schwert. VIEW AIRPLANES zeigt keine Gruppe (ps_075 bis ps_096) |
 
     Zeichnet man alle Gruppen zugleich, erscheinen heile und gebrochene Tragfläche doppelt.
     Die Flächenzahlen in den Prüfwerten zählen alle Gruppen mit.

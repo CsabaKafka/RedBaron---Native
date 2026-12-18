@@ -32,7 +32,7 @@ struct Disc {
 
 // Die Flaechengruppen eines Bauteils sind Alternativen, von denen genau eine gilt (aus den
 // Daten erschlossen, siehe docs/FORMATE.md). switchId nennt den Schalter:
-// 0 = Propellerphasen, 1 = Tragwerk heil/gebrochen, 2 = Abzeichen (ANNAHME), -1 = immer Gruppe 0.
+// 0 = Propellerphasen, 1 = Tragwerk heil/gebrochen, 2 = Kennzeichen einzelner Asse (an ps_028 bis ps_096 geprueft), -1 = immer Gruppe 0.
 struct Part {
     std::int16_t switchId = -1; // in der Formatbeschreibung "Schadensgruppe"
     std::uint8_t groupCount = 0;

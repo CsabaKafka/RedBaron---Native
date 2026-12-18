@@ -6,7 +6,7 @@
 | Vorrang | Lose Dateien gehen gleichnamigen Volume-Dateien vor | `formats/archive.h` |
 | Paletten | CANVAS.SCR → CANVPAL, BRITBODY → B-SALUTE, GERMBODY → G-SALUTE, OFFICER → PRECORD, ESNTL und PARTS → PS. Nach Augenschein im Vergleich aller 35 Paletten; OFFICER sieht mit MEDALS.PAL ebenso richtig aus. Der Bildbetrachter zeigt dort ein "?" | `formats/image.cpp` |
 | Kreis (Typ 1) | Pilotenkopf; immer als zum Betrachter gedrehte Scheibe gezeichnet | `render/raster.cpp` |
-| Schalter 2 | Abzeichen. Welche Alternative wann gilt, ist unbekannt; Standard ist 0 | `formats/model.h` |
+| Schalter 2 | Kennzeichen einzelner Asse. Die Gruppe je Ass-Flugzeug ist an den Screenshots gemessen (ps_028 bis ps_074), VIEW AIRPLANES zeigt keine (ps_075 bis ps_096). Woher das Original die Gruppe nimmt, ist unbekannt; im Code steht sie als Tabelle | `app/aceliveries.h` |
 | Fehlende Alternative | Hat ein Bauteil die gewählte Gruppe nicht, entfällt es (bei MORANE übernimmt ein Nachbarteil dessen Strebe) | `render/raster.cpp` |
 | Zweite Gruppe bei Schalter -1 | wird nie gezeichnet, weil sie Bruchgeometrie enthält | `render/raster.cpp` |
 | Spiegelung | +x ist in Flugrichtung rechts. Die Modelle sind symmetrisch und geben keinen Beweis her. Einziger Hinweis: Die SPAD_7 trägt so eine "2" (Guynemers Nummer), gespiegelt wäre es eine "5" | `render/raster.cpp` |
@@ -53,7 +53,10 @@
 - TBL: Flag 0x20; unbekannte Bytes in Bauteil und Flächengruppe; 2 Byte je Fläche (EGA-Farben?);
   Einheit der Detailschwelle.
 - Woher die Staffel- und Ass-Farben für die 6 CLG-Zonen kommen (auch die Lackierung in VIEW AIRPLANES). Die Ass-Lackierungen sind vorerst aus den Screenshots gemessen.
-- Udets Kennzeichen im Modell: Der Fokker Eindecker hat einen Streifen in fester Farbe 29, die Fokker D.VII die Buchstaben „LO“. Das Original zeigt beides nur bei Udet (ps_031, ps_035), nicht in der normalen Ansicht (ps_075, ps_082); hier zeigen es beide. Vermutlich Lackierzonen, die die CLG nicht aufführt.
+- Ass-Kennzeichen (Schalter 2): Woher das Original wählt, welche Gruppe ein Ass trägt (Datei oder fest im Programm), ist offen. Bekannte Lücken:
+  - Bishops blaue und Balls rote Motorhaube (ps_059, ps_070) fehlen. Sie sind weder Lackierzone noch Abzeichen-Gruppe.
+  - Spad 7 und Spad 13: Gruppe 0 (Strich an der Tragfläche) ist in keinem Screenshot belegt. Gruppe 1 der Spad 7 („2“, Guynemers Nummer) zeigt auch Guynemers Spad 7 nicht (ps_066).
+  - S.E.5a: Die Gruppen 2 und 3 unterscheiden sich nur in wenigen Pixeln. Bishop trägt 2, Ball 3, gemessen an ps_059 und ps_070.
 - Schattierung: FIGHTER.PAL besteht aus Farbreihen von dunkel nach hell (u. a. Grau 64–87,
   Grün 88–99, Blau 100–111, Rot 24–35). In ps_004/ps_005 trägt eine Zone je nach Fläche mehrere
   Töne derselben Reihe (Spad Rumpf 98/99, Nieuport Rumpf 82/84/85/87, waagerechte Flächen am

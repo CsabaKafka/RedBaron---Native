@@ -201,6 +201,7 @@ struct ViewerEntry {
     std::size_t fighter = 0;
     std::string text;
     std::optional<std::array<std::uint8_t, 6>> zones; // eigene Lackierung (Famous Aces)
+    int marking = -1; // Abzeichen-Gruppe des Modells (Schalter 2), -1 = keine
 };
 
 class AirplaneViewer : public Screen {
@@ -224,7 +225,7 @@ public:
                 if (k && k->side == force_) side.push_back(i);
             }
             for (std::size_t i : fighterListOrder(fighters_, std::move(side)))
-                list_.push_back({i, fighters_[i].text, std::nullopt});
+                list_.push_back({i, fighters_[i].text, std::nullopt, -1});
         }
         for (const auto& e : list_)
             if (e.fighter >= fighters_.size()) throw FormatError("Flugzeug fehlt in FIGHTER.DAT");
@@ -448,6 +449,7 @@ private:
         const double ca = std::cos(heading_), sa = std::sin(heading_);
         v.sun = {v.sun.x * ca - v.sun.y * sa, v.sun.x * sa + v.sun.y * ca, v.sun.z};
         v.zoneColors = zones_;
+        v.state[2] = options_.marking.value_or(entry().marking);
         return v;
     }
 
@@ -692,9 +694,12 @@ std::unique_ptr<Screen> makeAceViewer(App& app, std::size_t ace) {
         std::string text;
         for (const auto& l : p.lines)
             if (!l.empty()) text += (text.empty() ? "" : " ") + l;
-        ViewerEntry e{static_cast<std::size_t>(f), std::move(text), std::nullopt};
+        ViewerEntry e{static_cast<std::size_t>(f), std::move(text), std::nullopt, -1};
         for (const auto& l : kAceLiveries)
-            if (a.name == l.ace && p.type == l.type) e.zones = l.zones;
+            if (a.name == l.ace && p.type == l.type) {
+                e.zones = l.zones;
+                e.marking = l.marking;
+            }
         entries.push_back(std::move(e));
     }
     // Belegt (ps_023 bis ps_074): Alle Ass-Ansichten zeigen das Flugzeug wie German Air Service mit
