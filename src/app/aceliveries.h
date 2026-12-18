@@ -37,7 +37,7 @@ inline constexpr AceLivery kAceLiveries[] = {
     {"Ernst Udet", 18, {47, 47, 47, 47, 38, 47}, 0}, // ps_031 Fokker Eindecker, Zone 1, 3, 5 nicht sichtbar
     {"Ernst Udet", 20, {111, 102, 111, 107, 100, 107}, 1}, // ps_032 Albatros D. III, Zone 5 nicht sichtbar
     {"Ernst Udet", 23, {111, 102, 111, 107, 100, 107}, 1}, // ps_033 Albatros D. Va, Zone 5 nicht sichtbar
-    {"Ernst Udet", 21, {111, 111, 111, 111, 103, 111}, 0}, // ps_034 Fokker Dr. I, Zone 1, 3, 5 nicht sichtbar
+    {"Ernst Udet", 21, {111, 111, 111, 107, 103, 111}, 0}, // ps_034 Fokker Dr. I, Zone 1, 5 nicht sichtbar, Zone 3 = mittlerer Fluegel
     {"Ernst Udet", 24, {35, 26, 35, 31, 26, 26}, 0}, // ps_035 Fokker D. VII, Zone 5 nicht sichtbar
     {"Erich Loewenhardt", 21, {23, 23, 23, 23, 15, 23}, -1}, // ps_036 Fokker Dr. I, Zone 1, 5 nicht sichtbar
     {"Erich Loewenhardt", 24, {23, 14, 23, 23, 14, 23}, -1}, // ps_037 Fokker D. VII, Zone 5 nicht sichtbar
@@ -64,7 +64,7 @@ inline constexpr AceLivery kAceLiveries[] = {
     {"William Bishop", 2, {87, 87, 87, 79, 75, 87}, 0}, // ps_058 Nieuport 17, Zone 1, 5 nicht sichtbar
     {"William Bishop", 6, {111, 102, 99, 95, 90, 102}, 2}, // ps_059 S. E. 5a, Zone 5 = Motorhaube
     {"Raymond Collishaw", 3, {99, 90, 99, 95, 90, 95}, -1}, // ps_060 Sopwith Pup, Zone 5 nicht sichtbar
-    {"Raymond Collishaw", 4, {75, 70, 75, 75, 75, 75}, -1}, // ps_061 Sopwith Triplane, Zone 3, 5 nicht sichtbar
+    {"Raymond Collishaw", 4, {75, 70, 75, 79, 75, 75}, -1}, // ps_061 Sopwith Triplane, Zone 5 nicht sichtbar, Zone 3 = mittlerer Fluegel
     {"Raymond Collishaw", 7, {99, 90, 99, 95, 90, 95}, -1}, // ps_062 Sopwith Camel, Zone 5 nicht sichtbar
     {"James McCudden", 6, {99, 90, 99, 95, 90, 90}, 1}, // ps_063 S. E. 5a, Zone 5 = Motorhaube
     {"Donald Maclaren", 7, {99, 90, 99, 95, 90, 95}, -1}, // ps_064 Sopwith Camel, Zone 5 nicht sichtbar

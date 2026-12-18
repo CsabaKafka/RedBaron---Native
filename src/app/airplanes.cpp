@@ -48,15 +48,15 @@ constexpr Livery kLiveries[] = {
     {"PFALZ", {79, 73, 87, 79, 73, 79}}, // ps_080 Pfalz D. III, Zone 5 nicht sichtbar
     {"FOKDR1", {23, 79, 79, 79, 15, 79}}, // ps_081 Fokker Dr. I, Zone 1, 5 nicht sichtbar
     {"FOKD7", {111, 81, 111, 107, 102, 111}}, // ps_082 Fokker D. VII, Zone 5 nicht sichtbar
-    {"SIEMENS", {43, 37, 95, 95, 43, 43}}, // ps_083 Siemens Schuckert, Zone 4, 5 nicht sichtbar
-    {"FOKD8", {95, 89, 95, 95, 95, 95}}, // ps_084 Fokker D. VIII, Zone 3, 4, 5 nicht sichtbar
+    {"SIEMENS", {43, 37, 95, 95, 38, 43}}, // ps_083 Siemens Schuckert, Zone 5 nicht sichtbar, Zone 4 = Rumpfseite
+    {"FOKD8", {95, 89, 95, 95, 89, 95}}, // ps_084 Fokker D. VIII, Zone 3, 5 nicht sichtbar, Zone 4 = Rumpfseite
     {"NIEU11", {87, 87, 87, 87, 75, 87}}, // ps_085 Nieuport 11, Zone 1, 5 nicht sichtbar
-    {"MORANE", {87, 87, 87, 87, 75, 87}}, // ps_086 Morane Bullet, Zone 0, 1, 3, 5 nicht sichtbar
+    {"MORANE", {87, 87, 87, 87, 75, 87}}, // ps_086 Morane Bullet, Zone 3, 5 nicht sichtbar, Zone 0, 1 nur wenige Pixel am Leitwerk
     {"AIRCO", {75, 95, 99, 95, 90, 89}}, // ps_087 Airco D. H. 2, Zone 1 nicht sichtbar, Zone 4 und 5 = Gondel
     {"SOPPUP", {99, 90, 99, 95, 90, 95}}, // ps_088 Sopwith Pup, Zone 5 nicht sichtbar
     {"NIEUPORT", {87, 87, 87, 79, 75, 87}}, // ps_089 Nieuport 17, Zone 1, 5 nicht sichtbar
     {"SPAD_7", {99, 96, 99, 99, 93, 99}}, // ps_090 Spad 7, Zone 5 nicht sichtbar
-    {"SOPTRI", {99, 94, 99, 99, 88, 99}}, // ps_091 Sopwith Triplane, Zone 3, 5 nicht sichtbar
+    {"SOPTRI", {99, 94, 99, 95, 88, 99}}, // ps_091 Sopwith Triplane, Zone 5 nicht sichtbar, Zone 3 = mittlerer Fluegel
     {"SE5", {99, 90, 99, 95, 90, 90}}, // ps_092 S. E. 5a, Zone 5 = Motorhaube
     {"CAMEL", {99, 90, 99, 95, 99, 99}}, // ps_093 Sopwith Camel, Zone 5 nicht sichtbar
     {"SPAD_13", {99, 96, 99, 99, 93, 99}}, // ps_094 Spad 13, Zone 5 nicht sichtbar
