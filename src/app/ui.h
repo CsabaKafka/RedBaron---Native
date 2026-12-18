@@ -1,5 +1,6 @@
 // Bildschirme der Oberflaeche. Bewusst ohne SDL, damit sie ohne Fenster pruefbar sind.
 #pragma once
+#include <array>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -87,5 +88,13 @@ std::unique_ptr<Screen> makeImageViewer(App& app, const std::string& first = {})
 std::unique_ptr<Screen> makeModelViewer(App& app, const std::string& first = {});
 // VIEW AIRPLANES wie im Original; first = Name aus FIGHTER.DAT, z. B. "Spad 7".
 std::unique_ptr<Screen> makeAirplaneViewer(App& app, const std::string& first = {});
+// Zum Abgleich mit Screenshots: Lackierzonen und Kamera vorgeben.
+struct AirplaneOptions {
+    std::string first;
+    std::optional<std::array<std::uint8_t, 6>> zones;
+    // Drehung, Abstand, seitlich, Augenhoehe (Modellradien), Neigung, Brennweite, Licht x, Licht y
+    std::optional<std::array<double, 8>> camera;
+};
+std::unique_ptr<Screen> makeAirplaneViewer(App& app, const AirplaneOptions& opt);
 
 } // namespace rb

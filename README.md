@@ -56,8 +56,11 @@ angenähert (einfarbiger Boden, Kamera nach Augenmaß).
 |---|---|
 | PREVIOUS / NEXT, Bild auf/ab | voriges / nächstes Flugzeug (im Kreis) |
 | CONTINUE, Esc, Rechtsklick | zurück ins Hauptmenü |
-| Pfeilraute gedrückt halten | links/rechts drehen, hoch/runter Kamera neigen |
+| Pfeilraute gedrückt halten | Kamera kreist (links/rechts) oder neigt sich (hoch/runter) |
+| ROTATE, Taste A | Kamera kreist von selbst um das Flugzeug, erneut drücken hält an |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
+
+ROTATE gibt es im Original nicht; dafür ist das Textfeld schmaler und eine Zeile höher.
 
 ### Bildbetrachter
 | Taste | Wirkung |
@@ -104,6 +107,7 @@ redbaron.exe --render-model ALBA_D3 bild.png --yaw 150 --pitch 30 --detail 4 --s
 redbaron.exe --render-screen menue bild.png --maus 100 106
 redbaron.exe --render-screen einzel bild.png --maus 200 125 --klick
 redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I"
+redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --zonen 99 96 99 99 98 98 --kamera 0.706 1.56 -0.01 0.32 0.164 148.6 0.126 -0.177
 redbaron.exe --help
 ```
 In den Spieleordner schreibt das Programm grundsätzlich nicht.

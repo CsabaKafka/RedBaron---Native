@@ -173,11 +173,18 @@ TEST_CASE("FIGHTER.DAT/FTEXT.DAT: 22 Flugzeuge lose, 17 im Volume, Text wie im S
     CHECK(vol[5].name == "Spad 7");
     CHECK(vol[16].name == "Fokker D.VII");
 
-    // Screenshot referenz/ps_004: Umbruch mit FONT3 auf 238 Pixel.
+    // Screenshots referenz/ps_004 und ps_005: Das Original bricht mit FONT3 bei 230 bis 232 Pixeln um.
     const Font f3 = parseFont(game().load("FONT3.FNT"));
-    CHECK(wrapText(f3, loose[5].text, 238) ==
-          std::vector<std::string>{"Fast and sturdy, the Spad is a capable fighter.",
-                                   "However, it is underarmed, as it has only one", "machine gun."});
+    for (int width : {230, 232}) {
+        CHECK(wrapText(f3, loose[5].text, width) ==
+              std::vector<std::string>{"Fast and sturdy, the Spad is a capable fighter.",
+                                       "However, it is underarmed, as it has only one", "machine gun."});
+        CHECK(wrapText(f3, loose[10].text, width) ==
+              std::vector<std::string>{"The nimble Nieuport 11 was more than a match for",
+                                       "the awkward Fokker E.IIIs, but by late 1916, the", "11 had become totally obsolete."});
+    }
+    CHECK(wrapText(f3, loose[10].text, 229).front() != "The nimble Nieuport 11 was more than a match for");
+    CHECK(wrapText(f3, loose[10].text, 233)[1] != "the awkward Fokker E.IIIs, but by late 1916, the");
     for (const auto& p : loose)
         for (char ch : p.text) CHECK(static_cast<unsigned char>(ch) < 128); // reines ASCII
 }

@@ -19,7 +19,9 @@ const char* const kUsage =
     "      --detail <n>  --yaw <Grad>  --pitch <Grad>  --abstand <Radien>\n"
     "      --volume | --lose  --draht  --propeller <n>  --schaden <n>  --abzeichen <n>\n"
     "  --render-screen <menue|einzel|bilder|modelle|flugzeuge> <Datei.png> [Name]\n"
-    "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken\n";
+    "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken\n"
+    "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
+    "                     Brennweite Licht-x Licht-y>  (zum Abgleich mit Screenshots)\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
     auto a = fs::weakly_canonical(fs::absolute(p));
@@ -125,12 +127,27 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         Input mouse;
         mouse.type = Input::MouseMove;
         bool moved = false, click = false;
+        AirplaneOptions planes;
         for (std::size_t i = 3; i < a.size(); ++i) {
             if (a[i] == "--maus" && i + 2 < a.size()) {
                 mouse.x = number(a[i + 1]) + 0.5;
                 mouse.y = number(a[i + 2]) + 0.5;
                 moved = true;
                 i += 2;
+            } else if (a[i] == "--zonen" && i + 6 < a.size()) {
+                std::array<std::uint8_t, 6> z{};
+                for (std::size_t k = 0; k < 6; ++k) {
+                    const double v = number(a[i + 1 + k]);
+                    if (v < 0 || v > 255) throw FormatError("--zonen: Farbe außerhalb 0..255");
+                    z[k] = static_cast<std::uint8_t>(v);
+                }
+                planes.zones = z;
+                i += 6;
+            } else if (a[i] == "--kamera" && i + 8 < a.size()) {
+                std::array<double, 8> c{};
+                for (std::size_t k = 0; k < 8; ++k) c[k] = number(a[i + 1 + k]);
+                planes.camera = c;
+                i += 8;
             } else if (a[i] == "--klick") {
                 click = true;
             } else if (a[i].rfind("--", 0) == 0) {
@@ -143,7 +160,10 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         else if (a[1] == "einzel") app.push(makeSingleMissionMenu(app));
         else if (a[1] == "bilder") app.push(makeImageViewer(app, first));
         else if (a[1] == "modelle") app.push(makeModelViewer(app, first));
-        else if (a[1] == "flugzeuge") app.push(makeAirplaneViewer(app, first));
+        else if (a[1] == "flugzeuge") {
+            planes.first = first;
+            app.push(makeAirplaneViewer(app, planes));
+        }
         else throw FormatError("Unbekannter Bildschirm: " + a[1]);
         app.applyChanges();
         if (moved) app.input(mouse);

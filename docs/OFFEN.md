@@ -27,17 +27,20 @@
 | FIGHTER.DAT: Werte | Byte 2 = Bauart (0 Doppel-, 1 Drei-, 2 Eindecker, 3 Druckpropeller) passt zu allen Namen, ist aber nicht belegt. Byte 3 bis 8 ungedeutet (Byte 4 = 15 bis 18, vermutlich Einführungsjahr − 1900) | `formats/fighters.h` |
 | VIEW AIRPLANES: Liste | Lose Dateien gehen vor, also 22 Flugzeuge in der Reihenfolge der Tabelle. Beginn beim ersten Eintrag; PREVIOUS/NEXT laufen im Kreis. ps_004 zeigt nur den 6. Eintrag (Spad 7) | `app/airplanes.cpp` |
 | VIEW AIRPLANES: Modell und Seite | Zuordnung Name → TBL-Modell und Alliierte/Mittelmächte über eine Tabelle nach Namen. Die Dateien verweisen nicht aufeinander. Kokarde PARTS 14 für Alliierte (belegt für Spad 7), Eisernes Kreuz PARTS 15 für die deutschen Flugzeuge (nicht belegt) | `app/airplanes.cpp` |
-| VIEW AIRPLANES: Rahmen | Titelleiste, Zierteile, untere Leiste, Textfeld, Knöpfe und Pfeilraute aus `ps_004` vermessen, pixelgenau geprüft (Zeilen 0–55 und 140–199). Titel um x = 161 zentriert; belegt ist nur „Spad 7“ | `app/airplanes.cpp` |
-| VIEW AIRPLANES: Text | Belegt (ps_004): Die Zeilenenden in FTEXT.DAT werden ignoriert, der Text wird mit FONT3 neu umbrochen (Farbe 248, ab x 67/y 152, Zeilenabstand 6). ANNAHME: Umbruchbreite 238 Pixel (belegt: zwischen 217 und 246). Längere Texte werden am Feldrand abgeschnitten, kein Blättern | `app/airplanes.cpp` |
-| VIEW AIRPLANES: Szene | Belegt: Himmel in Bändern zu 4 Zeilen (Farbe 63 am Horizont bis 49, darüber 48), Horizont in Zeile 74 (Farbe 119), Flugzeug auf Rädern und Sporn mit schwarzem Schatten (64). ANNAHME: Kamera, Brennweite und Lichtrichtung durch Umrissvergleich mit ps_004 ermittelt; Boden einfarbig 125 (im Original Felder, Hügel, Bäume, ein Turm aus dem Gelände); Neigung so, dass der erste Punkt hinter dem tiefsten den Boden berührt (bei der Airco D. H. 2 dadurch recht steil) | `app/airplanes.cpp`, `render/raster.cpp` |
-| VIEW AIRPLANES: Lackierung | Spad 7 nach ps_004: Zonen 0, 2, 3 → 99, Zone 1 → 96, Zone 4 → 98. Zone 5 ist kaum sichtbar (98 gewählt). Alle anderen Flugzeuge vorläufig genauso | `app/airplanes.cpp` |
-| VIEW AIRPLANES: Bedienung | Nicht belegt: Pfeilraute gedrückt halten dreht das Flugzeug (links/rechts) bzw. neigt die Kamera (hoch/runter). Pfeiltasten wählen die drei Knöpfe reihum (Mauszeiger springt mit), Enter/Leertaste lösen aus, Bild auf/ab blättern. CONTINUE, Esc und Rechtsklick führen ins Hauptmenü. Hervorhebung unter der Maus wie im Menü | `app/airplanes.cpp` |
+| VIEW AIRPLANES: Rahmen | Titelleiste, Zierteile, untere Leiste, Textfeld, Knöpfe und Pfeilraute aus `ps_004` vermessen, pixelgenau geprüft an `ps_004` und `ps_005` (Titel, Himmel, untere Leiste außer Textfeld). Titel um x = 161 zentriert, belegt mit „Spad 7“ und „Nieuport 11“ | `app/airplanes.cpp` |
+| VIEW AIRPLANES: Text | Belegt (ps_004, ps_005): Die Zeilenenden in FTEXT.DAT werden ignoriert, der Text wird mit FONT3 neu umbrochen (Farbe 248, Zeilenabstand 6), im Original bei 230 bis 232 Pixeln Breite in einem Feld (64,149)-(306,172). **Abweichung auf Wunsch des Nutzers:** Das Feld ist für den Knopf ROTATE schmaler, (64,143)-(250,172), umbrochen wird auf 182 Pixel, dafür 4 Zeilen ab y 146. Längere Texte werden am Feldrand abgeschnitten | `app/airplanes.cpp` |
+| VIEW AIRPLANES: ROTATE | **Ergänzung auf Wunsch des Nutzers**, kein Original: Knopf rechts neben dem Textfeld (oder Taste A) lässt die Kamera mit 0,7 rad/s um das Flugzeug kreisen, bis er erneut gedrückt wird. Eingeschaltet sieht er aus wie ein gewählter Knopf | `app/airplanes.cpp` |
+| VIEW AIRPLANES: Szene | Belegt: Himmel in Bändern zu 4 Zeilen (Farbe 63 am Horizont bis 49, darüber 48), Horizont in Zeile 74 (Farbe 119), Flugzeug auf Rädern und Sporn mit schwarzem Schatten (64). ANNAHME: Kamera, Brennweite und Lichtrichtung durch Umrissvergleich mit ps_004 und ps_005 ermittelt (Mittelwert; beide ergeben in Modellradien fast dieselben Werte, die Kamera richtet sich also nach der Flugzeuggröße); Boden einfarbig 125 (im Original Felder, Hügel, Bäume, ein Turm aus dem Gelände); Neigung so, dass der erste Punkt hinter dem tiefsten den Boden berührt (bei der Airco D. H. 2 dadurch recht steil) | `app/airplanes.cpp`, `render/raster.cpp` |
+| VIEW AIRPLANES: Lackierung | Je Flugzeug aus Screenshots: Spad 7 (ps_004) Zonen 0, 2, 3 → 99, 1 → 96, 4 → 98; Nieuport 11 (ps_005) Zonen 0, 2, 3 → 87, 4 → 85. Nicht sichtbare Zonen ANNAHME. Flugzeuge ohne Screenshot tragen die Farben der Spad 7. Das Original schattiert vermutlich je Fläche (siehe „Ungeklärt“); hier hat jede Zone eine Farbe | `app/airplanes.cpp` |
+| VIEW AIRPLANES: Bedienung | Nicht belegt: Pfeilraute gedrückt halten lässt die Kamera kreisen (links/rechts) bzw. neigt sie (hoch/runter); das Licht dreht sich mit. Pfeiltasten wählen die vier Knöpfe reihum (Mauszeiger springt mit), Enter/Leertaste lösen aus, Bild auf/ab blättern. CONTINUE, Esc und Rechtsklick führen ins Hauptmenü. Hervorhebung unter der Maus wie im Menü | `app/airplanes.cpp` |
 
 ## Vorläufig
 - **Menü:** Hauptmenü und FLY SINGLE MISSION gleichen den Screenshots pixelgenau (Test
   `oberflaeche`, läuft nur, wenn `referenz/` vorhanden ist). Die übrigen Knöpfe zeigen nur einen
   Hinweis. Der eigene 3D-Betrachter liegt jetzt auf F3.
-- **VIEW AIRPLANES:** Rahmen pixelgenau wie `ps_004`; die Szene ist angenähert (siehe oben).
+- **VIEW AIRPLANES:** Rahmen pixelgenau wie `ps_004`/`ps_005`; die Szene ist angenähert (siehe oben).
+  Der Nutzer liefert je Flugzeug 4 Screenshots. Zum Abgleich: `--render-screen flugzeuge` mit
+  `--zonen` und `--kamera`.
   Für weitere Klarheit wären Screenshots nützlich: andere Flugzeuge (auch deutsche), die Wirkung
   der Pfeilraute und der Pfeiltasten, gedrückte Knöpfe, eine Zeitfolge (dreht sich das Flugzeug
   von selbst?) und wohin CONTINUE führt.
@@ -47,6 +50,11 @@
 - TBL: Flag 0x20; unbekannte Bytes in Bauteil und Flächengruppe; 2 Byte je Fläche (EGA-Farben?);
   Einheit der Detailschwelle.
 - Woher die Staffel- und Ass-Farben für die 6 CLG-Zonen kommen (auch die Lackierung in VIEW AIRPLANES).
+- Schattierung: FIGHTER.PAL besteht aus Farbreihen von dunkel nach hell (u. a. Grau 64–87,
+  Grün 88–99, Blau 100–111, Rot 24–35). In ps_004/ps_005 trägt eine Zone je nach Fläche mehrere
+  Töne derselben Reihe (Spad Rumpf 98/99, Nieuport Rumpf 82/84/85/87, waagerechte Flächen am
+  hellsten). Das Original schattiert also wohl nach Flächenrichtung und Licht. Regel noch offen;
+  die angekündigten 4 Screenshots je Flugzeug sollen das klären.
 - Geschwindigkeit und Reihenfolge der Propellerphasen.
 - Aufbau von BALLOON, EXPLO, FLAK, SMOKE, MISC, PTPLANE und TERR1-5 (nicht in Stufe 1).
 - Beschriftungen wie "LO" auf FOKD7 sind in den Daten gespiegelt angelegt und stehen daher auf

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string_view>
 
 #include "app/ui.h"
 #include "formats/fighters.h"
@@ -25,6 +26,17 @@ struct Known {
     const char* name;
     const char* model;
     Side side;
+};
+
+// Lackierzonen 0..5 nach Screenshots (Zuordnung: Mehrheitsfarbe des Screenshots unter den
+// Pixeln jeder Zone). Spad 7 aus ps_004: Zone 5 kaum sichtbar, 98 ANNAHME.
+struct Livery {
+    const char* model;
+    std::array<std::uint8_t, 6> zones;
+};
+constexpr Livery kLiveries[] = {
+    {"SPAD_7", {99, 96, 99, 99, 98, 98}},
+    {"NIEU11", {87, 87, 87, 87, 85, 85}}, // ps_005; Zonen 1 und 5 gibt es nicht
 };
 constexpr Known kKnown[] = {
     {"MoraneBullet", "MORANE", Side::Allied},       {"AircoD.H.2", "AIRCO", Side::Allied},
@@ -96,32 +108,40 @@ struct Btn {
     Box box;
     const char* text;
 };
-constexpr std::array<Btn, 3> kButtons{{{{9, 178, 100, 195}, "PREVIOUS"},
+// Die drei unteren Knoepfe wie in ps_004. ROTATE ist eine Ergaenzung (Wunsch des Nutzers) rechts
+// neben dem dafuer verkleinerten Textfeld; die Pfeiltasten laufen in dieser Reihenfolge im Kreis.
+constexpr std::array<Btn, 4> kButtons{{{{9, 178, 100, 195}, "PREVIOUS"},
                                        {{114, 178, 205, 195}, "NEXT"},
-                                       {{219, 178, 310, 195}, "CONTINUE"}}};
-enum ButtonId { Previous, Next, Continue };
+                                       {{219, 178, 310, 195}, "CONTINUE"},
+                                       {{258, 149, 310, 166}, "ROTATE"}}};
+enum ButtonId { Previous, Next, Continue, Rotate };
+constexpr int kButtonCount = static_cast<int>(kButtons.size());
 
-// Textfeld: Rahmen (64,149)-(306,172), Text ab (67,152) in Farbe 248, Zeilenabstand 6.
-constexpr Box kTextBox{64, 149, 306, 172};
-constexpr int kTextX = 67, kTextY = 152, kLineStep = 6;
-// ANNAHME: Umbruchbreite = Innenbreite ab Textanfang bis zum Rand (x 67..304). Belegt ist nur,
-// dass sie zwischen 217 und 246 Pixel liegt.
-constexpr int kWrapWidth = 238;
+// Textfeld im Original (ps_004, ps_005): Rahmen (64,149)-(306,172), Text ab (67,152) in Farbe 248,
+// Zeilenabstand 6, Umbruch bei 230 bis 232 Pixeln (belegt durch beide Screenshots).
+// Abweichung (Wunsch des Nutzers): Fuer den Knopf ROTATE ist das Feld schmaler und dafuer eine
+// Zeile hoeher; Rahmen, Farben und Zeilenabstand bleiben.
+constexpr Box kTextBox{64, 143, 250, 172};
+constexpr int kTextX = 67, kTextY = 146, kLineStep = 6;
+constexpr int kWrapWidth = kTextBox.x1 - 2 - kTextX + 1; // bis zum Innenrand
 
 // Szene. ANNAHME: Kamera und Licht nach ps_004 eingestellt, Spielwerte unbekannt.
 constexpr int kSceneBottom = 139;
 constexpr double kHeading0 = 0, kElevation0 = 0; // Anfangswerte der Drehung (wie ps_004)
 
-// Lackierzonen der Spad 7 nach ps_004: Zonen 0, 2, 3 -> 99, Zone 1 -> 96, Zone 4 -> 98.
-// ANNAHME: Zone 5 ist im Screenshot kaum sichtbar (98); alle anderen Flugzeuge wie die Spad 7.
-constexpr std::array<std::uint8_t, 6> kZoneColors{99, 96, 99, 99, 98, 98};
+// ANNAHME: Flugzeuge ohne ausgewertete Screenshots tragen die Farben der Spad 7.
+constexpr std::array<std::uint8_t, 6> kDefaultZones{99, 96, 99, 99, 98, 98};
+
+// Geschwindigkeit der Kamerafahrt mit ROTATE (wie A im eigenen 3D-Betrachter), Bogenmass je Sekunde.
+constexpr double kOrbitSpeed = 0.7;
 
 class AirplaneViewer : public Screen {
 public:
-    explicit AirplaneViewer(App& app)
+    explicit AirplaneViewer(App& app, const AirplaneOptions& opt = {})
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
-          fighters_(parseFighters(app.data.load("FIGHTER.DAT"), app.data.load("FTEXT.DAT"))), data_(app.data) {
+          fighters_(parseFighters(app.data.load("FIGHTER.DAT"), app.data.load("FTEXT.DAT"))), data_(app.data),
+          options_(opt) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
         if (fighters_.empty()) throw FormatError("FIGHTER.DAT: keine Flugzeuge");
         const auto essentials = parseBmp(app.data.load("ESNTL.BMP"));
@@ -139,10 +159,11 @@ public:
     }
 
     bool drawsCursor() const override { return true; }
-    bool animating() const override { return turning_ >= 0; }
+    bool animating() const override { return turning_ >= 0 || rotating_; }
 
     void update(double s) override {
         // ANNAHME: Solange ein Pfeil gedrueckt ist, dreht sich die Ansicht (Wirkung im Original offen).
+        if (rotating_) heading_ += s * kOrbitSpeed;
         switch (turning_) {
         case ArrowLeft: heading_ -= s * 1.5; break;
         case ArrowRight: heading_ += s * 1.5; break;
@@ -191,9 +212,9 @@ public:
             switch (in.key) {
             // ANNAHME: Pfeiltasten waehlen die Knoepfe reihum wie im Menue.
             case Key::Left:
-            case Key::Up: select(hot_ < 0 ? 0 : (hot_ + 2) % 3, app); break;
+            case Key::Up: select(hot_ < 0 ? 0 : (hot_ + kButtonCount - 1) % kButtonCount, app); break;
             case Key::Right:
-            case Key::Down: select(hot_ < 0 ? 0 : (hot_ + 1) % 3, app); break;
+            case Key::Down: select(hot_ < 0 ? 0 : (hot_ + 1) % kButtonCount, app); break;
             case Key::Enter:
             case Key::Space:
                 if (hot_ >= 0) choose(hot_, app);
@@ -201,6 +222,9 @@ public:
             case Key::Escape: app.pop(); break; // ANNAHME: wie CONTINUE
             case Key::PageUp: choose(Previous, app); break;
             case Key::PageDown: choose(Next, app); break;
+            case Key::Char:
+                if (in.ch == 'A') choose(Rotate, app); // wie im eigenen 3D-Betrachter
+                break;
             default: break;
             }
             break;
@@ -231,6 +255,10 @@ private:
             error_ = "KEIN MODELL ZU " + toUpper(f.name);
             return;
         }
+        zones_ = kDefaultZones;
+        for (const auto& l : kLiveries)
+            if (std::string_view(l.model) == known_->model) zones_ = l.zones;
+        if (options_.zones) zones_ = *options_.zones;
         try {
             model_ = loadModel(data_, known_->model);
         } catch (const FormatError& e) {
@@ -265,6 +293,7 @@ private:
         if (i == Previous) show((current_ + n - 1) % n);
         if (i == Next) show((current_ + 1) % n);
         if (i == Continue) app.pop();
+        if (i == Rotate) rotating_ = !rotating_;
     }
 
     void drawScene(Framebuffer& fb) const {
@@ -288,22 +317,38 @@ private:
         std::copy(scene.px.begin(), scene.px.end(), fb.px.begin());
     }
 
-    // ANNAHME: Werte durch Vergleich der Umrisse von Flugzeug und Schatten mit ps_004 ermittelt
-    // (Spad 7, Zonenfarben 99/98/96). Die Pfeilraute dreht das Flugzeug (links/rechts) und neigt
-    // die Kamera (hoch/runter); dabei bleibt die Projektionsmitte fest, der Horizont wandert mit.
+    // ANNAHME: Werte durch Vergleich der Umrisse von Flugzeug und Schatten mit ps_004 (Spad 7) und
+    // ps_005 (Nieuport 11) ermittelt, Mittelwert beider. Beide passen mit fast denselben Werten in
+    // Modellradien: Das Original stellt die Kamera offenbar im Verhaeltnis zur Groesse auf.
+    // Pfeilraute links/rechts und ROTATE lassen die Kamera um das Flugzeug kreisen, hoch/runter
+    // neigen sie; dabei bleibt die Projektionsmitte fest, der Horizont wandert mit.
     GroundView camera() const {
         GroundView v;
-        constexpr double pitch0 = 0.1593;
-        v.heading = 0.7196 + heading_;
-        v.distance = 1.5542;
-        v.side = -0.0073;
-        v.focal = 146.97;
+        constexpr double pitch0 = 0.1639;
+        v.heading = 0.7060 + heading_;
+        v.distance = 1.5624;
+        v.side = -0.0100;
+        v.focal = 148.64;
         v.centerX = 160;
         v.centerY = 74 + v.focal / v.pixelAspect * std::tan(pitch0); // Horizont in Zeile 74
         v.pitch = pitch0 + elevation_;
-        v.height = 0.3152 + v.distance * (std::tan(v.pitch) - std::tan(pitch0));
-        v.sun = {0.1405, -0.1918, -1};
-        v.zoneColors = kZoneColors;
+        v.height = 0.3246 + v.distance * (std::tan(v.pitch) - std::tan(pitch0));
+        v.sun = {0.1263, -0.1767, -1};
+        if (const auto& k = options_.camera) { // zum Abgleich mit Screenshots (--kamera)
+            const auto& c = *k;
+            v.heading = c[0] + heading_;
+            v.distance = c[1];
+            v.side = c[2];
+            v.focal = c[5];
+            v.centerY = 74 + v.focal / v.pixelAspect * std::tan(c[4]);
+            v.pitch = c[4] + elevation_;
+            v.height = c[3] + v.distance * (std::tan(v.pitch) - std::tan(c[4]));
+            v.sun = {c[6], c[7], -1};
+        }
+        // Die Kamera kreist um das Flugzeug: Das Licht dreht sich mit (Schatten bleibt am Flugzeug).
+        const double ca = std::cos(heading_), sa = std::sin(heading_);
+        v.sun = {v.sun.x * ca - v.sun.y * sa, v.sun.x * sa + v.sun.y * ca, v.sun.z};
+        v.zoneColors = zones_;
         return v;
     }
 
@@ -341,7 +386,8 @@ private:
 
         for (int i = 0; i < static_cast<int>(kButtons.size()); ++i) {
             const auto& b = kButtons[static_cast<std::size_t>(i)];
-            drawButton(fb, font_, b.box, b.text, i == hot_);
+            // ANNAHME: eingeschaltetes ROTATE sieht aus wie ein gewaehlter Knopf.
+            drawButton(fb, font_, b.box, b.text, i == hot_ || (i == Rotate && rotating_));
         }
         for (const auto& a : arrows()) drawArrow(fb, a);
     }
@@ -360,7 +406,10 @@ private:
     LoadedModel model_;
     std::string error_;
     std::vector<std::string> lines_;
+    AirplaneOptions options_;
+    std::array<std::uint8_t, 6> zones_ = kDefaultZones;
     double heading_ = kHeading0, elevation_ = kElevation0;
+    bool rotating_ = false;
 
     int hot_ = -1, pressed_ = -1, turning_ = -1;
     bool pressedRight_ = false, mouseSeen_ = false;
@@ -369,10 +418,16 @@ private:
 
 } // namespace
 
-std::unique_ptr<Screen> makeAirplaneViewer(App& app, const std::string& first) {
-    auto s = std::make_unique<AirplaneViewer>(app);
-    if (!first.empty() && !s->showByName(first)) throw FormatError("Flugzeug nicht gefunden: " + first);
+std::unique_ptr<Screen> makeAirplaneViewer(App& app, const AirplaneOptions& opt) {
+    auto s = std::make_unique<AirplaneViewer>(app, opt);
+    if (!opt.first.empty() && !s->showByName(opt.first)) throw FormatError("Flugzeug nicht gefunden: " + opt.first);
     return s;
+}
+
+std::unique_ptr<Screen> makeAirplaneViewer(App& app, const std::string& first) {
+    AirplaneOptions o;
+    o.first = first;
+    return makeAirplaneViewer(app, o);
 }
 
 } // namespace rb
