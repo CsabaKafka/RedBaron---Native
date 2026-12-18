@@ -1,0 +1,36 @@
+// Zeichenelemente der Originalmenues: Tafel mit Farbverlauf, Knoepfe, Praegeschrift, Leisten.
+// Alles aus den DOSBox-Screenshots in referenz/ vermessen, nicht aus Spieldaten gelesen
+// (ANNAHME, docs/OFFEN.md). Farben sind Indizes der Palette MAINMENU.PAL.
+#pragma once
+#include <cstdint>
+#include <string_view>
+
+#include "render/framebuffer.h"
+
+namespace rb {
+
+// Rechteck mit eingeschlossenen Kanten, wie in den Screenshots vermessen.
+struct Box {
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    bool contains(int x, int y) const { return x >= x0 && x <= x1 && y >= y0 && y <= y1; }
+};
+
+// Farbe des diagonalen Verlaufs (226..237) an (x, y); (ax, ay) ist der Bezugspunkt der Flaeche.
+std::uint8_t menuGradient(int x, int y, int ax, int ay);
+void fillGradient(Framebuffer& fb, const Box& b, int ax, int ay);
+void drawHLine(Framebuffer& fb, int x0, int x1, int y, std::uint8_t c);
+// Rahmenlinie eines Rechtecks; die Ecken gehoeren zur oberen und unteren Linie.
+void drawRing(Framebuffer& fb, const Box& b, std::uint8_t top, std::uint8_t bottom, std::uint8_t sides);
+
+// Tafel: drei Rahmenlinien und Verlauf, Bezugspunkt ist die linke obere Ecke.
+void drawPanel(Framebuffer& fb, const Box& b);
+// Waagerechte Leiste aus drei Linien (224, 228, 232) ab Zeile y.
+void drawGroove(Framebuffer& fb, int x0, int x1, int y);
+// Titelschild mit Praegeschrift in Farbe 208; Text links oben bei (x, top + 2).
+void drawTitlePlate(Framebuffer& fb, const Font& font, std::string_view text, int x, int top);
+// Knopf; hot = Mauszeiger darueber.
+void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_view text, bool hot);
+// Bild mit Farbindex 0 als durchsichtig, wahlweise waagerecht gespiegelt.
+void drawSprite(Framebuffer& fb, const Image& im, int x, int y, bool mirror = false);
+
+} // namespace rb

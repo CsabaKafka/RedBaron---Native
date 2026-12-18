@@ -23,14 +23,16 @@ ctest --preset release
 
 ## Struktur
 - `src/formats` Dateiformate, ohne SDL
-- `src/render` Framebuffer, Text, Rasterizer, ohne SDL
+- `src/render` Framebuffer, Text, Rasterizer, Menüelemente, ohne SDL
 - `src/app` Bildschirme (ohne SDL), Kommandozeile, `main.cpp` mit SDL3
 - `tests` doctest: `synthetisch` ohne, `originaldaten` mit Spieldaten
 - `tools` Hilfsskripte zum Prüfen
 
 ## Stand
-Stufe 1 fertig (17.12.2026): Formatleser, Menü (vorläufig, Screenshots in `referenz/` fehlen),
-Bildbetrachter, Flugzeugbetrachter, Kommandozeile, Tests. Stufe 2 (Fliegen, Cockpit, Landschaft)
+Stufe 1 fertig (17.12.2026): Formatleser, Bildbetrachter, Flugzeugbetrachter, Kommandozeile, Tests.
+18.12.2026: Hauptmenü und FLY SINGLE MISSION nach den DOSBox-Screenshots in `referenz/` pixelgenau
+nachgebaut (`render/menustyle.*`, `app/menu.cpp`), Bildbetrachter auf F2. `referenz/` gehört dem
+Nutzer und kommt nicht ins Repository; die Vergleichstests überspringen sich ohne sie. Stufe 2 (Fliegen, Cockpit, Landschaft)
 erst auf ausdrücklichen Auftrag beginnen.
 
 Bilder prüfen: `redbaron.exe --export-images` / `--render-model` / `--render-screen` in einen

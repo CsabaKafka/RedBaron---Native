@@ -1,7 +1,7 @@
 # Red Baron Native – Stufe 1
 
 Private Neuimplementierung von Red Baron (Dynamix, 1990) für Windows 11, ohne DOSBox.
-Stufe 1 enthält das Hauptmenü, einen Bildbetrachter und einen 3D-Betrachter für die
+Stufe 1 enthält das Hauptmenü (nach Screenshots des Originals nachgebaut), einen Bildbetrachter und einen 3D-Betrachter für die
 34 Flugzeugmodelle. Geflogen wird erst in einer späteren Stufe.
 
 Das Programm braucht die Originaldateien der GOG-Version. Es liest sie nur und ändert nichts.
@@ -32,7 +32,17 @@ Daneben liegt `redbaron.ini`:
 Überall: **Alt+Enter** schaltet das Vollbild um, **Esc** geht zurück.
 
 ### Menü
-Pfeil hoch/runter und Enter, oder die Maus. Rechtsklick geht aus dem Untermenü zurück.
+Nachbau des Originalmenüs. Bedienung mit der Maus: Der Knopf unter dem Mauszeiger wird
+hervorgehoben, Linksklick löst aus, Rechtsklick geht aus dem Untermenü zurück. Mit der Tastatur
+wählen die Pfeiltasten einen Knopf, Enter löst aus.
+
+| Knopf oder Taste | Wirkung |
+|---|---|
+| FLY SINGLE MISSION | Untermenü, darin RETURN TO MAIN zurück |
+| VIEW AIRPLANES | Flugzeugbetrachter |
+| QUIT, Esc im Hauptmenü | Programm beenden |
+| F2 | Bildbetrachter |
+| alle anderen Knöpfe | Hinweis „Kommt in einer späteren Stufe“ |
 
 ### Bildbetrachter
 | Taste | Wirkung |
@@ -76,6 +86,8 @@ Leere Farbfelder bedeuten: Das Modell hat diese Lackierzone nicht.
 redbaron.exe --export-images <Ordner>
 redbaron.exe --render-model FOKDR1 bild.png
 redbaron.exe --render-model ALBA_D3 bild.png --yaw 150 --pitch 30 --detail 4 --schaden 1
+redbaron.exe --render-screen menue bild.png --maus 100 106
+redbaron.exe --render-screen einzel bild.png --maus 200 125 --klick
 redbaron.exe --help
 ```
 In den Spieleordner schreibt das Programm grundsätzlich nicht.

@@ -11,10 +11,10 @@
 
 namespace rb {
 
-enum class Key { None, Left, Right, Up, Down, PageUp, PageDown, Home, Enter, Escape, Space, Backspace, Char };
+enum class Key { None, Left, Right, Up, Down, PageUp, PageDown, Home, Enter, Escape, Space, Backspace, Char, F2 };
 
 struct Input {
-    enum Type { KeyDown, MouseMove, MouseDown, MouseUp, Wheel } type = KeyDown;
+    enum Type { KeyDown, MouseMove, MouseDown, MouseUp, Wheel, MouseLeave } type = KeyDown;
     Key key = Key::None;
     char ch = 0;            // bei Key::Char, Grossbuchstabe oder Ziffer
     double x = 0, y = 0;    // Mausposition im Raster 320x200
@@ -39,6 +39,8 @@ public:
     virtual void update(double /*seconds*/) {}
     // true: laufend neu zeichnen. Sonst reicht es nach Eingaben und etwa 10-mal je Sekunde.
     virtual bool animating() const { return false; }
+    // true: zeichnet den Mauszeiger des Originals selbst, der Systemzeiger wird ausgeblendet.
+    virtual bool drawsCursor() const { return false; }
     virtual void draw(Canvas& c) = 0;
 };
 
@@ -58,6 +60,7 @@ public:
     void input(const Input& in);
     void update(double seconds) { if (running()) stack_.back()->update(seconds); }
     bool animating() const { return running() && stack_.back()->animating(); }
+    bool drawsCursor() const { return running() && stack_.back()->drawsCursor(); }
     void draw(Canvas& c) { if (running()) stack_.back()->draw(c); }
     void applyChanges();
 

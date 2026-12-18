@@ -6,6 +6,8 @@
 #include <iostream>
 #include <set>
 
+#include <SDL3/SDL.h>
+
 #include "app/commands.h"
 #include "app/ui.h"
 #include "render/raster.h"
@@ -106,22 +108,77 @@ TEST_CASE("Alle Modelle, Detailstufen und Zustaende lassen sich zeichnen") {
     }
 }
 
-TEST_CASE("Hauptmenue: Hinweis fuer spaetere Stufen, Untermenue, Beenden") {
+TEST_CASE("Hauptmenue: Untermenue, Hinweis, Bildbetrachter auf F2, Flugzeuge, Beenden") {
     App a(game());
     a.push(makeMainMenu(a));
     a.applyChanges();
+    REQUIRE(a.drawsCursor());
     const auto menu = shot(a);
-    a.input(key(Key::Enter)); // FLY SINGLE MISSION
+    a.input(mouse(Input::MouseDown, 80, 66)); // FLY SINGLE MISSION
     const auto sub = shot(a);
     CHECK(sub != menu);
-    a.input(key(Key::Enter)); // FLY A HISTORIC MISSION
-    CHECK(shot(a) != sub);    // Hinweis
-    a.input(key(Key::Escape));
-    CHECK(shot(a) == sub);
+    a.input(mouse(Input::MouseMove, 90, 45)); // FLY A HISTORIC MISSION hervorgehoben
+    const auto hot = shot(a);
+    CHECK(hot != sub);
+    a.input(mouse(Input::MouseDown, 90, 45));
+    CHECK(shot(a) != hot); // Hinweis
+    a.input(key(Key::Escape)); // schliesst nur den Hinweis
+    CHECK(shot(a) == hot);
+    a.input(mouse(Input::MouseDown, 230, 170)); // RETURN TO MAIN
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == menu);
+    a.input(key(Key::F2));
+    CHECK_FALSE(a.drawsCursor()); // Bildbetrachter
     a.input(key(Key::Escape));
     CHECK(shot(a) == menu);
-    a.input(mouse(Input::MouseDown, 160, 158)); // BEENDEN
+    // Tastatur: erste Pfeiltaste waehlt DOGFIGHT, dann drei nach unten auf VIEW AIRPLANES.
+    for (int i = 0; i < 4; ++i) a.input(key(Key::Down));
+    a.input(key(Key::Enter));
+    CHECK(shot(a).size() == 1280u * 800u); // Flugzeugbetrachter
+    a.input(key(Key::Escape));
+    REQUIRE(a.running());
+    a.input(key(Key::Escape)); // Esc im Hauptmenue beendet
     CHECK_FALSE(a.running());
+    App b(game());
+    b.push(makeMainMenu(b));
+    b.applyChanges();
+    b.input(mouse(Input::MouseDown, 80, 166)); // QUIT
+    CHECK_FALSE(b.running());
+}
+
+// Vergleich mit DOSBox-Screenshots des Originals (referenz/, nicht im Repository).
+TEST_CASE("Menues gleichen den Screenshots des Originals pixelgenau") {
+    struct Ref {
+        const char* file;
+        bool sub;
+        int mx, my; // Mausposition im Screenshot
+    };
+    for (const Ref r : {Ref{"ps_000.png", false, 166, 63}, Ref{"ps_001.png", false, 131, 67},
+                        Ref{"ps_002.png", true, 285, 25}, Ref{"ps_003.png", true, 139, 43}}) {
+        const auto file = std::filesystem::path(RB_REFERENCE_DIR) / r.file;
+        if (!std::filesystem::exists(file)) {
+            MESSAGE("Uebersprungen, fehlt: " << file.string());
+            continue;
+        }
+        SDL_Surface* png = SDL_LoadPNG(file.string().c_str());
+        REQUIRE_MESSAGE(png, SDL_GetError());
+        App a(game());
+        a.push(r.sub ? makeSingleMissionMenu(a) : makeMainMenu(a));
+        a.applyChanges();
+        a.input(mouse(Input::MouseMove, r.mx + 0.5, r.my + 0.5));
+        Canvas c;
+        a.draw(c);
+        int wrong = -1;
+        if (png->format == SDL_PIXELFORMAT_INDEX8 && png->w == 320 && png->h == 200) {
+            wrong = 0;
+            for (int y = 0; y < 200; ++y)
+                for (int x = 0; x < 320; ++x)
+                    wrong += static_cast<const Uint8*>(png->pixels)[y * png->pitch + x] != c.fb.px[c.fb.index(x, y)];
+        }
+        SDL_DestroySurface(png);
+        INFO(r.file);
+        CHECK(wrong == 0);
+    }
 }
 
 TEST_CASE("Bildbetrachter blaettert durch alle 60 Bilder") {

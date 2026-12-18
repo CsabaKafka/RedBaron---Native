@@ -68,6 +68,13 @@ Gleicher Grundname, falls vorhanden. Sonst CREDIT.SCR → CREDITS.PAL, HEADS.BMP
 Cockpit, Instrumente, Explosionen und 3D-Modelle → BARON.PAL. Weitere Zuordnungen sind
 Annahmen, siehe OFFEN.md.
 
+### Menübausteine [geprüft an Screenshots]
+Im Hauptmenü und in FLY SINGLE MISSION erscheinen Bilder aus PARTS.BMP unverändert, Farbindex 0
+durchsichtig, teils waagerecht gespiegelt: 5 Wappenscheibe, 6 Seitenteil des Titelschilds,
+7 Spitze unten, 8 und 9 Leistenenden, 10 Trennlinie (224x2). Bild 0 aus ESNTL.BMP (gleich
+PARTS.BMP Bild 0) ist der Mauszeiger, die Spitze liegt links oben. Die Positionen stehen in
+`app/menu.cpp`.
+
 ## FNT
 Chunk FNT: u8 0xFF, u8 maxBreite, u8 Höhe, u8 Grundlinie, u8 erstesZeichen, u8 Anzahl,
 u16 Datengröße, dann gepackte Daten. Entpackt: u16 Offset[Anzahl], u8 Breite[Anzahl], Bitmaps.

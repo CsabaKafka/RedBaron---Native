@@ -14,10 +14,19 @@
 | Kantenansicht | Beidseitige Flächen, die schmaler als ein Pixel sind, bleiben als Linie sichtbar | `render/raster.cpp` |
 | Linienbreite | 1 Pixel bei 320x200, 2 Pixel bei 4-facher Auflösung | `render/raster.cpp` |
 | Himmelsfarbe, Blickwinkel, Startansicht | frei gewählt, nur für den Betrachter | `app/modelviewer.cpp` |
+| Menüaufbau | Lage von Tafel, Knöpfen, Leisten, Zierteilen (PARTS.BMP) und Titeln aus den Screenshots `referenz/ps_000` bis `ps_003` vermessen, nicht aus Spieldaten gelesen. Woher das Original sie nimmt (fest im Programm?), ist unbekannt | `app/menu.cpp` |
+| Farbverlauf der Tafeln | Diagonale Folge der Farben 226 bis 237 mit Periode 444 (2 Schritte je Spalte, −3 je Zeile), durch eine Rechenregel nachgebildet, die alle 444 Werte trifft. Der Bezugspunkt ist die linke obere Tafelecke, beim Titelschild 5 Pixel links davon | `render/menustyle.cpp` |
+| Knöpfe, Titelschild, Prägeschrift | Rahmenfarben und Schriftschattierung (Licht 243 oben, 246 Fläche, 252 Unterkante; Titel 208 mit 227 und 235) aus den Screenshots abgelesen. Unterlängen ragen in die Rahmenlinie und erscheinen dort in Farbe 250 (nur am „Q“ von QUIT belegt) | `render/menustyle.cpp` |
+| Hervorgehobener Knopf | Die Darstellung in `ps_001`/`ps_003` (dunklere Fläche, Schrift 1 Zeile höher) gilt, solange der Mauszeiger über dem Knopf steht. Ob das Original sie beim Darüberfahren oder erst beim Drücken zeigt, ist unbelegt. Ausgelöst wird beim Drücken der linken Maustaste | `app/menu.cpp` |
+| Mauszeiger | Bild 0 aus ESNTL.BMP, linke obere Ecke ist die Spitze (passt zu allen 4 Screenshots) | `app/menu.cpp` |
+| Tastatur im Menü | Pfeiltasten wählen den nächsten Knopf in der Richtung, Enter löst aus, Esc geht zurück bzw. beendet im Hauptmenü, F2 öffnet den Bildbetrachter. Ob das Original Tasten kennt, ist unbelegt | `app/menu.cpp` |
+| Hinweis „Kommt in einer späteren Stufe“ | eigene Gestaltung im Stil der Knöpfe; das Original kennt diesen Fall nicht | `app/menu.cpp` |
 
 ## Vorläufig
-- **Menü:** In `referenz/` liegen keine Screenshots. Anordnung, Schriftwahl (FONT2) und Farben sind
-  deshalb frei gewählt. Nur Hintergrund, Schrift und Texte sind original.
+- **Menü:** Hauptmenü und FLY SINGLE MISSION gleichen den Screenshots pixelgenau (Test
+  `oberflaeche`, läuft nur, wenn `referenz/` vorhanden ist). Die übrigen Knöpfe zeigen nur einen
+  Hinweis; VIEW AIRPLANES öffnet den eigenen Flugzeugbetrachter statt der Originalansicht
+  (`ps_004`, mit Beschreibung aus FTEXT.DAT und Bodenszene).
 
 ## Ungeklärt
 - TBL: `Farbe2` weicht bei rund 5 % der Flächen von `Farbe1` ab. Gezeichnet wird `Farbe1`.

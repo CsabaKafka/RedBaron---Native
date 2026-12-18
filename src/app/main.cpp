@@ -115,6 +115,7 @@ Input keyInput(const SDL_KeyboardEvent& e) {
     case SDLK_ESCAPE: in.key = Key::Escape; break;
     case SDLK_SPACE: in.key = Key::Space; break;
     case SDLK_BACKSPACE: in.key = Key::Backspace; break;
+    case SDLK_F2: in.key = Key::F2; break;
     default:
         if ((e.key >= 'a' && e.key <= 'z') || (e.key >= '0' && e.key <= '9')) {
             in.key = Key::Char;
@@ -133,6 +134,7 @@ void runWindow(const GameData& g, const Config& cfg) {
 
     Canvas canvas;
     Uint64 last = SDL_GetTicksNS();
+    bool cursorHidden = false;
     while (app.running()) {
         if (!app.animating()) SDL_WaitEventTimeout(nullptr, 100); // spart Rechenzeit im Leerlauf
         SDL_Event e;
@@ -168,6 +170,9 @@ void runWindow(const GameData& g, const Config& cfg) {
                 in.x = logicalX(e.button.x);
                 in.y = logicalY(e.button.y);
                 app.input(in);
+            } else if (type == SDL_EVENT_WINDOW_MOUSE_LEAVE) {
+                in.type = Input::MouseLeave;
+                app.input(in);
             } else if (type == SDL_EVENT_MOUSE_WHEEL && e.wheel.y != 0) {
                 in.type = Input::Wheel;
                 in.wheel = e.wheel.y;
@@ -181,6 +186,10 @@ void runWindow(const GameData& g, const Config& cfg) {
         if (SDL_GetWindowFlags(win.window) & SDL_WINDOW_MINIMIZED) {
             SDL_Delay(50);
             continue;
+        }
+        if (app.drawsCursor() != cursorHidden) {
+            cursorHidden = app.drawsCursor();
+            cursorHidden ? SDL_HideCursor() : SDL_ShowCursor();
         }
         app.draw(canvas);
         win.present(canvas);

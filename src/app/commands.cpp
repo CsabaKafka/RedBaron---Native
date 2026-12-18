@@ -18,7 +18,8 @@ const char* const kUsage =
     "  --render-model <Name> <Datei.png>     Modell zeichnen, dazu optional:\n"
     "      --detail <n>  --yaw <Grad>  --pitch <Grad>  --abstand <Radien>\n"
     "      --volume | --lose  --draht  --propeller <n>  --schaden <n>  --abzeichen <n>\n"
-    "  --render-screen <menue|einzel|bilder|modelle> <Datei.png> [Name]\n";
+    "  --render-screen <menue|einzel|bilder|modelle> <Datei.png> [Name]\n"
+    "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
     auto a = fs::weakly_canonical(fs::absolute(p));
@@ -120,15 +121,39 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
     if (a.size() >= 3 && a[0] == "--render-screen") {
         const auto out = outputPath(a[2], g);
         App app(g);
-        const std::string first = a.size() > 3 ? a[3] : "";
-        std::unique_ptr<Screen> s;
-        if (a[1] == "menue") s = makeMainMenu(app);
-        else if (a[1] == "einzel") s = makeSingleMissionMenu(app);
-        else if (a[1] == "bilder") s = makeImageViewer(app, first);
-        else if (a[1] == "modelle") s = makeModelViewer(app, first);
+        std::string first;
+        Input mouse;
+        mouse.type = Input::MouseMove;
+        bool moved = false, click = false;
+        for (std::size_t i = 3; i < a.size(); ++i) {
+            if (a[i] == "--maus" && i + 2 < a.size()) {
+                mouse.x = number(a[i + 1]) + 0.5;
+                mouse.y = number(a[i + 2]) + 0.5;
+                moved = true;
+                i += 2;
+            } else if (a[i] == "--klick") {
+                click = true;
+            } else if (a[i].rfind("--", 0) == 0) {
+                throw FormatError("Unbekannte Option: " + a[i]);
+            } else {
+                first = a[i];
+            }
+        }
+        if (a[1] == "menue") app.push(makeMainMenu(app));
+        else if (a[1] == "einzel") app.push(makeSingleMissionMenu(app));
+        else if (a[1] == "bilder") app.push(makeImageViewer(app, first));
+        else if (a[1] == "modelle") app.push(makeModelViewer(app, first));
         else throw FormatError("Unbekannter Bildschirm: " + a[1]);
+        app.applyChanges();
+        if (moved) app.input(mouse);
+        if (click) {
+            mouse.type = Input::MouseDown;
+            mouse.button = 1;
+            app.input(mouse);
+        }
+        if (!app.running()) throw FormatError("Der Klick hat das Programm beendet");
         Canvas c;
-        s->draw(c);
+        app.draw(c);
         writePng(out, c.fb.width, c.fb.height, c.fb.px, c.pal);
         return 0;
     }
