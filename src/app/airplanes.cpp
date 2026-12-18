@@ -29,17 +29,37 @@ struct Known {
     AirForce side;
 };
 
-// Lackierzonen 0..5 nach Screenshots (Zuordnung: Mehrheitsfarbe des Screenshots unter den
-// Pixeln jeder Zone). Spad 7 aus ps_004: Zone 5 kaum sichtbar, 98 ANNAHME.
+// Lackierzonen 0..5 je Modell, gemessen an der normalen Ansicht jedes Flugzeugs (ps_075 bis ps_096):
+// Kamera an Umriss und Schatten angepasst, dann je Zone die haeufigste Farbe unter ihren Pixeln.
+// Das Original schattiert je Flaeche (mehrere Toene einer Farbreihe je Zone); hier traegt jede Zone
+// ihren haeufigsten Ton. ANNAHME: Nicht sichtbare Zonen tragen die Farbe mit den meisten Pixeln.
 struct Livery {
     const char* model;
     std::array<std::uint8_t, 6> zones;
 };
 constexpr Livery kLiveries[] = {
-    {"SPAD_7", {99, 96, 99, 99, 98, 98}},
-    {"NIEU11", {87, 87, 87, 87, 85, 85}}, // ps_005; ohne Zonen 1, 5
-    // ps_006: Zonen 0, 2 -> 47, 4 -> 38, 5 -> 75 (nur 19 Pixel); 1 und 3 gibt es nicht.
-    {"FOKE3", {47, 47, 47, 47, 38, 75}},
+    {"FOKE3", {47, 47, 47, 47, 38, 47}}, // ps_075 Fokker Eindecker, Zone 1, 3, 5 nicht sichtbar
+    {"HALBD2", {47, 38, 99, 94, 38, 38}}, // ps_076 Halberstadt D. II, Zone 1, 5 nicht sichtbar
+    {"ALBA_D2", {23, 14, 79, 79, 14, 79}}, // ps_077 Albatros D. II, Zone 5 nicht sichtbar
+    {"ALBA_D3", {79, 73, 23, 23, 72, 23}}, // ps_078 Albatros D. III, Zone 5 nicht sichtbar
+    {"ALBA_D5", {23, 14, 79, 79, 12, 79}}, // ps_079 Albatros D. Va, Zone 5 nicht sichtbar
+    {"PFALZ", {79, 73, 87, 79, 73, 79}}, // ps_080 Pfalz D. III, Zone 5 nicht sichtbar
+    {"FOKDR1", {23, 79, 79, 79, 15, 79}}, // ps_081 Fokker Dr. I, Zone 1, 5 nicht sichtbar
+    {"FOKD7", {111, 81, 111, 107, 102, 111}}, // ps_082 Fokker D. VII, Zone 5 nicht sichtbar
+    {"SIEMENS", {43, 37, 43, 95, 43, 43}}, // ps_083 Siemens Schuckert, Zone 2, 4, 5 nicht sichtbar
+    {"FOKD8", {95, 89, 95, 95, 95, 95}}, // ps_084 Fokker D. VIII, Zone 2, 3, 4, 5 nicht sichtbar
+    {"NIEU11", {87, 87, 87, 87, 75, 87}}, // ps_085 Nieuport 11, Zone 1, 2, 5 nicht sichtbar
+    {"MORANE", {87, 87, 87, 87, 75, 87}}, // ps_086 Morane Bullet, Zone 0, 1, 3, 5 nicht sichtbar
+    {"AIRCO", {75, 95, 95, 95, 95, 95}}, // ps_087 Airco D. H. 2, Zone 1, 2, 4, 5 nicht sichtbar
+    {"SOPPUP", {99, 90, 99, 95, 90, 95}}, // ps_088 Sopwith Pup, Zone 5 nicht sichtbar
+    {"NIEUPORT", {87, 87, 87, 79, 75, 87}}, // ps_089 Nieuport 17, Zone 1, 5 nicht sichtbar
+    {"SPAD_7", {99, 96, 99, 99, 93, 99}}, // ps_090 Spad 7, Zone 2, 5 nicht sichtbar
+    {"SOPTRI", {99, 94, 99, 99, 88, 99}}, // ps_091 Sopwith Triplane, Zone 3, 5 nicht sichtbar
+    {"SE5", {99, 90, 90, 95, 90, 90}}, // ps_092 S. E. 5a, Zone 2, 5 nicht sichtbar
+    {"CAMEL", {99, 90, 99, 95, 99, 99}}, // ps_093 Sopwith Camel, Zone 5 nicht sichtbar
+    {"SPAD_13", {99, 96, 99, 99, 93, 99}}, // ps_094 Spad 13, Zone 2, 5 nicht sichtbar
+    {"NIEU28", {99, 99, 99, 99, 88, 99}}, // ps_095 Nieuport 28, Zone 1, 5 nicht sichtbar
+    {"SNIPE", {99, 90, 99, 95, 90, 95}}, // ps_096 Sopwith Snipe, Zone 5 nicht sichtbar
 };
 
 // Szene je Seite. Belegt (Nutzer): Beim Blaettern bleibt der Hintergrund exakt stehen, nur das
@@ -50,8 +70,12 @@ struct Scene {
     double heading;
     int horizon;
 };
-constexpr Scene kCentralScene{-0.8455, 78}; // Fokker Eindecker, ps_006 bis ps_016
-constexpr Scene kAlliedScene{0.7060, 74};   // Spad 7 (ps_004) und Nieuport 11 (ps_005)
+// Belegt (ps_075 bis ps_096): Beide Seiten zeigen das Flugzeug mit der Nase nach links vor Hangar und
+// Fahne, deutsch mit Horizont 78 (ps_075 gleicht ps_006), alliiert mit 74. ps_004 und ps_005 zeigen
+// eine gedrehte Kamera (die Drehung bleibt in der Sitzung erhalten). ANNAHME: Die alliierte Seite
+// hat dieselbe Anfangsdrehung wie die deutsche (Umrissvergleich, Abweichung im Rahmen der Messung).
+constexpr Scene kCentralScene{-0.8455, 78}; // Fokker Eindecker, ps_006 und ps_075
+constexpr Scene kAlliedScene{-0.8455, 74};  // ps_085 bis ps_096
 const Scene& sceneOf(AirForce f) { return f == AirForce::Central ? kCentralScene : kAlliedScene; }
 
 constexpr Known kKnown[] = {
@@ -181,9 +205,9 @@ struct ViewerEntry {
 
 class AirplaneViewer : public Screen {
 public:
-    // fighters: FIGHTER.DAT/FTEXT.DAT; gezeigt werden die Flugzeuge der Seite force in der Reihenfolge
-    // der Tabelle. Belegt (ps_016 = ps_006): German Air Service beginnt mit der Fokker Eindecker, dem
-    // ersten Eintrag dieser Seite. Belegt (Nutzer): Royal Flying Corps beginnt mit der Morane Bullet.
+    // fighters: FIGHTER.DAT/FTEXT.DAT; gezeigt werden die Flugzeuge der Seite force, sortiert nach
+    // Einfuehrung (fighterListOrder). Belegt (ps_075 bis ps_096): German Air Service beginnt mit der
+    // Fokker Eindecker, Royal Flying Corps mit der Nieuport 11.
     AirplaneViewer(App& app, std::vector<Fighter> fighters, AirForce force, const AirplaneOptions& opt,
                    std::vector<ViewerEntry> entries = {}, std::string title = {}, std::optional<Scene> scene = {})
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
@@ -193,11 +217,15 @@ public:
           fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
         // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
-        if (list_.empty())
+        if (list_.empty()) {
+            std::vector<std::size_t> side;
             for (std::size_t i = 0; i < fighters_.size(); ++i) {
                 const Known* k = lookup(fighters_[i].name);
-                if (k && k->side == force_) list_.push_back({i, fighters_[i].text});
+                if (k && k->side == force_) side.push_back(i);
             }
+            for (std::size_t i : fighterListOrder(fighters_, std::move(side)))
+                list_.push_back({i, fighters_[i].text, std::nullopt});
+        }
         for (const auto& e : list_)
             if (e.fighter >= fighters_.size()) throw FormatError("Flugzeug fehlt in FIGHTER.DAT");
         if (list_.empty()) throw FormatError("FIGHTER.DAT: keine Flugzeuge dieser Seite");

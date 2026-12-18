@@ -169,6 +169,20 @@ TEST_CASE("FIGHTER.DAT/FTEXT.DAT: 22 Flugzeuge lose, 17 im Volume, Text wie im S
     CHECK(loose[15].design == 1);
     CHECK(loose[0].design == 2);  // Eindecker
     CHECK(loose[5].design == 0);
+    // Reihenfolge in VIEW AIRPLANES wie in ps_075 bis ps_096.
+    auto ordered = [&](std::size_t from, std::size_t to) {
+        std::vector<std::size_t> idx;
+        for (std::size_t i = from; i < to; ++i) idx.push_back(i);
+        std::vector<std::string> out;
+        for (std::size_t i : fighterListOrder(loose, idx)) out.push_back(loose[i].name);
+        return out;
+    };
+    CHECK(ordered(0, 12) == std::vector<std::string>{"Nieuport 11", "Morane Bullet", "Airco D. H. 2", "Sopwith Pup",
+                                                     "Nieuport 17", "Spad 7", "Sopwith Triplane", "S. E. 5a",
+                                                     "Sopwith Camel", "Spad 13", "Nieuport 28", "Sopwith Snipe"});
+    CHECK(ordered(12, 22) == std::vector<std::string>{"Fokker Eindecker", "Halberstadt D. II", "Albatros D. II",
+                                                      "Albatros D. III", "Albatros D. Va", "Pfalz D. III", "Fokker Dr. I",
+                                                      "Fokker D. VII", "Siemens Schuckert", "Fokker D. VIII"});
     const auto vol = parseFighters(game().load("FIGHTER.DAT", Source::Volume), game().load("FTEXT.DAT", Source::Volume));
     REQUIRE(vol.size() == 17u);
     CHECK(vol[5].name == "Spad 7");

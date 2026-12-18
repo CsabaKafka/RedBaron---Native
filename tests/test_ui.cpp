@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <set>
+#include <tuple>
 
 #include <SDL3/SDL.h>
 
@@ -423,7 +424,7 @@ TEST_CASE("VIEW WHOSE AIRPLANES?: Seiten, CANCEL, Famous Aces, Kamera bleibt in 
     a.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(a) == dialog);
 
-    // Tastatur: Knoepfe reihum, der Mauszeiger folgt; Royal Flying Corps beginnt mit der Morane.
+    // Tastatur: Knoepfe reihum, der Mauszeiger folgt; Royal Flying Corps beginnt mit der Nieuport 11 (ps_085).
     a.input(key(Key::Down));
     CHECK(a.takeMouseWarp() == P{152.5, 78.5});
     a.input(key(Key::Up));
@@ -433,7 +434,7 @@ TEST_CASE("VIEW WHOSE AIRPLANES?: Seiten, CANCEL, Famous Aces, Kamera bleibt in 
     CHECK(a.takeMouseWarp() == P{152.5, 99.5});
     a.input(key(Key::Enter));
     a.input(mouse(Input::MouseLeave, 0, 0));
-    CHECK(shot(a) == fresh("Morane Bullet", 0));
+    CHECK(shot(a) == fresh("Nieuport 11", 0));
     std::set<Bytes> seen;
     for (int i = 0; i < 12; ++i) {
         seen.insert(shot(a));
@@ -697,6 +698,34 @@ TEST_CASE("Famous Aces: Lackierung und Szene fuer jedes Ass-Flugzeug") {
     b.applyChanges();
     CHECK(count35(a) > 200);
     CHECK(count35(b) == 0);
+}
+
+// Blaettern durch beide Seiten: Titel und Himmel (Zeilen 0..35; der obere Fluegel des Dreideckers
+// reicht bis Zeile 37) gleichen ps_075 bis ps_096 in der
+// Reihenfolge der Screenshots (German Air Service ab ps_075, Royal Flying Corps ab ps_085).
+TEST_CASE("VIEW AIRPLANES: Reihenfolge, Titel und Himmel gleichen ps_075 bis ps_096") {
+    for (const auto [first, count, plane] : {std::tuple{75, 10, "Fokker Eindecker"}, std::tuple{85, 12, "Nieuport 11"}}) {
+        App a(game());
+        AirplaneOptions o;
+        o.force = first == 75 ? AirForce::Central : AirForce::Allied;
+        a.push(makeAirplaneViewer(a, o));
+        a.applyChanges();
+        a.input(mouse(Input::MouseMove, 319.5, 199.5));
+        for (int i = 0; i < count; ++i) {
+            const std::string file = "ps_0" + std::to_string(first + i) + ".png";
+            Canvas c;
+            a.draw(c);
+            const auto [wrong, compared] = compareShot(file.c_str(), c, [](int, int y) { return y > 35; });
+            INFO(file);
+            if (wrong == -2) MESSAGE("Uebersprungen, fehlt: " << file);
+            else {
+                CHECK(compared == 36 * 320);
+                CHECK(wrong == 0);
+            }
+            a.input(key(Key::PageDown));
+        }
+        (void)plane;
+    }
 }
 
 // Rahmen von VIEW AIRPLANES gegen ps_004 (Spad 7), ps_005 (Nieuport 11) und die Fokker Eindecker. Die Szene ist nur

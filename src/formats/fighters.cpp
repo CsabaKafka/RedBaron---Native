@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 namespace rb {
 namespace {
@@ -64,6 +65,17 @@ std::vector<Fighter> parseFighters(ByteView dat, ByteView text) {
         out[i].text = std::move(s);
     }
     return out;
+}
+
+std::vector<std::size_t> fighterListOrder(const std::vector<Fighter>& fighters, std::vector<std::size_t> v) {
+    auto date = [&](std::size_t i) { return fighters.at(i).values[1] * 12 + fighters.at(i).values[0]; };
+    for (std::size_t a = 0; a < v.size(); ++a) {
+        std::size_t best = a;
+        for (std::size_t b = a + 1; b < v.size(); ++b)
+            if (date(v[b]) < date(v[best])) best = b;
+        std::swap(v[a], v[best]);
+    }
+    return v;
 }
 
 } // namespace rb

@@ -223,6 +223,19 @@ TEST_CASE("FIGHTER.DAT und FTEXT.DAT: Anzahl, Namen, Texte, defekte Dateien") {
     }
 }
 
+TEST_CASE("fighterListOrder: nach Einfuehrung aufsteigend, Gleichstand durch Tauschschritte") {
+    // values[0] Monat, values[1] Jahr. Wie bei den Alliierten: Eintrag 3 (spaeter) zuerst, dann
+    // gleiches Datum bei 0 und 2; der Tausch von 0 nach hinten setzt 2 vor 0.
+    std::vector<Fighter> f(4);
+    f[0].values = {3, 16};
+    f[1].values = {10, 15};
+    f[2].values = {3, 16};
+    f[3].values = {5, 15};
+    CHECK(fighterListOrder(f, {0, 1, 2, 3}) == std::vector<std::size_t>{3, 1, 2, 0});
+    CHECK(fighterListOrder(f, {}).empty());
+    CHECK_THROWS_AS((void)fighterListOrder(f, {0, 7}), std::out_of_range); // ungueltige Nummer: Fehler, kein Absturz
+}
+
 TEST_CASE("PNG: Aufbau und Groessenpruefung") {
     Palette pal{};
     const Bytes px(6, 1);

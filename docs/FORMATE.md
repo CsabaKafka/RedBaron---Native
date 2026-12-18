@@ -138,7 +138,9 @@ Namen in der losen Datei mit Leerzeichen („Airco D. H. 2“), im Volume ohne (
 **FIGHTER.DAT** **[geprüft]**: n Einträge zu 9 Byte, danach n nullterminierte Namen.
 - u16 Position des Namens, gezählt ab Ende der Tabelle (n·9)
 - u8 Bauart, vermutlich 0 Doppeldecker, 1 Dreidecker, 2 Eindecker, 3 Druckpropeller
-- 6 Byte ungedeutet (Byte 4: 15 bis 18, vermutlich Jahr − 1900)
+- u8 Monat und u8 Jahr − 1900 der Einführung (Byte 3 und 4) **[geprüft]** als Sortierschlüssel der
+  Liste in VIEW AIRPLANES (ps_075 bis ps_096); ANNAHME: Monat ab 0 = Januar
+- 4 Byte ungedeutet
 - n steht nicht in der Datei. Die Namensliste hat eine andere Reihenfolge als die Tabelle.
 
 **FTEXT.DAT** **[geprüft]**: n u16-Positionen, gezählt ab Ende der Tabelle (n·2), danach die
