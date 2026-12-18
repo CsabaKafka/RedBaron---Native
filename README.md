@@ -51,7 +51,7 @@ direkt ins Hauptmenü); im Hauptmenü tun sie nichts.
 Nachbau der Originalansicht. Zuerst fragt der Dialog VIEW WHOSE AIRPLANES? nach der Seite
 (German Air Service, Royal Flying Corps, Famous Aces; CANCEL führt ins Hauptmenü). Famous Aces
 zeigt die Liste der Asse mit Porträt und Lebenslauf (ACE.DAT, HEADS.BMP), SELECT ihre Flugzeuge
-(APLANE.DAT); CANCEL führt zurück zum Dialog, BACK im Betrachter zurück zur Liste. Danach Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT, das Flugzeug
+(APLANE.DAT) in ihrer eigenen Lackierung; CANCEL führt zurück zum Dialog, BACK im Betrachter zurück zur Liste. Danach Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT, das Flugzeug
 steht auf dem Boden. Dialog und Rahmen gleichen den Screenshots pixelgenau, die Szene ist
 angenähert (einfarbiger Boden, Kamera nach Augenmaß). Die Kamera bleibt bis zum Programmende
 stehen, wie im Original.

@@ -105,6 +105,7 @@ struct AirplaneOptions {
     std::optional<std::array<std::uint8_t, 6>> zones;
     // Drehung, Abstand, seitlich, Augenhoehe (Modellradien), Neigung, Brennweite, Licht x, Licht y
     std::optional<std::array<double, 8>> camera;
+    std::optional<int> horizon; // Horizontzeile statt der Szene der Seite
 };
 std::unique_ptr<Screen> makeAirplaneViewer(App& app, const AirplaneOptions& opt);
 // Famous Aces: Liste der Asse (ps_017 bis ps_022) und die Flugzeuge eines Asses (ps_023 bis

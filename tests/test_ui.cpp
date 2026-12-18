@@ -8,8 +8,10 @@
 
 #include <SDL3/SDL.h>
 
+#include "app/aceliveries.h"
 #include "app/commands.h"
 #include "app/ui.h"
+#include "formats/aces.h"
 #include "render/raster.h"
 
 using namespace rb;
@@ -630,6 +632,71 @@ TEST_CASE("Famous Aces: Rahmen der Ass-Ansicht gleicht ps_023 und ps_026") {
             CHECK(wrong == 0);
         }
     }
+}
+
+// Je Ass das erste Bild (ps_028 bis ps_074): Titelleiste und Himmel (Zeilen 0..39) pixelgenau. Der
+// Himmel haengt an der Horizontzeile des Asses; darunter beginnen Gelaende und Flugzeug.
+TEST_CASE("Famous Aces: Titel und Himmel je Ass gleichen den Screenshots") {
+    struct Ref {
+        const char* file;
+        std::size_t ace;
+    };
+    const Ref refs[] = {{"ps_028.png", 0},  {"ps_031.png", 1},  {"ps_038.png", 2},  {"ps_043.png", 3},  {"ps_051.png", 4},
+                        {"ps_047.png", 5},  {"ps_054.png", 6},  {"ps_036.png", 7},  {"ps_042.png", 8},  {"ps_049.png", 9},
+                        {"ps_050.png", 10}, {"ps_056.png", 11}, {"ps_058.png", 12}, {"ps_063.png", 13}, {"ps_069.png", 14},
+                        {"ps_074.png", 15}, {"ps_055.png", 16}, {"ps_065.png", 17}, {"ps_072.png", 18}, {"ps_073.png", 19},
+                        {"ps_068.png", 20}, {"ps_060.png", 21}, {"ps_064.png", 22}, {"ps_067.png", 23}, {"ps_071.png", 24}};
+    for (const Ref r : refs) {
+        App a(game());
+        a.push(makeAceViewer(a, r.ace));
+        a.applyChanges();
+        a.input(mouse(Input::MouseMove, 319.5, 199.5));
+        Canvas c;
+        a.draw(c);
+        const auto [wrong, compared] = compareShot(r.file, c, [](int, int y) { return y > 39; });
+        INFO(r.file);
+        if (wrong == -2) MESSAGE("Uebersprungen, fehlt: " << r.file);
+        else {
+            CHECK(compared == 40 * 320);
+            CHECK(wrong == 0);
+        }
+    }
+}
+
+// Die Tabelle der Ass-Lackierungen deckt jedes Flugzeug jedes Asses der losen Dateien genau einmal ab,
+// jedes Ass hat eine Szene.
+TEST_CASE("Famous Aces: Lackierung und Szene fuer jedes Ass-Flugzeug") {
+    const auto aces = parseAces(game().load("ACE.DAT"), game().load("APLANE.DAT"));
+    REQUIRE(aces.size() == 25u);
+    std::size_t planes = 0;
+    for (const auto& ace : aces) {
+        INFO(ace.name);
+        int scenes = 0;
+        for (const auto& s : kAceScenes) scenes += ace.name == s.ace;
+        CHECK(scenes == 1);
+        for (const auto& p : ace.planes) {
+            int found = 0;
+            for (const auto& l : kAceLiveries) found += ace.name == l.ace && p.type == l.type;
+            CHECK(found == 1);
+            ++planes;
+        }
+    }
+    CHECK(planes == std::size(kAceLiveries));
+    // Die Lackierung wirkt: Richthofens Albatros D.III ist rot (Farbe 35), im normalen Betrachter
+    // traegt die D.III die Standardfarben ohne Rot.
+    auto count35 = [](App& app) {
+        Canvas c;
+        app.draw(c);
+        return std::count(c.fb.px.begin(), c.fb.px.end(), std::uint8_t{35});
+    };
+    App a(game());
+    a.push(makeAceViewer(a, 0));
+    a.applyChanges();
+    App b(game());
+    b.push(makeAirplaneViewer(b, "Albatros D. III"));
+    b.applyChanges();
+    CHECK(count35(a) > 200);
+    CHECK(count35(b) == 0);
 }
 
 // Rahmen von VIEW AIRPLANES gegen ps_004 (Spad 7), ps_005 (Nieuport 11) und die Fokker Eindecker. Die Szene ist nur

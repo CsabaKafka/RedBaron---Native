@@ -172,4 +172,5 @@ alliierten Zwei- und Mehrsitzer.
 nach Abschüssen absteigend, bei Gleichstand gewinnt der letzte gleiche Wert. Erklärt beide
 Gleichstände der Screenshots.
 
-**Lackierung der Ass-Flugzeuge**: nicht in diesen Dateien. Quelle noch unbekannt.
+**Lackierung der Ass-Flugzeuge**: nicht in diesen Dateien. Quelle noch unbekannt; vorerst aus den
+Screenshots ps_028 bis ps_074 gemessen (`src/app/aceliveries.h`). Ebenso die Horizontzeile je Ass.

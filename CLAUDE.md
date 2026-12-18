@@ -36,7 +36,8 @@ nachgebaut (`render/menustyle.*`, `app/menu.cpp`), Bildbetrachter auf F2. VIEW A
 3D-Betrachter auf F3. VIEW AIRPLANES hat auf Wunsch des Nutzers einen Knopf ROTATE (Textfeld dafür
 schmaler). Davor der Auswahldialog VIEW WHOSE AIRPLANES? (ps_015, PS.PAL); Horizont und Anfangsdrehung
 gehören zur Seite, nicht zum Flugzeug. Famous Aces: Liste `app/aces.cpp` (ps_017–022, pixelgenau),
-Formate `formats/aces.*`, Ass-Flugzeuge über `makeAceViewer` (ps_023–027). Der Nutzer liefert je Flugzeug Screenshots (Fokker Eindecker als erstes, 9 Bilder) (`referenz/`, Name steht im Titel);
+Formate `formats/aces.*`, Ass-Flugzeuge über `makeAceViewer` (ps_023–074), Lackierung und
+Horizont je Ass gemessen in `app/aceliveries.h`. Der Nutzer liefert je Flugzeug Screenshots (Fokker Eindecker als erstes, 9 Bilder) (`referenz/`, Name steht im Titel);
 daraus Lackierung, Schattierung, Kamera und Wirkung der Pfeilraute ableiten. `referenz/` gehört dem
 Nutzer und kommt nicht ins Repository; die Vergleichstests überspringen sich ohne sie. Stufe 2 (Fliegen, Cockpit, Landschaft)
 erst auf ausdrücklichen Auftrag beginnen.

@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "app/ui.h"
+#include "app/aceliveries.h"
 #include "formats/aces.h"
 #include "formats/fighters.h"
 #include "formats/model.h"
@@ -172,6 +173,7 @@ Image loadCursor(const GameData& data) {
 struct ViewerEntry {
     std::size_t fighter = 0;
     std::string text;
+    std::optional<std::array<std::uint8_t, 6>> zones; // eigene Lackierung (Famous Aces)
 };
 
 class AirplaneViewer : public Screen {
@@ -180,10 +182,10 @@ public:
     // der Tabelle. Belegt (ps_016 = ps_006): German Air Service beginnt mit der Fokker Eindecker, dem
     // ersten Eintrag dieser Seite. Belegt (Nutzer): Royal Flying Corps beginnt mit der Morane Bullet.
     AirplaneViewer(App& app, std::vector<Fighter> fighters, AirForce force, const AirplaneOptions& opt,
-                   std::vector<ViewerEntry> entries = {}, std::string title = {})
+                   std::vector<ViewerEntry> entries = {}, std::string title = {}, std::optional<Scene> scene = {})
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
-          fighters_(std::move(fighters)), data_(app.data), options_(opt), force_(force),
+          fighters_(std::move(fighters)), data_(app.data), options_(opt), force_(force), scene_(scene.value_or(sceneOf(force))),
           heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), list_(std::move(entries)),
           fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
@@ -310,6 +312,7 @@ private:
         zones_ = kDefaultZones;
         for (const auto& l : kLiveries)
             if (std::string_view(l.model) == known_->model) zones_ = l.zones;
+        if (entry().zones) zones_ = *entry().zones;
         if (options_.zones) zones_ = *options_.zones;
         try {
             model_ = loadModel(data_, known_->model);
@@ -385,13 +388,14 @@ private:
     GroundView camera() const {
         GroundView v;
         constexpr double pitch0 = 0.1639;
-        const Scene& scene = sceneOf(force_);
+        const Scene& scene = scene_;
+        const int horizon = options_.horizon.value_or(scene.horizon);
         v.heading = scene.heading + heading_;
         v.distance = 1.5624;
         v.side = -0.0100;
         v.focal = 148.64;
         v.centerX = 160;
-        v.centerY = scene.horizon + v.focal / v.pixelAspect * std::tan(pitch0);
+        v.centerY = horizon + v.focal / v.pixelAspect * std::tan(pitch0);
         v.pitch = pitch0;
         v.height = 0.3246;
         v.sun = {0.1263, -0.1767, -1};
@@ -401,7 +405,7 @@ private:
             v.distance = c[1];
             v.side = c[2];
             v.focal = c[5];
-            v.centerY = scene.horizon + v.focal / v.pixelAspect * std::tan(c[4]);
+            v.centerY = horizon + v.focal / v.pixelAspect * std::tan(c[4]);
             v.pitch = c[4];
             v.height = c[3];
             v.sun = {c[6], c[7], -1};
@@ -453,6 +457,7 @@ private:
     Image cursor_;
     AirplaneOptions options_;
     AirForce force_;
+    Scene scene_;
     double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
     double& tilt_;    // Neigung durch den Nutzer, Bogenmass, positiv = Kamera hoeher
     std::vector<ViewerEntry> list_;
@@ -656,12 +661,23 @@ std::unique_ptr<Screen> makeAceViewer(App& app, std::size_t ace) {
         std::string text;
         for (const auto& l : p.lines)
             if (!l.empty()) text += (text.empty() ? "" : " ") + l;
-        entries.push_back({static_cast<std::size_t>(f), std::move(text)});
+        ViewerEntry e{static_cast<std::size_t>(f), std::move(text), std::nullopt};
+        for (const auto& l : kAceLiveries)
+            if (a.name == l.ace && p.type == l.type) e.zones = l.zones;
+        entries.push_back(std::move(e));
     }
+    // Belegt (ps_023 bis ps_074): Alle Ass-Ansichten zeigen das Flugzeug wie German Air Service mit
+    // der Nase nach links, auch bei den alliierten Assen; die Horizontzeile haengt vom Ass ab.
+    // ANNAHME: Kamera sonst wie bei German Air Service (bei Udet belegt: ps_031 gleicht ps_006 bis
+    // auf den Streifen). Die Einrahmung je Flugzeugtyp weicht im Original leicht ab, ebenso das
+    // Gelaende (Hangar, Fahne, Baeume); beides folgt mit der Landschaft.
+    Scene scene = kCentralScene;
+    for (const auto& s : kAceScenes)
+        if (a.name == s.ace) scene.horizon = s.horizon;
     // Belegt (ps_023 bis ps_027): Titel "VON RICHTHOFEN'S PLANES" aus dem Kurznamen, Hoheitszeichen
     // und Landschaft der Seite des Asses.
     return std::make_unique<AirplaneViewer>(app, std::move(fighters), a.side == 0 ? AirForce::Central : AirForce::Allied,
-                                            AirplaneOptions{}, std::move(entries), toUpper(a.shortName) + "'S PLANES");
+                                            AirplaneOptions{}, std::move(entries), toUpper(a.shortName) + "'S PLANES", scene);
 }
 
 std::unique_ptr<Screen> makeAirplaneViewer(App& app, const std::string& first) {
