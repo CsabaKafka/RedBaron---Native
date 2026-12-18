@@ -180,6 +180,13 @@ void runWindow(const GameData& g, const Config& cfg) {
             }
         }
         if (!app.running()) break;
+        if (const auto w = app.takeMouseWarp()) { // Raster 320x200 -> Fensterkoordinaten
+            const auto t = win.target();
+            float wx = 0, wy = 0;
+            SDL_RenderCoordinatesToWindow(win.renderer, t.x + static_cast<float>(w->first) * t.w / 320.0f,
+                                          t.y + static_cast<float>(w->second) * t.h / 200.0f, &wx, &wy);
+            SDL_WarpMouseInWindow(win.window, wx, wy);
+        }
         const Uint64 now = SDL_GetTicksNS();
         app.update(std::min(0.1, static_cast<double>(now - last) / 1e9));
         last = now;

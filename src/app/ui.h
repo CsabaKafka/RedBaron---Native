@@ -1,6 +1,8 @@
 // Bildschirme der Oberflaeche. Bewusst ohne SDL, damit sie ohne Fenster pruefbar sind.
 #pragma once
 #include <memory>
+#include <optional>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -61,6 +63,9 @@ public:
     void update(double seconds) { if (running()) stack_.back()->update(seconds); }
     bool animating() const { return running() && stack_.back()->animating(); }
     bool drawsCursor() const { return running() && stack_.back()->drawsCursor(); }
+    // Bildschirme setzen den Mauszeiger (Raster 320x200); das Fenster holt den Wunsch ab.
+    void warpMouse(double x, double y) { warp_ = std::pair{x, y}; }
+    std::optional<std::pair<double, double>> takeMouseWarp() { return std::exchange(warp_, std::nullopt); }
     void draw(Canvas& c) { if (running()) stack_.back()->draw(c); }
     void applyChanges();
 
@@ -68,6 +73,7 @@ private:
     std::vector<std::unique_ptr<Screen>> stack_;
     std::unique_ptr<Screen> pending_;
     bool popRequested_ = false, quit_ = false;
+    std::optional<std::pair<double, double>> warp_;
 };
 
 // Text mit Schatten; Koordinaten im Raster 320x200.

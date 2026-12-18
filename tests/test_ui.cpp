@@ -178,6 +178,36 @@ TEST_CASE("Hauptmenue: Untermenue, Hinweis, Bildbetrachter auf F2, Flugzeuge, Be
     CHECK_FALSE(b.running());
 }
 
+TEST_CASE("Pfeiltasten laufen spaltenweise im Kreis, der Mauszeiger folgt") {
+    using P = std::pair<double, double>;
+    App a(game());
+    a.push(makeMainMenu(a));
+    a.applyChanges();
+    a.input(key(Key::Down)); // DOGFIGHT A FAMOUS ACE, Knopf 17..142 x 38..55
+    CHECK(a.takeMouseWarp() == P{79.5, 46.5});
+    a.input(key(Key::Up)); // vom ersten auf den letzten: QUIT
+    CHECK(a.takeMouseWarp() == P{79.5, 166.5});
+    a.input(key(Key::Down)); // vom letzten wieder auf den ersten
+    CHECK(a.takeMouseWarp() == P{79.5, 46.5});
+    a.input(key(Key::Up));
+    a.input(key(Key::Enter)); // QUIT
+    CHECK_FALSE(a.running());
+
+    App b(game());
+    b.push(makeSingleMissionMenu(b));
+    b.applyChanges();
+    for (int i = 0; i < 7; ++i) b.input(key(Key::Down)); // links unten, BEST MISSIONS
+    CHECK(b.takeMouseWarp() == P{89.5, 170.5});
+    b.input(key(Key::Down)); // rechts oben, STOP A BOMBING RAID
+    CHECK(b.takeMouseWarp() == P{228.5, 45.5});
+    for (int i = 0; i < 6; ++i) b.input(key(Key::Down)); // rechts unten, RETURN TO MAIN
+    CHECK(b.takeMouseWarp() == P{228.5, 170.5});
+    b.input(key(Key::Down)); // wieder links oben
+    CHECK(b.takeMouseWarp() == P{89.5, 45.5});
+    b.input(key(Key::Right));
+    CHECK(b.takeMouseWarp() == P{228.5, 45.5});
+}
+
 // Vergleich mit DOSBox-Screenshots des Originals (referenz/, nicht im Repository).
 TEST_CASE("Menues gleichen den Screenshots des Originals pixelgenau") {
     struct Ref {

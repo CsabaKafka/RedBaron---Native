@@ -92,10 +92,10 @@ public:
             }
         } else if (in.type == Input::KeyDown) {
             switch (in.key) {
-            case Key::Up: move(0, -1); break;
-            case Key::Down: move(0, 1); break;
-            case Key::Left: move(-1, 0); break;
-            case Key::Right: move(1, 0); break;
+            case Key::Up: step(-1, app); break;
+            case Key::Down: step(1, app); break;
+            case Key::Left: sideways(-1, app); break;
+            case Key::Right: sideways(1, app); break;
             case Key::Enter:
             case Key::Space:
                 if (hot_ >= 0) choose(app);
@@ -134,27 +134,41 @@ private:
         return -1;
     }
 
-    // Pfeiltasten waehlen den Knopf, Enter und Leertaste loesen aus wie ein Linksklick (Angabe des
-    // Nutzers zum Original). ANNAHME: Welcher Knopf in welcher Richtung folgt und dass ohne Auswahl
-    // die erste Pfeiltaste den ersten Knopf waehlt, ist nicht belegt.
-    void move(int dx, int dy) {
+    // Pfeiltasten waehlen den Knopf, Enter und Leertaste loesen aus wie ein Linksklick (Angaben des
+    // Nutzers zum Original). Hoch/runter laufen spaltenweise durch alle Knoepfe (links von oben nach
+    // unten, dann rechts) und beginnen am Ende wieder vorn. Der Mauszeiger springt jedes Mal auf die
+    // Mitte des gewaehlten Knopfs. ANNAHME: Ohne Auswahl waehlt die erste Pfeiltaste den ersten Knopf.
+    void step(int d, App& app) {
+        const int n = static_cast<int>(layout_.buttons.size());
+        if (n == 0) return;
+        select(hot_ < 0 ? 0 : (hot_ + d + n) % n, app);
+    }
+
+    // ANNAHME: Links/rechts wechseln in die andere Spalte, in dieselbe Zeile. Im Original nicht belegt.
+    void sideways(int dx, App& app) {
         if (layout_.buttons.empty()) return;
-        if (hot_ < 0) {
-            hot_ = 0;
-            return;
-        }
+        if (hot_ < 0) return select(0, app);
         const Box& from = layout_.buttons[static_cast<std::size_t>(hot_)].box;
         int best = -1;
         long bestCost = std::numeric_limits<long>::max();
         for (int i = 0; i < static_cast<int>(layout_.buttons.size()); ++i) {
             const Box& to = layout_.buttons[static_cast<std::size_t>(i)].box;
-            const long ddx = (to.x0 + to.x1) - (from.x0 + from.x1), ddy = (to.y0 + to.y1) - (from.y0 + from.y1);
-            const long along = dx != 0 ? ddx * dx : ddy * dy, across = dx != 0 ? ddy : ddx;
+            const long along = ((to.x0 + to.x1) - (from.x0 + from.x1)) * dx;
+            const long across = std::labs((to.y0 + to.y1) - (from.y0 + from.y1));
             if (along <= 0) continue;
-            const long cost = along + 4 * std::labs(across);
+            const long cost = along + 4 * across;
             if (cost < bestCost) bestCost = cost, best = i;
         }
-        if (best >= 0) hot_ = best;
+        if (best >= 0) select(best, app);
+    }
+
+    void select(int i, App& app) {
+        hot_ = i;
+        const Box& b = layout_.buttons[static_cast<std::size_t>(i)].box;
+        mouseX_ = (b.x0 + b.x1) / 2;
+        mouseY_ = (b.y0 + b.y1) / 2;
+        mouseSeen_ = true;
+        app.warpMouse(mouseX_ + 0.5, mouseY_ + 0.5);
     }
 
     void choose(App& app) {
