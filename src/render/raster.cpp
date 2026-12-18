@@ -17,6 +17,28 @@ Raster::P2 Raster::project(Vec3 v) const {
     return {cx_ + fx_ * v.x / v.y, cy_ - fy_ * v.z / v.y, 1.0 / v.y};
 }
 
+Rgb scaled(Rgb c, double f) {
+    auto ch = [f](std::uint8_t v) { return static_cast<std::uint8_t>(std::clamp(std::lround(v * f), 0L, 255L)); };
+    return {ch(c.r), ch(c.g), ch(c.b)};
+}
+
+Rgb mixed(Rgb a, Rgb b, double t) {
+    t = std::clamp(t, 0.0, 1.0);
+    auto ch = [t](std::uint8_t x, std::uint8_t y) { return static_cast<std::uint8_t>(std::lround(x + (y - x) * t)); };
+    return {ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b)};
+}
+
+void Raster::setTrueColor(const TrueColor* tc, Vec3 light, double haze) {
+    tc_ = tc && tc->pal && tc->out && tc->out->px.size() == fb_.px.size() ? tc : nullptr;
+    light_ = light;
+    haze_ = haze;
+    if (tc_) shaded_.assign(fb_.px.size(), 0);
+}
+
+void Raster::faceColor(std::uint8_t color, double light) {
+    if (tc_) faceRgb_ = scaled((*tc_->pal)[color], light);
+}
+
 void Raster::plot(int x, int y, double w, std::uint8_t c, double bias) {
     if (x < 0 || y < 0 || x >= fb_.width || y >= fb_.height) return;
     const auto i = fb_.index(x, y);
@@ -30,6 +52,14 @@ void Raster::plot(int x, int y, double w, std::uint8_t c, double bias) {
     depth_[i] = std::min(depth_[i], z);
     owner_[i] = static_cast<std::uint32_t>(owners_.size() - 1);
     fb_.px[i] = c;
+    if (!tc_) return;
+    Rgb& out = tc_->out->px[i];
+    if (shadowMode) {
+        if (!shaded_[i]) out = scaled(out, tc_->shadow);
+        shaded_[i] = 1;
+        return;
+    }
+    out = haze_ > 0 ? mixed(faceRgb_, tc_->haze, tc_->hazeMax * (1 - std::exp(-z / haze_))) : faceRgb_;
 }
 
 void Raster::polygon(const std::vector<Vec3>& in, std::uint8_t color, double bias) {
@@ -45,6 +75,7 @@ void Raster::polygon(const std::vector<Vec3>& in, std::uint8_t color, double bia
     if (len < 1e-9) len = 1;
     if (dot(n, in[0]) > 0) len = -len; // zum Betrachter drehen
     owners_.push_back({n.x / len, n.y / len, n.z / len});
+    if (tc_) faceColor(color, tc_->ambient + tc_->diffuse * std::max(0.0, dot(owners_.back(), light_)));
 
     // An der Nahebene abschneiden.
     std::vector<P2> p;
@@ -104,6 +135,7 @@ bool Raster::isSliver(const std::vector<Vec3>& pts) const {
 void Raster::line(Vec3 a, Vec3 b, std::uint8_t color, double bias, int thickness) {
     if (a.y < kNear && b.y < kNear) return;
     owners_.push_back({}); // ohne Normale
+    if (tc_) faceColor(color, tc_->lineLight);
     auto clip = [](Vec3 in, Vec3 out) {
         const double t = (kNear - in.y) / (out.y - in.y);
         return Vec3{in.x + t * (out.x - in.x), kNear, in.z + t * (out.z - in.z)};
@@ -127,6 +159,7 @@ void Raster::line(Vec3 a, Vec3 b, std::uint8_t color, double bias, int thickness
 void Raster::disc(Vec3 c, double radius, std::uint8_t color, double bias) {
     if (c.y < kNear) return;
     owners_.push_back({});
+    if (tc_) faceColor(color, tc_->lineLight);
     const P2 p = project(c);
     const double rx = std::max(0.5, fx_ * radius / c.y), ry = std::max(0.5, fy_ * radius / c.y);
     const int x0 = std::max(0, static_cast<int>(p.x - rx)), x1 = std::min(fb_.width - 1, static_cast<int>(p.x + rx));
@@ -226,6 +259,12 @@ double horizonRow(const GroundView& v) {
 // ergibt die Anpassung an ps_075 0,004 rad). Beim Heben (tilt) steigt das Auge so, dass der Drehpunkt
 // an seiner Stelle im Bild bleibt, wie beim Flugzeug. ANNAHME: Seitenverhaeltnis 1,2 wie beim
 // Flugzeug; Brennweite eigens angepasst (L.focal).
+// Richtung zur Sonne in der waagerechten Kamera des Flugzeugs (x rechts, y vorn, z oben), Laenge 1.
+static Vec3 sunLight(const GroundView& v) {
+    const double len = std::sqrt(dot(v.sun, v.sun));
+    return len > 0 ? Vec3{-v.sun.x / len, -v.sun.y / len, -v.sun.z / len} : Vec3{0, 0, 1};
+}
+
 static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView& v, double k) {
     const double focal = L.focal > 0 ? L.focal : v.focal;
     const double fy = focal / v.pixelAspect;
@@ -245,6 +284,12 @@ static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView&
     // werden zuerst gezeichnet, ohne Tiefenvergleich mit dem Rest.
     Raster flat(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k);
     Raster r(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k);
+    if (v.color) { // Sonne wie beim Flugzeug, relativ zur waagerechten Kamera
+        const Vec3 l = sunLight(v);
+        const Vec3 cam{l.x, l.y * cp - l.z * sp, l.y * sp + l.z * cp};
+        flat.setTrueColor(v.color, cam, v.color->hazeDistance);
+        r.setTrueColor(v.color, cam, v.color->hazeDistance);
+    }
     for (int pass = 0; pass < 2; ++pass)
         for (const WorldObject& o : *L.world) {
             if (o.type >= L.objects->size()) throw FormatError("WLD: Objektnummer ohne Eintrag in der TBL");
@@ -326,11 +371,16 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
     };
 
     if (v.landscape && v.landscape->objects && v.landscape->world) drawLandscape(fb, *v.landscape, v, k);
+    if (v.color) {
+        const Vec3 l = sunLight(v);
+        r.setTrueColor(v.color, {l.x, l.y * cp - l.z * sp, l.y * sp + l.z * cp}, 0);
+    }
 
     // Schatten: alle Flaechen der gewaehlten Alternativen, entlang des Lichts auf den Boden gelegt.
     // ANNAHME: einfarbig, ohne Ruecksicht auf die Blickrichtung.
     if (v.sun.z < 0) {
         r.beginPart();
+        r.shadowMode = true;
         std::vector<Vec3> poly;
         for (const Part& part : d.parts) {
             for (const Face& f : part.faces) {
@@ -345,6 +395,7 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
                 else r.polygon(poly, v.shadowColor, 0);
             }
         }
+        r.shadowMode = false;
     }
 
     Style st;
@@ -352,6 +403,39 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
     st.zoneColors = v.zoneColors;
     st.thick = std::max(1, fb.width / 640);
     drawDetail(r, m, d, st, [&](const Point3& p) { return view(world(p)); }, turn);
+}
+
+void paintSkyAndGround(const TrueColor& tc, const GroundView& v, int rows) {
+    if (!tc.pal || !tc.out || tc.out->width <= 0) return;
+    const Palette& pal = *tc.pal;
+    RgbImage& out = *tc.out;
+    const double k = out.width / 320.0;
+    const double h = horizonRow(v);
+    // Bodengeometrie der Landschaftskamera (siehe drawLandscape); ohne Landschaft deren Vorgaben.
+    const Landscape* L = v.landscape;
+    const double focal = L && L->focal > 0 ? L->focal : 132.3;
+    const double tilt = L ? L->tilt : 0;
+    const double fy = focal / v.pixelAspect;
+    const double eyeZ = L ? L->eyeZ + L->pivot * std::tan(tilt) : 136.2;
+    const double centerY = h + fy * std::tan(tilt);
+    rows = std::min(rows, out.height);
+    for (int y = 0; y < rows; ++y) {
+        const double yc = (y + 0.5) / k; // Zeile im Raster 320x200
+        Rgb c;
+        if (yc < h) {
+            // Mitte jedes Bandes des Originals (4 Zeilen) traegt genau dessen Farbe.
+            const double t = std::clamp((h - yc - 2) / 4, 0.0, 15.0);
+            const int i = static_cast<int>(std::floor(t));
+            c = mixed(pal[static_cast<std::size_t>(63 - i)], pal[static_cast<std::size_t>(std::max(48, 62 - i))], t - i);
+        } else {
+            const double a = std::atan((yc - centerY) / fy) + tilt; // Blick unter die Waagerechte
+            const double d = a > 1e-6 ? eyeZ / std::tan(a) : 1e12;
+            const double far = std::clamp((d - tc.farGroundFrom) / (tc.farGroundTo - tc.farGroundFrom), 0.0, 1.0);
+            c = mixed(pal[125], pal[119], far * far * (3 - 2 * far));
+            c = mixed(c, tc.haze, tc.hazeMax * (1 - std::exp(-d / tc.hazeDistance)));
+        }
+        std::fill_n(out.px.begin() + static_cast<std::ptrdiff_t>(y) * out.width, out.width, c);
+    }
 }
 
 } // namespace rb

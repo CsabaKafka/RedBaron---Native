@@ -84,10 +84,16 @@ struct Window {
         void* pixels = nullptr;
         int pitch = 0;
         check(SDL_LockTexture(texture, nullptr, &pixels, &pitch));
+        const bool direct = c.rgb.size() == c.fb.px.size();
         for (int y = 0; y < th; ++y) {
             auto* row = reinterpret_cast<Uint32*>(static_cast<Uint8*>(pixels) + static_cast<std::ptrdiff_t>(y) * pitch);
             for (int x = 0; x < tw; ++x) {
-                const Rgb q = c.pal[c.fb.px[c.fb.index(x, y)]];
+                const auto i = c.fb.index(x, y);
+                if (direct) {
+                    row[x] = c.rgb[i];
+                    continue;
+                }
+                const Rgb q = c.pal[c.fb.px[i]];
                 row[x] = (Uint32{q.r} << 16) | (Uint32{q.g} << 8) | q.b;
             }
         }

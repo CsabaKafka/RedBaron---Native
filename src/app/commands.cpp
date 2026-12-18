@@ -22,7 +22,7 @@ const char* const kUsage =
     "      asse: [Name] = Listenplatz der Auswahl; ass: [Name] = Nummer in ACE.DAT\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken (mehrfach erlaubt)\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
-    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n";
+    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
     auto a = fs::weakly_canonical(fs::absolute(p));
@@ -171,6 +171,8 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 if (d < -360 || d > 360) throw FormatError("--drehung: Grad außerhalb -360..360");
                 app.airplaneCamera.heading = d * 3.14159265358979323846 / 180;
                 ++i;
+            } else if (a[i] == "--256-farben") {
+                app.trueColor = false;
             } else if (a[i] == "--original-himmel") {
                 app.originalSky = true;
             } else if (a[i] == "--hoch") {
@@ -220,7 +222,8 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         if (!app.running()) throw FormatError("Der Klick hat das Programm beendet");
         Canvas c;
         app.draw(c);
-        writePng(out, c.fb.width, c.fb.height, c.fb.px, c.pal);
+        if (c.rgb.size() == c.fb.px.size()) writePngRgb(out, c.fb.width, c.fb.height, c.rgb);
+        else writePng(out, c.fb.width, c.fb.height, c.fb.px, c.pal);
         return 0;
     }
     print(kUsage);

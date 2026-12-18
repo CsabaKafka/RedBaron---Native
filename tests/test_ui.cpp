@@ -945,6 +945,55 @@ TEST_CASE("VIEW AIRPLANES: Bodenband am Horizont gleicht ps_075 und ps_085") {
     }
 }
 
+// Abweichung auf Wunsch des Nutzers: Echtfarben fuer die Szene. Die Farbnummern bleiben genau die der
+// 256-Farben-Ausgabe; Rahmen, Text und Mauszeiger behalten ihre Palettenfarben.
+TEST_CASE("VIEW AIRPLANES: Echtfarben, Taste F schaltet auf 256 Farben") {
+    for (const bool high : {false, true}) {
+        INFO("hoch " << high);
+        App a(game());
+        a.airplaneHighRes = high;
+        a.push(makeAirplaneViewer(a, "Fokker Eindecker"));
+        a.applyChanges();
+        a.input(mouse(Input::MouseMove, 300.5, 190.5));
+        Canvas tc;
+        a.draw(tc);
+        const int k = high ? 4 : 1;
+        REQUIRE(tc.fb.width == 320 * k);
+        REQUIRE(tc.rgb.size() == tc.fb.px.size());
+        a.input(key(Key::Char, 'F'));
+        Canvas plain;
+        a.draw(plain);
+        CHECK(plain.rgb.empty());
+        CHECK(plain.fb.px == tc.fb.px);
+        CHECK_FALSE(a.trueColor);
+
+        auto rgbAt = [&](int x, int y) {
+            const auto v = tc.rgb[tc.fb.index(x, y)];
+            return Rgb{static_cast<std::uint8_t>(v >> 16), static_cast<std::uint8_t>(v >> 8), static_cast<std::uint8_t>(v)};
+        };
+        auto lum = [](Rgb c) { return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; };
+        // Untere Leiste und Mauszeiger: Palettenfarben.
+        int wrong = 0;
+        for (int y = 140 * k; y < 200 * k; ++y)
+            for (int x = 0; x < 320 * k; ++x) wrong += !(rgbAt(x, y) == tc.pal[tc.fb.px[tc.fb.index(x, y)]]);
+        CHECK(wrong == 0);
+        // Himmel am linken Rand (unter der Titelleiste bis zum Horizont 78): stufenlos, zum Horizont heller.
+        std::set<std::tuple<int, int, int>> shades;
+        for (int y = 12 * k; y < 78 * k; ++y) {
+            const Rgb c = rgbAt(0, y), below = rgbAt(0, y + 1);
+            shades.insert({c.r, c.g, c.b});
+            if (y + 1 < 78 * k) CHECK(lum(below) >= lum(c));
+        }
+        CHECK(shades.size() >= 40u);
+        // Schatten (Farbe 64) dunkelt den Boden nur ab, statt ihn schwarz zu faerben.
+        int lighter = 0;
+        for (int y = 100 * k; y < 140 * k; ++y)
+            for (int x = 0; x < 320 * k; ++x)
+                if (tc.fb.px[tc.fb.index(x, y)] == 64) lighter += lum(rgbAt(x, y)) > lum(tc.pal[64]) + 20;
+        CHECK(lighter > 100 * k * k);
+    }
+}
+
 // Abweichung auf Wunsch des Nutzers: dunklerer Himmel ueber die Palette. Die Farbnummern bleiben die
 // des Originals, Taste H schaltet auf dessen Himmelsfarben um und bleibt fuer die Sitzung eingestellt.
 TEST_CASE("VIEW AIRPLANES: dunklerer Himmel, Taste H zeigt den des Originals") {

@@ -30,6 +30,9 @@ struct Input {
 struct Canvas {
     Framebuffer fb;
     Palette pal{};
+    // Echtfarben 0x00RRGGBB, so gross wie fb; leer = Farben aus pal. Die Farbnummern in fb bleiben
+    // auch mit Echtfarben die der Palettenausgabe (Tests vergleichen sie mit den Screenshots).
+    std::vector<std::uint32_t> rgb;
     int scale() const { return fb.width / 320; }
 };
 
@@ -66,6 +69,9 @@ public:
     // VIEW AIRPLANES und Famous Aces: Himmelsfarben des Originals (Taste H). Sonst ist der Himmel auf
     // Wunsch des Nutzers dunkler.
     bool originalSky = false;
+    // VIEW AIRPLANES und Famous Aces in Echtfarben (Taste F, Wunsch des Nutzers); sonst 256 Farben
+    // wie im Original.
+    bool trueColor = true;
 
     void push(std::unique_ptr<Screen> s) { pending_ = std::move(s); }
     void pop() { popRequested_ = true; }
@@ -79,7 +85,10 @@ public:
     // Bildschirme setzen den Mauszeiger (Raster 320x200); das Fenster holt den Wunsch ab.
     void warpMouse(double x, double y) { warp_ = std::pair{x, y}; }
     std::optional<std::pair<double, double>> takeMouseWarp() { return std::exchange(warp_, std::nullopt); }
-    void draw(Canvas& c) { if (running()) stack_.back()->draw(c); }
+    void draw(Canvas& c) {
+        c.rgb.clear();
+        if (running()) stack_.back()->draw(c);
+    }
     void applyChanges();
 
 private:

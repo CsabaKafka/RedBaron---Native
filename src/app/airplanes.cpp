@@ -235,7 +235,7 @@ public:
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
           fighters_(std::move(fighters)), data_(app.data), options_(opt), force_(force), scene_(scene.value_or(sceneOf(force))),
-          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), high_(app.airplaneHighRes), originalSky_(app.originalSky), list_(std::move(entries)),
+          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), high_(app.airplaneHighRes), originalSky_(app.originalSky), trueColor_(app.trueColor), list_(std::move(entries)),
           fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
         // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
@@ -349,6 +349,7 @@ public:
                 if (in.ch == 'A') choose(Rotate, app); // wie im eigenen 3D-Betrachter
                 if (in.ch == 'R') high_ = !high_;     // Aufloesung, wie im eigenen 3D-Betrachter
                 if (in.ch == 'H') originalSky_ = !originalSky_; // Himmel wie im Original
+                if (in.ch == 'F') trueColor_ = !trueColor_;     // Echtfarben oder 256 Farben
                 break;
             default: break;
             }
@@ -361,19 +362,26 @@ public:
         c.pal = pal_;
         if (!originalSky_) darkenSky(c.pal);
         auto& fb = c.fb;
-        if (!high_ || !error_.empty()) {
-            fb.resize(320, 200);
-            drawScene(fb);
+        const bool color = trueColor_ && error_.empty();
+        const int k = high_ && error_.empty() ? 4 : 1;
+        fb.resize(320 * k, 200 * k);
+        RgbImage scene;
+        TrueColor tc;
+        if (color) {
+            scene.resize(320 * k, (kSceneBottom + 1) * k);
+            tc.pal = &c.pal;
+            tc.out = &scene;
+            tc.haze = c.pal[63]; // Himmel am Horizont
+        }
+        drawScene(fb, color ? &tc : nullptr);
+        if (k == 1 && !color) {
             drawFrame(fb);
             if (mouseSeen_) drawSprite(fb, cursor_, mouseX_, mouseY_);
             return;
         }
-        // Hohe Aufloesung (1280x800): Himmel, Boden und Flugzeug 4-fach gerechnet; Rahmen, Knoepfe,
-        // Text und Mauszeiger sind die Grafik des Originals, 4-fach vergroessert. Was der Rahmen
-        // durchscheinen laesst, ergibt sich aus zwei Durchgaengen auf verschiedenem Grund.
-        constexpr int k = 4;
-        fb.resize(320 * k, 200 * k);
-        drawScene(fb);
+        // Rahmen, Knoepfe, Text und Mauszeiger sind die Grafik des Originals (in hoher Aufloesung
+        // 4-fach vergroessert). Was der Rahmen durchscheinen laesst, ergibt sich aus zwei Durchgaengen
+        // auf verschiedenem Grund.
         Framebuffer a(320, 200), b(320, 200);
         a.clear(0);
         b.clear(1);
@@ -385,6 +393,17 @@ public:
             for (int x = 0; x < 320; ++x) {
                 const auto i = a.index(x, y);
                 if (a.px[i] == b.px[i]) fb.fillRect(x * k, y * k, k, k, a.px[i]);
+            }
+        if (!color) return;
+        // Echtfarben: Szene aus dem RGB-Bild, alles Uebrige aus der Palette.
+        c.rgb.resize(fb.px.size());
+        auto pack = [](Rgb q) { return (std::uint32_t{q.r} << 16) | (std::uint32_t{q.g} << 8) | q.b; };
+        for (int y = 0; y < fb.height; ++y)
+            for (int x = 0; x < fb.width; ++x) {
+                const auto i = fb.index(x, y);
+                const auto u = a.index(x / k, y / k);
+                const bool ui = a.px[u] == b.px[u];
+                c.rgb[i] = !ui && y < scene.height ? pack(scene.px[i]) : pack(c.pal[fb.px[i]]);
             }
     }
 
@@ -457,7 +476,7 @@ private:
     }
 
     // fb: 320x200 oder ein Vielfaches davon (hohe Aufloesung).
-    void drawScene(Framebuffer& fb) const {
+    void drawScene(Framebuffer& fb, const TrueColor* tc) const {
         GroundView v = camera();
         const int k = fb.width / 320;
         // Himmel: Baender zu 4 Zeilen von Farbe 63 am Horizont aufwaerts bis 49, darueber 48 (ps_004).
@@ -478,6 +497,10 @@ private:
         }
         Framebuffer scene(320 * k, (kSceneBottom + 1) * k);
         scene.px.assign(fb.px.begin(), fb.px.begin() + static_cast<std::ptrdiff_t>(scene.px.size()));
+        if (tc) {
+            paintSkyAndGround(*tc, v, scene.height);
+            v.color = tc;
+        }
         renderGroundScene(scene, model_.model, v);
         std::copy(scene.px.begin(), scene.px.end(), fb.px.begin());
     }
@@ -578,6 +601,7 @@ private:
     double& tilt_;    // Neigung durch den Nutzer, Bogenmass, positiv = Kamera hoeher
     bool& high_;      // hohe Aufloesung, gehoert zur Sitzung (App::airplaneHighRes)
     bool& originalSky_; // Himmelsfarben des Originals statt darkenSky (App::originalSky)
+    bool& trueColor_;   // Echtfarben (App::trueColor)
     std::vector<Model> landObjects_;
     std::vector<WorldObject> landWorld_;
     mutable Landscape landscape_;

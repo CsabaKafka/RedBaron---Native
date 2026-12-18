@@ -1,8 +1,10 @@
-// Software-Rasterizer: einfarbige Flaechen mit Z-Buffer. Ausgabe sind Palettenfarben.
+// Software-Rasterizer: einfarbige Flaechen mit Z-Buffer. Ausgabe sind Palettenfarben, auf Wunsch
+// zusaetzlich Echtfarben (TrueColor).
 #pragma once
 #include <array>
 #include <vector>
 
+#include "formats/image.h"
 #include "formats/model.h"
 #include "formats/world.h"
 #include "render/framebuffer.h"
@@ -14,6 +16,39 @@ struct Vec3 {
 };
 inline Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 inline double dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+// Echtfarben (Abweichung auf Wunsch des Nutzers, siehe docs/OFFEN.md): Neben den Farbnummern
+// entsteht ein Bild in RGB. Flaechen werden nach dem Lichteinfall heller oder dunkler, die Landschaft
+// verschwimmt mit der Entfernung im Dunst, der Schatten dunkelt den Grund ab, statt ihn schwarz zu
+// faerben. Alle Werte sind frei gewaehlt (ANNAHME), nach Augenschein eingestellt.
+struct RgbImage {
+    int width = 0, height = 0;
+    std::vector<Rgb> px;
+    void resize(int w, int h) {
+        width = w;
+        height = h;
+        px.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), Rgb{});
+    }
+};
+
+struct TrueColor {
+    const Palette* pal = nullptr;
+    RgbImage* out = nullptr;     // gleiche Groesse wie das Framebuffer der Szene
+    double ambient = 0.82;       // Helligkeit einer Flaeche ohne Sonnenlicht
+    double diffuse = 0.38;       // dazu bei senkrechtem Sonnenlicht
+    double lineLight = 0.95;     // Linien und Kreise (ohne Normale)
+    double shadow = 0.5;         // Helligkeit des Grunds im Schatten
+    Rgb haze{};                  // Dunstfarbe (Himmel am Horizont)
+    // Dunstanteil hazeMax * (1 - exp(-Tiefe / hazeDistance)), Tiefe in Einheiten der Landschaft.
+    // Begrenzt, damit die sehr fernen Huegel (Massstab 2^7) sichtbar bleiben.
+    double hazeDistance = 60000, hazeMax = 0.4;
+    // Boden: nah Farbe 125, fern 119 (das Original zeigt 119 in den 3 Zeilen am Horizont, das sind
+    // etwa 6000 Einheiten und mehr), Uebergang zwischen diesen Entfernungen.
+    double farGroundFrom = 3500, farGroundTo = 6000;
+};
+
+Rgb scaled(Rgb c, double f);
+Rgb mixed(Rgb a, Rgb b, double t); // t = 0: a, 1: b
 
 // Punkte in Kamerakoordinaten: x rechts, y Blickrichtung, z oben.
 class Raster {
@@ -35,6 +70,12 @@ public:
     bool isSliver(const std::vector<Vec3>& pts) const;
     void disc(Vec3 center, double radius, std::uint8_t color, double bias);
 
+    // Echtfarben einschalten. light: Richtung zur Sonne in Kamerakoordinaten (Laenge 1);
+    // haze: Dunst nach Tiefe (0 = keiner).
+    void setTrueColor(const TrueColor* tc, Vec3 light, double haze);
+    // Schatten: In Echtfarben wird der Grund je Pixel einmal abgedunkelt.
+    bool shadowMode = false;
+
 private:
     struct P2 {
         double x, y, w; // w = 1/Tiefe
@@ -48,6 +89,12 @@ private:
     std::vector<Vec3> owners_{Vec3{}};  // zum Betrachter zeigende Normale je Flaeche
     std::size_t partStart_ = 1;
     double fx_, fy_, cx_, cy_;
+    const TrueColor* tc_ = nullptr;
+    Vec3 light_;
+    double haze_ = 0;
+    Rgb faceRgb_;
+    std::vector<std::uint8_t> shaded_; // im Schatten schon abgedunkelt
+    void faceColor(std::uint8_t color, double light);
 };
 
 struct ModelView {
@@ -98,10 +145,14 @@ struct GroundView {
     std::array<int, 3> state{0, 0, 0};
     std::array<std::uint8_t, 6> zoneColors = kZonePlaceholder;
     double pixelAspect = 1.2;
+    const TrueColor* color = nullptr; // Echtfarben, sonst nur Farbnummern
 };
 
 // Zeile des Horizonts im Raster 320x200 (unendlich ferne Punkte des Bodens).
 double horizonRow(const GroundView& v);
 void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v);
+// Echtfarben: Himmel als stufenloser Verlauf durch die Farben 63 (Horizont) bis 48, Boden nach
+// Entfernung von 125 zu 119 und in den Dunst. Zeilen 0 bis rows-1 von tc.out.
+void paintSkyAndGround(const TrueColor& tc, const GroundView& v, int rows);
 
 } // namespace rb

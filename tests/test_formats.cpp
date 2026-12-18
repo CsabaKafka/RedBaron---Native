@@ -1,4 +1,5 @@
 // Tests mit selbst erzeugten Daten: Entpacker, Grenzen, defekte Dateien.
+#include <algorithm>
 #include <doctest/doctest.h>
 
 #include <cstring>
@@ -279,6 +280,18 @@ TEST_CASE("PNG: Aufbau und Groessenpruefung") {
     const auto png = encodePng(3, 2, px, pal);
     CHECK(std::memcmp(png.data() + 1, "PNG", 3) == 0);
     CHECK_THROWS_AS(encodePng(3, 3, px, pal), FormatError);
+}
+
+TEST_CASE("PNG in Echtfarben: Farbtyp 2, Pixel unkomprimiert lesbar") {
+    const std::vector<std::uint32_t> px{0x112233, 0x445566};
+    const auto png = encodePngRgb(2, 1, px);
+    REQUIRE(png.size() > 33);
+    CHECK(png[24] == 8); // Bittiefe
+    CHECK(png[25] == 2); // RGB
+    // Rohdaten: Filterbyte 0, dann je Pixel R, G, B
+    const Bytes raw{0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66};
+    CHECK(std::search(png.begin(), png.end(), raw.begin(), raw.end()) != png.end());
+    CHECK_THROWS_AS(encodePngRgb(2, 2, px), FormatError);
 }
 
 namespace {
