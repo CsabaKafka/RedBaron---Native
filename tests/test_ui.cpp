@@ -916,6 +916,62 @@ TEST_CASE("VIEW AIRPLANES: Landschaft steht wie in ps_075, ps_085, ps_009 und ps
     }
 }
 
+// Boden am Horizont: Die ersten 3 Zeilen ab dem Horizont sind Farbe 119. Verglichen wird der linke
+// Rand (x 0..37), wo im Original weder Landschaft noch Flugzeug steht.
+TEST_CASE("VIEW AIRPLANES: Bodenband am Horizont gleicht ps_075 und ps_085") {
+    struct Shot {
+        const char* file;
+        const char* plane;
+        int horizon;
+    };
+    for (const Shot s : {Shot{"ps_075.png", "Fokker Eindecker", 78}, Shot{"ps_085.png", "Nieuport 11", 74}}) {
+        App a(game());
+        a.push(makeAirplaneViewer(a, s.plane));
+        a.applyChanges();
+        a.input(mouse(Input::MouseMove, 319.5, 199.5));
+        Canvas c;
+        a.draw(c);
+        const int h = s.horizon;
+        const auto [wrong, compared] =
+            compareShot(s.file, c, [h](int x, int y) { return x > 37 || y < h - 1 || y > h + 2; });
+        INFO(s.file);
+        if (wrong == -2) MESSAGE("Uebersprungen, fehlt: " << s.file);
+        else {
+            CHECK(compared == 38 * 4);
+            CHECK(wrong == 0);
+        }
+        for (int y = h; y < h + 3; ++y) CHECK(c.fb.px[c.fb.index(0, y)] == 119);
+        CHECK(c.fb.px[c.fb.index(0, h - 1)] == 63);
+    }
+}
+
+// Abweichung auf Wunsch des Nutzers: dunklerer Himmel ueber die Palette. Die Farbnummern bleiben die
+// des Originals, Taste H schaltet auf dessen Himmelsfarben um und bleibt fuer die Sitzung eingestellt.
+TEST_CASE("VIEW AIRPLANES: dunklerer Himmel, Taste H zeigt den des Originals") {
+    const Palette original = parsePalette(game().load("FIGHTER.PAL"));
+    App a(game());
+    a.push(makeAirplaneViewer(a, "Fokker Eindecker"));
+    a.applyChanges();
+    Canvas dark;
+    a.draw(dark);
+    auto lum = [](Rgb c) { return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; };
+    for (std::size_t i = 0; i < 256; ++i) {
+        INFO(i);
+        if (i >= 48 && i <= 63) {
+            CHECK(lum(dark.pal[i]) < lum(original[i]));
+            CHECK(dark.pal[i].b > dark.pal[i].r); // blau
+            if (i > 48) CHECK(lum(dark.pal[i]) > lum(dark.pal[i - 1])); // zum Horizont heller
+        } else
+            CHECK(dark.pal[i] == original[i]);
+    }
+    a.input(key(Key::Char, 'H'));
+    Canvas orig;
+    a.draw(orig);
+    CHECK(orig.pal == original);
+    CHECK(orig.fb.px == dark.fb.px); // gleiche Farbnummern
+    CHECK(a.originalSky);
+}
+
 // Rahmen von VIEW AIRPLANES gegen ps_004 (Spad 7), ps_005 (Nieuport 11) und die Fokker Eindecker. Die Szene ist nur
 // angenaehert; verglichen werden die Titelleiste mit dem Himmel darunter und die untere Leiste
 // ohne das auf Wunsch des Nutzers geaenderte Textfeld mit ROTATE (x ab 60, Zeilen 141..175) und

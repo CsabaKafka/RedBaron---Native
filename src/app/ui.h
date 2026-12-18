@@ -63,6 +63,9 @@ public:
     } airplaneCamera;
     // VIEW AIRPLANES in hoher Aufloesung (Taste R, Wunsch des Nutzers; das Original kennt nur 320x200).
     bool airplaneHighRes = false;
+    // VIEW AIRPLANES und Famous Aces: Himmelsfarben des Originals (Taste H). Sonst ist der Himmel auf
+    // Wunsch des Nutzers dunkler.
+    bool originalSky = false;
 
     void push(std::unique_ptr<Screen> s) { pending_ = std::move(s); }
     void pop() { popRequested_ = true; }

@@ -182,6 +182,7 @@ constexpr int kSceneBottom = 139;
 // Belegt (Nutzer): Die Kamera bleibt auch beim erneuten Oeffnen von VIEW AIRPLANES stehen, die
 // Anfangsansicht gibt es nur nach dem Spielstart (App::airplaneCamera).
 constexpr double kTurnSpeed = 1.5;
+constexpr int kHorizonBand = 3; // Zeilen Farbe 119 am Horizont (siehe drawScene)
 constexpr double kTiltMin = -0.1, kTiltMax = 0.6, kTiltSpeed = 0.5;
 
 // Wunsch des Nutzers: Flugzeuge ohne ausgewertete Screenshots tragen das britische Gruen, gemessen
@@ -192,6 +193,23 @@ constexpr std::array<std::uint8_t, 6> kDefaultZones{99, 90, 99, 95, 90, 90};
 
 // Geschwindigkeit der Kamerafahrt mit ROTATE (wie A im eigenen 3D-Betrachter), Bogenmass je Sekunde.
 constexpr double kOrbitSpeed = 0.7;
+
+// Abweichung auf Wunsch des Nutzers: Der Himmel ist dunkler, wie ein realer Himmel. Die Farben 48
+// bis 63 (in FIGHTER.PAL ein blasser Verlauf von Graublau zu Grau) bekommen einen Verlauf von
+// dunstigem Hellblau am Horizont (63) zu tiefem Blau oben (48). Die Farbnummern bleiben die des
+// Originals, nur ihre RGB-Werte aendern sich; Flugzeuge, Landschaft und Rahmen benutzen 48 bis 63
+// nicht (geprueft an allen Flugzeugmodellen und den gerenderten Bildschirmen). Taste H schaltet auf
+// den Himmel des Originals um.
+void darkenSky(Palette& p) {
+    constexpr Rgb horizon{162, 182, 204}, top{70, 114, 176};
+    for (int i = 48; i <= 63; ++i) {
+        const double t = std::pow((63 - i) / 15.0, 0.8); // 0 am Horizont, 1 oben
+        auto mix = [t](std::uint8_t a, std::uint8_t b) {
+            return static_cast<std::uint8_t>(std::lround(a + (b - a) * t));
+        };
+        p[static_cast<std::size_t>(i)] = Rgb{mix(horizon.r, top.r), mix(horizon.g, top.g), mix(horizon.b, top.b)};
+    }
+}
 
 Image loadCursor(const GameData& data) {
     const auto essentials = parseBmp(data.load("ESNTL.BMP"));
@@ -217,7 +235,7 @@ public:
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
           fighters_(std::move(fighters)), data_(app.data), options_(opt), force_(force), scene_(scene.value_or(sceneOf(force))),
-          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), high_(app.airplaneHighRes), list_(std::move(entries)),
+          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), high_(app.airplaneHighRes), originalSky_(app.originalSky), list_(std::move(entries)),
           fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
         // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
@@ -330,6 +348,7 @@ public:
             case Key::Char:
                 if (in.ch == 'A') choose(Rotate, app); // wie im eigenen 3D-Betrachter
                 if (in.ch == 'R') high_ = !high_;     // Aufloesung, wie im eigenen 3D-Betrachter
+                if (in.ch == 'H') originalSky_ = !originalSky_; // Himmel wie im Original
                 break;
             default: break;
             }
@@ -340,6 +359,7 @@ public:
 
     void draw(Canvas& c) override {
         c.pal = pal_;
+        if (!originalSky_) darkenSky(c.pal);
         auto& fb = c.fb;
         if (!high_ || !error_.empty()) {
             fb.resize(320, 200);
@@ -445,8 +465,11 @@ private:
         for (int y = 0; y <= kSceneBottom; ++y) {
             std::uint8_t col;
             if (y < horizon) col = static_cast<std::uint8_t>(std::max(48, 63 - (horizon - 1 - y) / 4));
-            else if (y == horizon) col = 119; // Horizontlinie wie in ps_004
-            else col = 125; // ANNAHME: Boden einfarbig; Felder, Huegel und Baeume folgen mit dem Gelaende
+            // Boden am Horizont: 3 Zeilen Farbe 119, belegt in allen Hintergruenden (Horizont 72 bis 78)
+            // am linken Rand, wo keine Landschaft steht. ANNAHME: feste Zeilenzahl, kein Dunst nach
+            // Entfernung; darunter einfarbig 125. Die Landschaft wird darueber gezeichnet.
+            else if (y < horizon + kHorizonBand) col = 119;
+            else col = 125;
             fb.fillRect(0, y * k, 320 * k, k, col);
         }
         if (!error_.empty()) {
@@ -554,6 +577,7 @@ private:
     double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
     double& tilt_;    // Neigung durch den Nutzer, Bogenmass, positiv = Kamera hoeher
     bool& high_;      // hohe Aufloesung, gehoert zur Sitzung (App::airplaneHighRes)
+    bool& originalSky_; // Himmelsfarben des Originals statt darkenSky (App::originalSky)
     std::vector<Model> landObjects_;
     std::vector<WorldObject> landWorld_;
     mutable Landscape landscape_;

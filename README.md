@@ -65,6 +65,7 @@ Programmende stehen, wie im Original.
 | Pfeilraute | gedrückt halten: Kamera gleitet um das Flugzeug (links/rechts) oder nach oben/unten (im Original je Klick ein Schritt und Zoom, auf Wunsch geändert) |
 | ROTATE, Taste A | Kamera kreist von selbst um das Flugzeug, erneut drücken hält an |
 | Taste R | Auflösung 320x200 (wie im Original) oder 1280x800; bleibt bis zum Programmende eingestellt |
+| Taste H | Himmel dunkler wie ein realer Himmel (Vorgabe, auf Wunsch) oder in den blassen Farben des Originals; bleibt bis zum Programmende eingestellt |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
 
 ROTATE gibt es im Original nicht; dafür ist das Textfeld schmaler und eine Zeile höher. In hoher
@@ -124,6 +125,7 @@ redbaron.exe --render-screen flugzeuge bild.png "Fokker D. VII" --abzeichen 0   
 redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I" --hoch            (1280x800)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --drehung 88.74          (wie ps_004 gedreht)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --ohne-landschaft
+redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --original-himmel   (blasser Himmel des Originals)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --welt 633.5 319.8 136.2 -2.3827 132.3 678.7
                  (Landschaftskamera: Auge x y z, Blickrichtung, Brennweite, Abstand zum Drehpunkt)
 redbaron.exe --help
