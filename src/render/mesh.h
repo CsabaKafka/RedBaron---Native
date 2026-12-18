@@ -23,6 +23,7 @@ struct MeshFace {
     Vec3 facing;                  // nach aussen; Nullvektor = von beiden Seiten sichtbar
     bool smooth = false;          // Eckennormalen fuer weiche Schattierung
     double bias = 1.5;            // Tiefenversatz wie in Raster::polygon
+    bool wire = false;            // Spanndraht: Linie immer 1 Pixel breit
 };
 
 struct MeshDisc {

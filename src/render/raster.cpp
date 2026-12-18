@@ -466,7 +466,7 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
         if (!meshChosen(f.switchId, f.group) || f.v.size() < 2) continue;
         const std::uint8_t color = f.zone >= 0 ? st.zoneColors[static_cast<std::size_t>(f.zone)] : f.color;
         if (f.v.size() == 2) {
-            r.line(cam[f.v[0]], cam[f.v[1]], color, f.bias, st.thick);
+            r.line(cam[f.v[0]], cam[f.v[1]], color, f.bias, f.wire ? 1 : st.thick);
             continue;
         }
         poly.clear();

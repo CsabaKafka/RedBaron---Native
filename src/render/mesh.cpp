@@ -24,6 +24,14 @@ constexpr double kSpanStep = 10;
 constexpr double kWingThickness = 0.09, kWingCamber = 0.035, kCamberAt = 0.4;
 constexpr double kTailThickness = 0.07;
 constexpr double kDecalLift = 0.5, kDecalEdge = 5;
+// Raeder, Propeller und Spanndraehte (ANNAHME, frei gewaehlt): Reifen als Wulst mit 22 % des Radius,
+// Radscheibe leicht gewoelbt; der Reifen ist dunkelgrau (67), weil das Schwarz des Originals (192) in
+// Echtfarben keine Rundung zeigt. Zweiblattpropeller aus Holz (Farbe 40), groesste Blatttiefe 13 %
+// des Radius, Steigungswinkel 20 Grad bei drei Vierteln des Radius, Blatt 55 Grad aus der Senkrechten (genug Abstand zum Boden).
+// Spanndraehte in Farbe 65, immer 1 Pixel breit.
+constexpr double kTireTube = 0.22;
+constexpr std::uint8_t kTireColor = 67, kWoodColor = 40, kWireColor = 65;
+constexpr double kBladeChord = 0.13, kBladePitch = 20 * kPi / 180, kBladeAngle = 55 * kPi / 180;
 
 Vec3 pointOf(const Part& p, std::size_t i) {
     const Point3& q = p.points.at(i);
@@ -127,6 +135,13 @@ Vec3 onFuselage(const Profile& pr, Vec3 p, double lift) {
     const double r = std::pow(std::pow(std::abs(dx / s.w), kRoundness) + std::pow(std::abs(dz / s.hz()), kRoundness), -1 / kRoundness);
     const Vec3 d = normalized({dx, 0, dz});
     return {dx * r + d.x * lift, p.y, s.zc() + dz * r + d.z * lift};
+}
+
+// Seitenwand des runden Rumpfs in der Hoehe z (side +1 rechts, -1 links).
+Vec3 fuselageSide(const Profile& pr, double y, double z, double side) {
+    const Station s = pr.at(y);
+    const double dz = std::min(1.0, std::abs(z - s.zc()) / std::max(s.hz(), 1e-6));
+    return {side * s.w * std::pow(1 - std::pow(dz, kRoundness), 1 / kRoundness), y, z};
 }
 
 bool insidePolygon2(const std::vector<std::pair<double, double>>& poly, double x, double y, double tol) {
@@ -236,10 +251,12 @@ struct Surface {
     static double halfThickness(double t, double u) {
         return 5 * t * (0.2969 * std::sqrt(u) - 0.1260 * u - 0.3516 * u * u + 0.2843 * u * u * u - 0.1036 * u * u * u * u);
     }
+    // Woelbungslinie, um die halbe Woelbung abgesenkt: das Profil liegt mittig um die Originalebene.
     double meanLine(double u) const {
         if (camber == 0) return 0;
         const double p = kCamberAt;
-        return u < p ? camber / (p * p) * (2 * p * u - u * u) : camber / ((1 - p) * (1 - p)) * (1 - 2 * p + 2 * p * u - u * u);
+        const double m = u < p ? camber / (p * p) * (2 * p * u - u * u) : camber / ((1 - p) * (1 - p)) * (1 - 2 * p + 2 * p * u - u * u);
+        return m - camber / 2;
     }
     Vec3 place(double s, double y, double d) const { return axis == Axis::Z ? Vec3{s, y, d} : Vec3{d, y, s}; }
     Vec3 normalDir() const { return axis == Axis::Z ? Vec3{0, 0, 1} : Vec3{1, 0, 0}; }
@@ -301,6 +318,90 @@ void buildSurface(Builder& b, const Surface& sf) {
         std::vector<std::uint32_t> cap;
         for (auto i : (last ? g.back() : g.front())) cap.push_back(b.add(b.m.pos[i]));
         b.face(std::move(cap), last ? sd : -sd, sf.style, false);
+    }
+}
+
+// Rad: Drehkoerper um die x-Achse durch centre; Profil aus Radscheibe (Farbe disc) und Reifen.
+void buildWheel(Builder& b, Vec3 centre, double radius, std::uint8_t disc) {
+    const double tube = kTireTube * radius, rim = radius - 2 * tube, hubBulge = tube * 0.9;
+    // Profilpunkte (Abstand zur Achse, Versatz in x), von der Nabe aussen ueber den Reifen zur Nabe innen.
+    std::vector<std::pair<double, double>> diskOut, tire, diskIn;
+    // Reifenquerschnitt: Kreis um (rim + tube, 0); er beginnt und endet bei 150 Grad, wo die Scheibe
+    // ansetzt (0 Grad = aeusserster Umfang).
+    constexpr int dn = 4, tn = 12;
+    constexpr double join = 150 * kPi / 180;
+    const double rimJ = rim + tube * (1 + std::cos(join)), dxJ = tube * std::sin(join);
+    for (int i = 0; i <= dn; ++i) {
+        const double t = double(i) / dn; // Scheibe: zur Nabe hin gewoelbt
+        diskOut.push_back({rimJ * t, dxJ + (hubBulge - dxJ) * (1 - t * t)});
+    }
+    for (int i = 0; i <= tn; ++i) {
+        const double psi = join - 2 * join * i / tn;
+        tire.push_back({rim + tube + tube * std::cos(psi), tube * std::sin(psi)});
+    }
+    for (int i = dn; i >= 0; --i) {
+        const double t = double(i) / dn;
+        diskIn.push_back({rimJ * t, -(dxJ + (hubBulge - dxJ) * (1 - t * t))});
+    }
+    MeshFace discStyle, tireStyle;
+    discStyle.color = disc;
+    tireStyle.color = kTireColor;
+    discStyle.bias = tireStyle.bias = 0.3;
+    auto revolve = [&](const std::vector<std::pair<double, double>>& prof, const MeshFace& st) {
+        std::vector<std::vector<std::uint32_t>> g;
+        for (const auto& [rho, dx] : prof) {
+            std::vector<std::uint32_t> row;
+            for (int k = 0; k < kRing; ++k) {
+                const double a = 2 * kPi * k / kRing;
+                row.push_back(b.add({centre.x + dx, centre.y + rho * std::cos(a), centre.z + rho * std::sin(a)}));
+            }
+            g.push_back(std::move(row));
+        }
+        b.grid(g, true, [&](Vec3 c, std::size_t, std::size_t) {
+            const Vec3 r{0, c.y - centre.y, c.z - centre.z};
+            return normalized(r) + Vec3{c.x - centre.x, 0, 0} * (1.0 / std::max(tube, 1e-6));
+        }, [&](Vec3) { return st; });
+    };
+    revolve(diskOut, discStyle);
+    revolve(tire, tireStyle);
+    revolve(diskIn, discStyle);
+}
+
+// Zweiblattpropeller in der Ebene y = hub.y, Drehachse parallel zu y.
+void buildPropeller(Builder& b, Vec3 hub, double radius) {
+    MeshFace st;
+    st.color = kWoodColor;
+    st.bias = 0.3;
+    const double pitch = 2 * kPi * 0.75 * radius * std::tan(kBladePitch); // Steigung
+    constexpr int spans = 14, chordN = 6;
+    for (int blade = 0; blade < 2; ++blade) {
+        const double phi = kBladeAngle + kPi * blade;
+        const Vec3 e{std::sin(phi), 0, std::cos(phi)}; // Blattachse
+        const Vec3 t{std::cos(phi), 0, -std::sin(phi)}; // Drehrichtung
+        const Vec3 a{0, 1, 0};
+        std::vector<std::vector<std::uint32_t>> g;
+        for (int i = 0; i <= spans; ++i) {
+            const double x = 0.12 + 0.88 * (1 - std::cos(kPi / 2 * i / spans)); // zur Spitze dichter
+            const double r = std::min(1.0, x) * radius;
+            const double beta = std::atan(pitch / (2 * kPi * std::max(r, 1.0)));
+            double width = std::sqrt(std::max(0.0, 1 - std::pow((x - 0.6) / 0.62, 2)));
+            if (x > 0.88) width *= std::sqrt(std::max(0.0, 1 - std::pow((x - 0.88) / 0.12, 2)));
+            const double c = std::max(kBladeChord * radius * width, 0.01);
+            const double thick = 0.25 - 0.17 * (x - 0.12) / 0.88; // Dicke im Verhaeltnis zur Tiefe
+            const Vec3 chordDir = t * std::cos(beta) + a * std::sin(beta); // zur Vorderkante
+            const Vec3 up = a * std::cos(beta) - t * std::sin(beta);        // Saugseite nach vorn
+            const Vec3 centre = hub + e * r;
+            std::vector<std::uint32_t> row;
+            for (int k = 0; k <= 2 * chordN; ++k) {
+                const bool upper = k <= chordN;
+                const double u = (1 - std::cos(kPi * (upper ? chordN - k : k - chordN) / chordN)) / 2;
+                const double h = Surface::halfThickness(thick, u) * c * (upper ? 1 : -1) + 0.02 * c * std::sin(kPi * u);
+                row.push_back(b.add(centre + chordDir * (c * (0.4 - u)) + up * h));
+            }
+            g.push_back(std::move(row));
+        }
+        b.grid(g, false, [&](Vec3, std::size_t, std::size_t k) { return k < static_cast<std::size_t>(chordN) ? a : -a; },
+               [&](Vec3) { return st; });
     }
 }
 
@@ -444,6 +545,7 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
         if (ok && ymin >= yFront - 1) spinner = pi;
     }
     const Station front = pr.st.front();
+    Vec3 hub{0, front.y, front.zc()}; // Propellernabe
     if (spinner < d.parts.size()) {
         const Part& p = d.parts[spinner];
         double ymax = -1e30;
@@ -476,6 +578,7 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
                 row.push_back(b.add(ringPoint({ring.y, ring.w, zc + hz, zc - hz}, 2 * kPi * c / kRing)));
             sg.push_back(std::move(row));
         }
+        hub = {tip.x, front.y + 0.35 * (tip.y - front.y), front.zc() + 0.35 * (tip.z - front.zc())};
         const Vec3 axisTip{tip.x, tip.y + rt * 0.6, tip.z};
         b.grid(sg, true, [&](Vec3 c, std::size_t, std::size_t) { return Vec3{c.x - tip.x, 0.3, c.z - tip.z}; }, [&](Vec3) { return st; });
         const std::uint32_t apex = b.add(axisTip);
@@ -572,10 +675,44 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
         return true;
     };
 
+    // Propeller: Bauteile mit Schalter 0 (im Original Bogenstriche als Bewegungsunschaerfe). Radius:
+    // weitester Punkt ihrer Striche von der Drehachse.
+    double propRadius = 0;
+    for (const Part& p : d.parts)
+        if (p.switchId == 0)
+            for (const Face& f : p.faces)
+                for (auto i : f.indices) propRadius = std::max(propRadius, std::hypot(p.points.at(i).x - hub.x, p.points.at(i).z - hub.z));
+    if (propRadius > 0) buildPropeller(b, hub, propRadius);
+    // Raeder: ebene Vielecke ohne Zone mit mindestens 6 Ecken in einer Ebene x = const unter dem Rumpf.
+    double bodyBottom = 1e30;
+    for (const Station& st : pr.st) bodyBottom = std::min(bodyBottom, st.bot);
+    auto wheelOf = [&](const Part& p, const Face& f, Vec3& centre, double& radius) {
+        if (f.indices.size() < 6 || f.zone >= 0) return false;
+        std::vector<Vec3> poly;
+        for (auto i : f.indices) poly.push_back(pointOf(p, i));
+        Axis axis;
+        double value;
+        if (!planeOf(poly, axis, value) || axis != Axis::X) return false;
+        centre = {};
+        double zmin = 1e30;
+        for (const auto& v : poly) centre = centre + v * (1.0 / poly.size()), zmin = std::min(zmin, v.z);
+        if (centre.z >= bodyBottom) return false;
+        radius = 0;
+        for (const auto& v : poly) radius += std::hypot(v.y - centre.y, v.z - centre.z) / poly.size();
+        centre.z = zmin + radius; // steht wie das Original auf dem Boden
+        return true;
+    };
+
     for (std::size_t pi = 1; pi < d.parts.size(); ++pi) {
         const Part& p = d.parts[pi];
-        if (pi == spinner) continue;
+        if (pi == spinner || (p.switchId == 0 && propRadius > 0)) continue;
         for (const Face& f : p.faces) {
+            Vec3 wc;
+            double wr;
+            if (wheelOf(p, f, wc, wr)) {
+                buildWheel(b, wc, wr, f.color1);
+                continue;
+            }
             std::vector<Vec3> poly;
             for (auto i : f.indices) poly.push_back(pointOf(p, i));
             Axis axis;
@@ -609,6 +746,70 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m) {
             copyFace(b, p, f);
         }
         for (const Disc& c : p.discs) b.m.discs.push_back({b.add(pointOf(p, c.point)), double(c.radius), c.color, -1, 0});
+    }
+    // Spanndraehte (nicht in den Daten, Wunsch des Nutzers; ANNAHME nach dem ueblichen Muster eines
+    // Doppeldeckers mit V-Streben): Befestigungspunkte sind die Enden der Streben aus dem Original.
+    // Je Seite laufen Tragdraehte von der Unterflaeche am Rumpf zu den oberen Enden der
+    // Flaechenstreben, Landedraehte von den oberen Enden der Baldachinstreben zum Fuss der
+    // Flaechenstrebe; zwischen den vorderen Fahrwerksstreben ein Kreuz.
+    double upper = -1e30, lower = 1e30;
+    for (const auto& [k, sf] : surfaces)
+        if (sf.axis == Axis::Z && sf.thickness == kWingThickness && k.group == 0) upper = std::max(upper, sf.plane), lower = std::min(lower, sf.plane);
+    if (upper > lower) {
+        struct End {
+            Vec3 p;
+            std::int16_t sw;
+        };
+        std::vector<End> strutTop, strutFoot, cabaneTop, gearTop, gearFoot;
+        auto addEnd = [](std::vector<End>& list, End e) { // gemeinsame Enden (V-Streben) nur einmal
+            for (const End& o : list)
+                if (dot(o.p - e.p, o.p - e.p) < 0.25) return;
+            list.push_back(e);
+        };
+        for (const Part& p : d.parts) {
+            if (p.switchId == 0) continue;
+            for (const Face& f : p.faces) {
+                if (f.indices.size() != 2 || f.group != 0) continue;
+                Vec3 a = pointOf(p, f.indices[0]), c = pointOf(p, f.indices[1]);
+                if (a.z < c.z) std::swap(a, c); // a oben
+                if (std::abs(a.z - upper) < 4 && std::abs(c.z - lower) < 4 && std::abs(a.x) > 100) {
+                    addEnd(strutTop, {a, p.switchId});
+                    addEnd(strutFoot, {c, p.switchId});
+                } else if (std::abs(a.z - upper) < 4 && c.z < upper - 20 && std::abs(c.x) < 60) {
+                    addEnd(cabaneTop, {a, p.switchId});
+                } else if (c.z < bodyBottom - 20) {
+                    gearTop.push_back({a, p.switchId});
+                    gearFoot.push_back({c, p.switchId});
+                }
+            }
+        }
+        auto wire = [&](Vec3 from, Vec3 to, std::int16_t sw) {
+            MeshFace f;
+            f.color = kWireColor;
+            f.switchId = sw;
+            f.wire = true;
+            f.v = {b.add(from), b.add(to)};
+            b.m.faces.push_back(std::move(f));
+        };
+        for (const End& t : strutTop) {
+            const double side = t.p.x < 0 ? -1 : 1;
+            wire(fuselageSide(pr, t.p.y, lower, side), t.p, t.sw);
+        }
+        for (const End& c : cabaneTop)
+            for (const End& f : strutFoot)
+                if ((c.p.x < 0) == (f.p.x < 0)) wire(c.p, f.p, f.sw);
+        // vorderste Fahrwerksstrebe je Seite
+        auto frontGear = [&](bool left) {
+            int best = -1;
+            for (std::size_t i = 0; i < gearTop.size(); ++i)
+                if ((gearTop[i].p.x < 0) == left && (best < 0 || gearTop[i].p.y > gearTop[static_cast<std::size_t>(best)].p.y)) best = static_cast<int>(i);
+            return best;
+        };
+        const int gl = frontGear(true), gr = frontGear(false);
+        if (gl >= 0 && gr >= 0) {
+            wire(gearTop[static_cast<std::size_t>(gl)].p, gearFoot[static_cast<std::size_t>(gr)].p, -1);
+            wire(gearTop[static_cast<std::size_t>(gr)].p, gearFoot[static_cast<std::size_t>(gl)].p, -1);
+        }
     }
     return b.finish();
 }

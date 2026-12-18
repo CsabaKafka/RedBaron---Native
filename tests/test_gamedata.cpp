@@ -142,9 +142,14 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
     // Ausdehnung der sichtbaren Flaechen (Alternative 0) gegen das Original
     double lo[3] = {1e9, 1e9, 1e9}, hi[3] = {-1e9, -1e9, -1e9};
     std::set<int> zones;
+    double propRadius = 0; // Bogenstriche des Originals um die Nabe (x 0, z 4)
     for (const Part& p : m.details.back().parts)
         for (const Face& f : p.faces) {
             if (f.group != 0) continue;
+            if (p.switchId == 0) { // Propeller: eigens geprueft
+                for (auto i : f.indices) propRadius = std::max(propRadius, std::hypot(double(p.points[i].x), p.points[i].z - 4.0));
+                continue;
+            }
             zones.insert(f.zone);
             for (auto i : f.indices) {
                 const double c[3] = {double(p.points[i].x), double(p.points[i].y), double(p.points[i].z)};
@@ -153,10 +158,19 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
         }
     double mlo[3] = {1e9, 1e9, 1e9}, mhi[3] = {-1e9, -1e9, -1e9};
     std::set<int> meshZones;
-    int smooth = 0;
+    int smooth = 0, tire = 0, wires = 0;
+    double bladeRadius = 0;
     for (const MeshFace& f : mesh->faces) {
         for (auto i : f.v) REQUIRE(i < mesh->pos.size());
         if (f.group != 0) continue;
+        tire += f.color == 67;
+        wires += f.wire;
+        if (f.wire) // Draehte enden an Rumpfseite, Streben oder Fahrwerk, nie in der Rumpfmitte
+            for (auto i : f.v) CHECK(std::abs(mesh->pos[i].x) > 20);
+        if (f.color == 40) { // Propellerblaetter (Holz)
+            for (auto i : f.v) bladeRadius = std::max(bladeRadius, std::hypot(mesh->pos[i].x, mesh->pos[i].z - 4.0));
+            continue;
+        }
         meshZones.insert(f.zone);
         if (f.smooth) {
             ++smooth;
@@ -168,6 +182,9 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
         }
     }
     CHECK(smooth > 2000);
+    CHECK(tire > 2 * 24 * 10);          // zwei Raeder mit Reifenwulst
+    CHECK(wires == 10);                 // je Seite 2 Trag- und 2 Landedraehte, Kreuz am Fahrwerk
+    CHECK(std::abs(bladeRadius - propRadius) < 0.03 * propRadius);
     CHECK(meshZones == zones);
     for (int k = 0; k < 3; ++k) {
         CAPTURE(k);
