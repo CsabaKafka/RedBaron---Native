@@ -51,7 +51,7 @@ direkt ins Hauptmenü); im Hauptmenü tun sie nichts.
 Nachbau der Originalansicht. Zuerst fragt der Dialog VIEW WHOSE AIRPLANES? nach der Seite
 (German Air Service, Royal Flying Corps, Famous Aces; CANCEL führt ins Hauptmenü). Famous Aces
 zeigt die Liste der Asse mit Porträt und Lebenslauf (ACE.DAT, HEADS.BMP), SELECT ihre Flugzeuge
-(APLANE.DAT); CANCEL führt zurück zum Dialog, CONTINUE im Betrachter zurück zur Liste. Danach Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT, das Flugzeug
+(APLANE.DAT); CANCEL führt zurück zum Dialog, BACK im Betrachter zurück zur Liste. Danach Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT, das Flugzeug
 steht auf dem Boden. Dialog und Rahmen gleichen den Screenshots pixelgenau, die Szene ist
 angenähert (einfarbiger Boden, Kamera nach Augenmaß). Die Kamera bleibt bis zum Programmende
 stehen, wie im Original.
@@ -59,7 +59,7 @@ stehen, wie im Original.
 | Eingabe | Wirkung |
 |---|---|
 | PREVIOUS / NEXT, Bild auf/ab | voriges / nächstes Flugzeug (im Kreis) |
-| CONTINUE, Esc, Rechtsklick | zurück zur Auswahl der Seite (im Original ins Hauptmenü) |
+| BACK, Esc, Rechtsklick | zurück zur Auswahl der Seite (im Original heißt der Knopf CONTINUE und führt ins Hauptmenü) |
 | Pfeilraute | je Klick: Kamera kreist ein Stück (links/rechts) oder zoomt (hoch heran, runter weg) |
 | ROTATE, Taste A | Kamera kreist von selbst um das Flugzeug, erneut drücken hält an |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |

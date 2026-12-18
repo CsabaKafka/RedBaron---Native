@@ -327,7 +327,7 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     b.update(1.0);
     CHECK(shot(b) == stopped);
 
-    // Pfeiltasten waehlen die Knoepfe reihum (PREVIOUS, NEXT, CONTINUE, ROTATE), der Mauszeiger
+    // Pfeiltasten waehlen die Knoepfe reihum (PREVIOUS, NEXT, BACK, ROTATE), der Mauszeiger
     // folgt; Enter loest aus.
     using P = std::pair<double, double>;
     b.input(key(Key::Right));
@@ -340,7 +340,7 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     CHECK_FALSE(b.animating());
     b.input(key(Key::Left));
     CHECK(b.takeMouseWarp() == P{264.5, 186.5});
-    b.input(key(Key::Enter)); // CONTINUE: zurueck zur Auswahl (Wunsch des Nutzers)
+    b.input(key(Key::Enter)); // BACK: zurueck zur Auswahl (Wunsch des Nutzers)
     REQUIRE(b.running());
     b.input(mouse(Input::MouseLeave, 0, 0));
     App c(game());
@@ -421,10 +421,10 @@ TEST_CASE("VIEW WHOSE AIRPLANES?: Seiten, CANCEL, Famous Aces, Kamera bleibt in 
     }
     CHECK(seen.size() == 12u);
 
-    // CONTINUE fuehrt zur Auswahl zurueck (Wunsch des Nutzers). Die Kamera bleibt erhalten (Angabe
+    // BACK fuehrt zur Auswahl zurueck (Wunsch des Nutzers). Die Kamera bleibt erhalten (Angabe
     // des Nutzers: Anfangsansicht nur nach Neustart), auch ueber das Hauptmenue hinweg.
     click(a, 43, 159); // rechts
-    click(a, 264, 186); // CONTINUE
+    click(a, 264, 186); // BACK
     a.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(a) == dialog);
     click(a, 149, 140); // CANCEL
@@ -490,6 +490,10 @@ TEST_CASE("VIEW WHOSE AIRPLANES?: gleicht ps_015 pixelgenau, German Air Service 
 }
 
 namespace {
+// Innenflaeche des Knopfs BACK; das Original zeigt dort CONTINUE (Umbenennung auf Wunsch des
+// Nutzers), der Knopfrand wird weiter verglichen.
+bool backLabel(int x, int y) { return x >= 221 && x <= 308 && y >= 180 && y <= 193; }
+
 // Hauptmenue -> VIEW AIRPLANES -> Famous Aces.
 void openAceList(App& a) {
     a.push(makeMainMenu(a));
@@ -524,7 +528,7 @@ TEST_CASE("Famous Aces: Liste gleicht ps_017 bis ps_022 pixelgenau") {
     }
 }
 
-TEST_CASE("Famous Aces: CANCEL, SELECT, CONTINUE, Auswahl mit Maus und Pfeilen") {
+TEST_CASE("Famous Aces: CANCEL, SELECT, BACK, Auswahl mit Maus und Pfeilen") {
     App a(game());
     a.push(makeMainMenu(a));
     a.applyChanges();
@@ -565,7 +569,7 @@ TEST_CASE("Famous Aces: CANCEL, SELECT, CONTINUE, Auswahl mit Maus und Pfeilen")
     CHECK(shot(a) == list);
 
     // SELECT zeigt die Flugzeuge des Asses (Richthofen: Albatros D.III, D.Va, Fokker Dr.I);
-    // CONTINUE fuehrt zur Liste zurueck.
+    // BACK fuehrt zur Liste zurueck.
     click(a, 200, 188);
     a.input(mouse(Input::MouseLeave, 0, 0));
     const auto viewer = shot(a);
@@ -600,11 +604,11 @@ TEST_CASE("Famous Aces: Rahmen der Ass-Ansicht gleicht ps_023 und ps_026") {
         a.input(mouse(Input::MouseMove, 319.5, 199.5));
         Canvas c;
         a.draw(c);
-        const auto [wrong, compared] = compareShot(r.file, c, [](int, int y) { return y > 11 && y < 176; });
+        const auto [wrong, compared] = compareShot(r.file, c, [](int x, int y) { return (y > 11 && y < 176) || backLabel(x, y); });
         INFO(r.file);
         if (wrong == -2) MESSAGE("Uebersprungen, fehlt: " << r.file);
         else {
-            CHECK(compared == 36 * 320);
+            CHECK(compared == 36 * 320 - 88 * 14);
             CHECK(wrong == 0);
         }
     }
@@ -612,7 +616,8 @@ TEST_CASE("Famous Aces: Rahmen der Ass-Ansicht gleicht ps_023 und ps_026") {
 
 // Rahmen von VIEW AIRPLANES gegen ps_004 (Spad 7), ps_005 (Nieuport 11) und die Fokker Eindecker. Die Szene ist nur
 // angenaehert; verglichen werden die Titelleiste mit dem Himmel darunter und die untere Leiste
-// ohne das auf Wunsch des Nutzers geaenderte Textfeld mit ROTATE (x ab 60, Zeilen 141..175).
+// ohne das auf Wunsch des Nutzers geaenderte Textfeld mit ROTATE (x ab 60, Zeilen 141..175) und
+// ohne die Beschriftung BACK.
 TEST_CASE("VIEW AIRPLANES: Rahmen gleicht den Screenshots pixelgenau") {
     struct Ref {
         const char* file;
@@ -643,7 +648,7 @@ TEST_CASE("VIEW AIRPLANES: Rahmen gleicht den Screenshots pixelgenau") {
             for (int y = 0; y < 200; ++y) {
                 if (y >= r.skyRows && y < 140) continue;
                 for (int x = 0; x < 320; ++x) {
-                    if (y >= 141 && y <= 175 && x >= 60) continue;
+                    if ((y >= 141 && y <= 175 && x >= 60) || backLabel(x, y)) continue;
                     ++compared;
                     wrong += static_cast<const Uint8*>(png->pixels)[y * png->pitch + x] != c.fb.px[c.fb.index(x, y)];
                 }
@@ -651,7 +656,7 @@ TEST_CASE("VIEW AIRPLANES: Rahmen gleicht den Screenshots pixelgenau") {
         }
         SDL_DestroySurface(png);
         INFO(r.file);
-        CHECK(compared > 25000);
+        CHECK(compared > 23500);
         CHECK(wrong == 0);
     }
 }

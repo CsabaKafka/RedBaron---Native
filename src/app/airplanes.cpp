@@ -127,7 +127,7 @@ struct Btn {
 // neben dem dafuer verkleinerten Textfeld; die Pfeiltasten laufen in dieser Reihenfolge im Kreis.
 constexpr std::array<Btn, 4> kButtons{{{{9, 178, 100, 195}, "PREVIOUS"},
                                        {{114, 178, 205, 195}, "NEXT"},
-                                       {{219, 178, 310, 195}, "CONTINUE"},
+                                       {{219, 178, 310, 195}, "BACK"},
                                        {{258, 149, 310, 166}, "ROTATE"}}};
 enum ButtonId { Previous, Next, Continue, Rotate };
 constexpr int kButtonCount = static_cast<int>(kButtons.size());
@@ -255,7 +255,7 @@ public:
             case Key::Space:
                 if (hot_ >= 0) choose(hot_, app);
                 break;
-            case Key::Escape: app.pop(); break; // ANNAHME: wie CONTINUE, zurueck zur Auswahl
+            case Key::Escape: app.pop(); break; // ANNAHME: wie BACK, zurueck zur Auswahl
             case Key::PageUp: choose(Previous, app); break;
             case Key::PageDown: choose(Next, app); break;
             case Key::Char:
@@ -340,7 +340,7 @@ private:
 
     void choose(int i, App& app) {
         const int n = static_cast<int>(list_.size());
-        // ANNAHME: Die Liste laeuft im Kreis. CONTINUE fuehrt zurueck zum Auswahldialog
+        // ANNAHME: Die Liste laeuft im Kreis. BACK (im Original CONTINUE) fuehrt zurueck zum Auswahldialog
         // (Wunsch des Nutzers; im Original ins Hauptmenue).
         if (i == Previous) show((current_ + n - 1) % n);
         if (i == Next) show((current_ + 1) % n);
@@ -588,7 +588,7 @@ private:
     }
 
     // Im Original fuehrt CONTINUE aus dem Betrachter ins Hauptmenue (Angabe des Nutzers).
-    // Abweichung auf Wunsch des Nutzers: Der Dialog bleibt darunter liegen, CONTINUE kehrt hierher
+    // Abweichung auf Wunsch des Nutzers: Der Dialog bleibt darunter liegen, BACK kehrt hierher
     // zurueck. CANCEL fuehrt ins Hauptmenue, die vorige Ebene.
     void choose(int i, App& app) {
         if (i == Cancel) return app.pop();
