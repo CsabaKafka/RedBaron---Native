@@ -107,5 +107,9 @@ struct AirplaneOptions {
     std::optional<std::array<double, 8>> camera;
 };
 std::unique_ptr<Screen> makeAirplaneViewer(App& app, const AirplaneOptions& opt);
+// Famous Aces: Liste der Asse (ps_017 bis ps_022) und die Flugzeuge eines Asses (ps_023 bis
+// ps_027); ace = Nummer in ACE.DAT.
+std::unique_ptr<Screen> makeAceList(App& app);
+std::unique_ptr<Screen> makeAceViewer(App& app, std::size_t ace);
 
 } // namespace rb

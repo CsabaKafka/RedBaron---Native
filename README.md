@@ -49,8 +49,9 @@ direkt ins Hauptmenü); im Hauptmenü tun sie nichts.
 
 ### VIEW AIRPLANES
 Nachbau der Originalansicht. Zuerst fragt der Dialog VIEW WHOSE AIRPLANES? nach der Seite
-(German Air Service, Royal Flying Corps; Famous Aces zeigt vorerst einen Hinweis, CANCEL führt
-ins Hauptmenü). Danach Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT, das Flugzeug
+(German Air Service, Royal Flying Corps, Famous Aces; CANCEL führt ins Hauptmenü). Famous Aces
+zeigt die Liste der Asse mit Porträt und Lebenslauf (ACE.DAT, HEADS.BMP), SELECT ihre Flugzeuge
+(APLANE.DAT); CANCEL führt zurück zum Dialog, CONTINUE im Betrachter zurück zur Liste. Danach Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT, das Flugzeug
 steht auf dem Boden. Dialog und Rahmen gleichen den Screenshots pixelgenau, die Szene ist
 angenähert (einfarbiger Boden, Kamera nach Augenmaß). Die Kamera bleibt bis zum Programmende
 stehen, wie im Original.
@@ -110,6 +111,8 @@ redbaron.exe --render-model ALBA_D3 bild.png --yaw 150 --pitch 30 --detail 4 --s
 redbaron.exe --render-screen menue bild.png --maus 100 106
 redbaron.exe --render-screen einzel bild.png --maus 200 125 --klick
 redbaron.exe --render-screen flugzeugwahl bild.png --maus 150 78
+redbaron.exe --render-screen asse bild.png 21 --maus 0 199      (Listenplatz 21 gewählt)
+redbaron.exe --render-screen ass bild.png 0                     (Flugzeuge von Ass 0 in ACE.DAT)
 redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I"
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --zonen 99 96 99 99 98 98 --kamera 0.706 1.56 -0.01 0.32 0.164 148.6 0.126 -0.177
 redbaron.exe --help

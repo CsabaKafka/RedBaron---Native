@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "app/ui.h"
+#include "formats/aces.h"
 #include "formats/fighters.h"
 #include "formats/model.h"
 #include "render/menustyle.h"
@@ -163,21 +164,33 @@ Image loadCursor(const GameData& data) {
     return essentials.front();
 }
 
+// Ein Bild des Betrachters: Eintrag in FIGHTER.DAT und der Text darunter.
+struct ViewerEntry {
+    std::size_t fighter = 0;
+    std::string text;
+};
+
 class AirplaneViewer : public Screen {
 public:
     // fighters: FIGHTER.DAT/FTEXT.DAT; gezeigt werden die Flugzeuge der Seite force in der Reihenfolge
     // der Tabelle. Belegt (ps_016 = ps_006): German Air Service beginnt mit der Fokker Eindecker, dem
     // ersten Eintrag dieser Seite. Belegt (Nutzer): Royal Flying Corps beginnt mit der Morane Bullet.
-    AirplaneViewer(App& app, std::vector<Fighter> fighters, AirForce force, const AirplaneOptions& opt)
+    AirplaneViewer(App& app, std::vector<Fighter> fighters, AirForce force, const AirplaneOptions& opt,
+                   std::vector<ViewerEntry> entries = {}, std::string title = {})
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
           fighters_(std::move(fighters)), data_(app.data), options_(opt), force_(force),
-          heading_(app.airplaneCamera.heading), zoom_(app.airplaneCamera.zoom) {
+          heading_(app.airplaneCamera.heading), zoom_(app.airplaneCamera.zoom), list_(std::move(entries)),
+          fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
-        for (std::size_t i = 0; i < fighters_.size(); ++i) {
-            const Known* k = lookup(fighters_[i].name);
-            if (k && k->side == force_) list_.push_back(i);
-        }
+        // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
+        if (list_.empty())
+            for (std::size_t i = 0; i < fighters_.size(); ++i) {
+                const Known* k = lookup(fighters_[i].name);
+                if (k && k->side == force_) list_.push_back({i, fighters_[i].text});
+            }
+        for (const auto& e : list_)
+            if (e.fighter >= fighters_.size()) throw FormatError("Flugzeug fehlt in FIGHTER.DAT");
         if (list_.empty()) throw FormatError("FIGHTER.DAT: keine Flugzeuge dieser Seite");
         cursor_ = loadCursor(app.data);
         show(0);
@@ -186,7 +199,7 @@ public:
     // Fuer Tests und --render-screen: Flugzeug nach Name waehlen.
     bool showByName(const std::string& name) {
         for (std::size_t i = 0; i < list_.size(); ++i)
-            if (toUpper(fighters_[list_[i]].name) == toUpper(name)) return show(static_cast<int>(i)), true;
+            if (toUpper(fighters_[list_[i].fighter].name) == toUpper(name)) return show(static_cast<int>(i)), true;
         return false;
     }
 
@@ -265,14 +278,17 @@ public:
     }
 
 private:
-    const Fighter& fighter() const { return fighters_[list_[static_cast<std::size_t>(current_)]]; }
+    const ViewerEntry& entry() const { return list_[static_cast<std::size_t>(current_)]; }
+    const Fighter& fighter() const { return fighters_[entry().fighter]; }
+    // Belegt (ps_023 bis ps_027): Bei einem Ass steht "VON RICHTHOFEN'S PLANES" im Titel.
+    std::string title() const { return fixedTitle_.empty() ? fighter().name : fixedTitle_; }
 
     void show(int i) {
         current_ = i;
         // Belegt (Nutzer): Beim Blaettern behaelt das Original die Kameraposition (Drehung und
         // Zoom) und den Hintergrund; die Anfangsansicht gibt es nur nach dem Spielstart.
         const Fighter& f = fighter();
-        lines_ = wrapText(textFont_, f.text, kWrapWidth);
+        lines_ = wrapText(textFont_, entry().text, kWrapWidth);
         known_ = lookup(f.name);
         error_.clear();
         model_ = {};
@@ -391,20 +407,7 @@ private:
     }
 
     void drawFrame(Framebuffer& fb) const {
-        // Titelleiste
-        drawHLine(fb, 48, 271, 0, 240);
-        drawHLine(fb, 48, 271, 16, 240);
-        fillGradient(fb, {48, 1, 271, 15}, 57, 0);
-        drawSprite(fb, parts_[11], 0, 0, true);
-        drawSprite(fb, parts_[11], 264, 0);
-        drawSprite(fb, parts_[12], 53, 17, true);
-        drawSprite(fb, parts_[12], 204, 17);
-        const auto& insignia = parts_[force_ == AirForce::Central ? 15 : 14];
-        drawSprite(fb, insignia, 48, 0);
-        drawSprite(fb, insignia, 256, 0);
-        const auto& name = fighter().name;
-        // ANNAHME: Titel um x = 161 zentriert (ps_004: "Spad 7" mit 39 Pixeln bei x = 142).
-        drawEmbossedTitle(fb, titleFont_, name, 161 - (textWidth(titleFont_, name) - 1) / 2, 1);
+        drawTitleBar(fb, parts_, force_ == AirForce::Central ? 15 : 14, titleFont_, title());
 
         // Untere Leiste
         drawRing(fb, {0, 140, 319, 199}, 224, 236, 234);
@@ -442,7 +445,8 @@ private:
     AirForce force_;
     double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
     int& zoom_;       // Zoomschritte, positiv = weiter weg
-    std::vector<std::size_t> list_; // Eintraege von fighters_ dieser Seite
+    std::vector<ViewerEntry> list_;
+    std::string fixedTitle_;
 
     int current_ = 0;
     const Known* known_ = nullptr;
@@ -482,7 +486,6 @@ constexpr std::array<ChooserButton, 4> kChooserButtons{{
     {{119, 132, 179, 149}, "CANCEL"},
 }};
 enum ChooserId { German, Royal, Aces, Cancel };
-constexpr const char* kLater = "KOMMT IN EINER SPÄTEREN STUFE";
 
 class AirplaneChooser : public Screen {
 public:
@@ -507,14 +510,6 @@ public:
             mouseSeen_ = false;
             hot_ = -1;
             return;
-        }
-        if (message_) { // Hinweis mit beliebiger Taste oder Klick schliessen
-            if (in.type == Input::KeyDown || in.type == Input::MouseDown) {
-                message_ = false;
-                pressed_ = -1;
-                pressedRight_ = false;
-            }
-            if (in.type != Input::MouseMove) return;
         }
         switch (in.type) {
         case Input::MouseMove:
@@ -560,10 +555,10 @@ public:
         fb.resize(320, 200);
         fb.clear(0);
         drawDialogPanel(fb, kChooserPanel);
-        drawDialogTitle(fb, titleFont_, "VIEW WHOSE AIRPLANES?", kChooserTitleX, kChooserTitleY);
+        drawEngravedText(fb, titleFont_, "VIEW WHOSE AIRPLANES?", kChooserTitleX, kChooserTitleY, true);
         for (int i = 0; i < static_cast<int>(kChooserButtons.size()); ++i) {
             const auto& b = kChooserButtons[static_cast<std::size_t>(i)];
-            const bool hot = i == hot_ && !message_;
+            const bool hot = i == hot_;
             if (b.part < 0) {
                 drawButton(fb, font_, b.box, b.text, hot);
                 continue;
@@ -572,13 +567,6 @@ public:
             const auto& im = parts_[static_cast<std::size_t>(b.part)];
             drawSprite(fb, im, 85, b.box.y0 + 3);
             drawSprite(fb, im, b.right, b.box.y0 + 3);
-        }
-        if (message_) {
-            // ANNAHME: eigene Gestaltung im Stil des Dialogs; Famous Aces folgt mit Screenshots.
-            const int w = textWidth(font_, kLater) + 24;
-            const Box box{160 - w / 2, 96, 160 - w / 2 + w - 1, 113};
-            drawDialogPanel(fb, {box.x0 - 8, box.y0 - 8, box.x1 + 8, box.y1 + 8});
-            drawButton(fb, font_, box, kLater, false);
         }
         if (mouseSeen_) drawSprite(fb, cursor_, mouseX_, mouseY_);
     }
@@ -603,15 +591,14 @@ private:
     // Abweichung auf Wunsch des Nutzers: Der Dialog bleibt darunter liegen, CONTINUE kehrt hierher
     // zurueck. CANCEL fuehrt ins Hauptmenue, die vorige Ebene.
     void choose(int i, App& app) {
-        if (i == Aces) {
-            // Im Original eine Liste der Asse (Angabe des Nutzers); folgt mit Screenshots.
-            message_ = true;
-            return;
-        }
         if (i == Cancel) return app.pop();
-        AirplaneOptions o;
-        o.force = i == German ? AirForce::Central : AirForce::Allied;
-        app.push(makeAirplaneViewer(app, o));
+        if (i == Aces) {
+            app.push(makeAceList(app));
+        } else {
+            AirplaneOptions o;
+            o.force = i == German ? AirForce::Central : AirForce::Allied;
+            app.push(makeAirplaneViewer(app, o));
+        }
         // Bei der Rueckkehr gilt erst die naechste Mausbewegung, nicht die alte Lage.
         hot_ = pressed_ = -1;
         mouseSeen_ = false;
@@ -623,7 +610,7 @@ private:
     std::vector<Image> parts_;
     Image cursor_;
     int hot_ = -1, pressed_ = -1;
-    bool pressedRight_ = false, message_ = false, mouseSeen_ = false;
+    bool pressedRight_ = false, mouseSeen_ = false;
     int mouseX_ = 0, mouseY_ = 0;
 };
 
@@ -644,6 +631,27 @@ std::unique_ptr<Screen> makeAirplaneViewer(App& app, const AirplaneOptions& opt)
     auto s = std::make_unique<AirplaneViewer>(app, std::move(fighters), force, opt);
     if (!opt.first.empty() && !s->showByName(opt.first)) throw FormatError("Flugzeug nicht gefunden: " + opt.first);
     return s;
+}
+
+std::unique_ptr<Screen> makeAceViewer(App& app, std::size_t ace) {
+    auto fighters = loadFighters(app.data);
+    const auto aces = parseAces(app.data.load("ACE.DAT"), app.data.load("APLANE.DAT"));
+    if (ace >= aces.size()) throw FormatError("ACE.DAT: Ass " + std::to_string(ace) + " fehlt");
+    const Ace& a = aces[ace];
+    std::vector<ViewerEntry> entries;
+    for (const auto& p : a.planes) {
+        const int f = fighterIndex(p.type);
+        if (f < 0 || f >= static_cast<int>(fighters.size()))
+            throw FormatError("APLANE.DAT: unbekanntes Flugzeug " + std::to_string(p.type));
+        std::string text;
+        for (const auto& l : p.lines)
+            if (!l.empty()) text += (text.empty() ? "" : " ") + l;
+        entries.push_back({static_cast<std::size_t>(f), std::move(text)});
+    }
+    // Belegt (ps_023 bis ps_027): Titel "VON RICHTHOFEN'S PLANES" aus dem Kurznamen, Hoheitszeichen
+    // und Landschaft der Seite des Asses.
+    return std::make_unique<AirplaneViewer>(app, std::move(fighters), a.side == 0 ? AirForce::Central : AirForce::Allied,
+                                            AirplaneOptions{}, std::move(entries), toUpper(a.shortName) + "'S PLANES");
 }
 
 std::unique_ptr<Screen> makeAirplaneViewer(App& app, const std::string& first) {

@@ -4,6 +4,7 @@
 #pragma once
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include "render/framebuffer.h"
 
@@ -36,9 +37,15 @@ void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_vie
                 int sideInset = 0);
 // Dialogtafel wie in ps_015: Rahmen wie drawPanel, Flaeche einfarbig 228.
 void drawDialogPanel(Framebuffer& fb, const Box& b);
-// Dialogtitel wie in ps_015: Schrift fett (jede Glyphe zweimal, um 1 Pixel versetzt, Vorschub + 1),
-// Oberkanten 234, Schrift 231, Schatten darunter 225. Nur ASCII. Text links oben bei (x, y).
-void drawDialogTitle(Framebuffer& fb, const Font& font, std::string_view text, int x, int y);
+// Eingepraegte Schrift wie in ps_015 und ps_017: Oberkanten 234, Schrift 231, Schatten darunter 225.
+// bold: jede Glyphe zweimal, um 1 Pixel versetzt, Vorschub + 1 (Dialogtitel, Ueberschrift der
+// Ass-Liste); sonst normal (Lebenslauf). Nur ASCII. Text links oben bei (x, y).
+void drawEngravedText(Framebuffer& fb, const Font& font, std::string_view text, int x, int y, bool bold);
+// Titelleiste von VIEW AIRPLANES und der Ass-Liste: Leiste 48..271 mit Verlauf, Fluegel PARTS 11
+// und 12, links und rechts das Bild emblem aus PARTS (Hoheitszeichen oder Kupferscheibe), Titel in
+// Praegeschrift um x = 161 zentriert. parts muss mindestens 13 Bilder und emblem enthalten.
+void drawTitleBar(Framebuffer& fb, const std::vector<Image>& parts, int emblem, const Font& font,
+                  std::string_view title);
 // Bild mit Farbindex 0 als durchsichtig, wahlweise waagerecht gespiegelt.
 void drawSprite(Framebuffer& fb, const Image& im, int x, int y, bool mirror = false);
 

@@ -394,12 +394,13 @@ TEST_CASE("VIEW WHOSE AIRPLANES?: Seiten, CANCEL, Famous Aces, Kamera bleibt in 
     a.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(a) == menu);
 
-    // Famous Aces: Hinweis, eine Taste schliesst ihn.
+    // Famous Aces: Liste der Asse, Esc fuehrt zur Auswahl zurueck.
     click(a, 80, 106);
     click(a, 150, 120);
     a.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(a) != dialog);
-    a.input(key(Key::Space));
+    a.input(key(Key::Escape));
+    a.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(a) == dialog);
 
     // Tastatur: Knoepfe reihum, der Mauszeiger folgt; Royal Flying Corps beginnt mit der Morane.
@@ -485,6 +486,127 @@ TEST_CASE("VIEW WHOSE AIRPLANES?: gleicht ps_015 pixelgenau, German Air Service 
     else {
         CHECK(compared2 > 24000);
         CHECK(wrong2 == 0);
+    }
+}
+
+namespace {
+// Hauptmenue -> VIEW AIRPLANES -> Famous Aces.
+void openAceList(App& a) {
+    a.push(makeMainMenu(a));
+    a.applyChanges();
+    click(a, 80, 106);
+    click(a, 150, 120);
+}
+} // namespace
+
+// Liste der Asse gegen ps_017 bis ps_022, ganzes Bild einschliesslich Mauszeiger. Auswahl und
+// Bildlauf wie im Screenshot, hergestellt mit der Pfeiltaste.
+TEST_CASE("Famous Aces: Liste gleicht ps_017 bis ps_022 pixelgenau") {
+    struct Ref {
+        const char* file;
+        int downs, mx, my;
+    };
+    for (const Ref r : {Ref{"ps_017.png", 0, 316, 199}, Ref{"ps_018.png", 0, 0, 198}, Ref{"ps_019.png", 0, 0, 199},
+                        Ref{"ps_020.png", 1, 0, 199}, Ref{"ps_021.png", 21, 0, 199}, Ref{"ps_022.png", 24, 0, 199}}) {
+        App a(game());
+        openAceList(a);
+        for (int i = 0; i < r.downs; ++i) a.input(key(Key::Down));
+        a.input(mouse(Input::MouseMove, r.mx + 0.5, r.my + 0.5));
+        Canvas c;
+        a.draw(c);
+        const auto [wrong, compared] = compareShot(r.file, c, [](int, int) { return false; });
+        INFO(r.file);
+        if (wrong == -2) MESSAGE("Uebersprungen, fehlt: " << r.file);
+        else {
+            CHECK(compared == 64000);
+            CHECK(wrong == 0);
+        }
+    }
+}
+
+TEST_CASE("Famous Aces: CANCEL, SELECT, CONTINUE, Auswahl mit Maus und Pfeilen") {
+    App a(game());
+    a.push(makeMainMenu(a));
+    a.applyChanges();
+    click(a, 80, 106);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    const auto dialog = shot(a);
+    click(a, 150, 120);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    const auto list = shot(a);
+    CHECK(list != dialog);
+
+    // CANCEL und Rechtsklick fuehren zur Auswahl zurueck (Wunsch des Nutzers; Original: Hauptmenue).
+    click(a, 120, 188);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == dialog);
+    click(a, 150, 120);
+    a.input(mouse(Input::MouseDown, 60, 150, 3));
+    a.input(mouse(Input::MouseUp, 60, 150, 3));
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == dialog);
+
+    // Pfeilfeld unten wie die Pfeiltaste, Klick auf eine Zeile waehlt sie.
+    click(a, 150, 120);
+    click(a, 205, 96);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    const auto second = shot(a);
+    CHECK(second != list);
+    click(a, 205, 48); // Pfeilfeld oben
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == list);
+    a.input(key(Key::Down));
+    CHECK(shot(a) == second);
+    click(a, 60, 46); // Zeile 1
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == second);
+    click(a, 60, 40); // Zeile 0
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == list);
+
+    // SELECT zeigt die Flugzeuge des Asses (Richthofen: Albatros D.III, D.Va, Fokker Dr.I);
+    // CONTINUE fuehrt zur Liste zurueck.
+    click(a, 200, 188);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    const auto viewer = shot(a);
+    CHECK(viewer != list);
+    std::set<Bytes> seen;
+    for (int i = 0; i < 3; ++i) {
+        seen.insert(shot(a));
+        a.input(key(Key::PageDown));
+    }
+    CHECK(seen.size() == 3u);
+    CHECK(shot(a) == viewer);
+    click(a, 264, 186);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == list);
+    a.input(key(Key::Enter)); // Enter wie SELECT
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == viewer);
+}
+
+// Ass-Ansicht: Titelleiste (Zeilen 0..11, darunter Himmel) und untere Leiste (ab Zeile 176) gegen
+// ps_023 (von Richthofen, ACE.DAT 0) und ps_026 (Mannock, ACE.DAT 11). Szene, Lackierung und
+// Textfeld (ROTATE auf Wunsch des Nutzers) sind noch nicht vergleichbar.
+TEST_CASE("Famous Aces: Rahmen der Ass-Ansicht gleicht ps_023 und ps_026") {
+    struct Ref {
+        const char* file;
+        std::size_t ace;
+    };
+    for (const Ref r : {Ref{"ps_023.png", 0}, Ref{"ps_026.png", 11}}) {
+        App a(game());
+        a.push(makeAceViewer(a, r.ace));
+        a.applyChanges();
+        a.input(mouse(Input::MouseMove, 319.5, 199.5));
+        Canvas c;
+        a.draw(c);
+        const auto [wrong, compared] = compareShot(r.file, c, [](int, int y) { return y > 11 && y < 176; });
+        INFO(r.file);
+        if (wrong == -2) MESSAGE("Uebersprungen, fehlt: " << r.file);
+        else {
+            CHECK(compared == 36 * 320);
+            CHECK(wrong == 0);
+        }
     }
 }
 

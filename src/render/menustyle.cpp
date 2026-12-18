@@ -159,16 +159,22 @@ void drawDialogPanel(Framebuffer& fb, const Box& b) {
     fb.fillRect(in.x0, in.y0, in.x1 - in.x0 + 1, in.y1 - in.y0 + 1, 228);
 }
 
-void drawDialogTitle(Framebuffer& fb, const Font& font, std::string_view text, int x, int y) {
-    int w = 1;
-    for (char ch : text) w += textWidth(font, std::string_view(&ch, 1)) + 1;
-    Framebuffer m(w, std::max(1, font.height));
-    int cx = 0;
-    for (char ch : text) {
-        const std::string_view one(&ch, 1);
-        drawText(m, font, one, cx, 0, 1);
-        drawText(m, font, one, cx + 1, 0, 1);
-        cx += textWidth(font, one) + 1;
+void drawEngravedText(Framebuffer& fb, const Font& font, std::string_view text, int x, int y, bool bold) {
+    Framebuffer m(1, std::max(1, font.height));
+    if (bold) {
+        int w = 1;
+        for (char ch : text) w += textWidth(font, std::string_view(&ch, 1)) + 1;
+        m.resize(w, std::max(1, font.height));
+        m.clear(0);
+        int cx = 0;
+        for (char ch : text) {
+            const std::string_view one(&ch, 1);
+            drawText(m, font, one, cx, 0, 1);
+            drawText(m, font, one, cx + 1, 0, 1);
+            cx += textWidth(font, one) + 1;
+        }
+    } else {
+        m = textMask(font, text);
     }
     for (int yy = 0; yy <= m.height; ++yy)
         for (int xx = 0; xx < m.width; ++xx) {
@@ -176,6 +182,21 @@ void drawDialogTitle(Framebuffer& fb, const Font& font, std::string_view text, i
             if (cur) fb.put(x + xx, y + yy, above ? 231 : 234);
             else if (above) fb.put(x + xx, y + yy, 225);
         }
+}
+
+void drawTitleBar(Framebuffer& fb, const std::vector<Image>& parts, int emblem, const Font& font,
+                  std::string_view title) {
+    drawHLine(fb, 48, 271, 0, 240);
+    drawHLine(fb, 48, 271, 16, 240);
+    fillGradient(fb, {48, 1, 271, 15}, 57, 0);
+    drawSprite(fb, parts.at(11), 0, 0, true);
+    drawSprite(fb, parts.at(11), 264, 0);
+    drawSprite(fb, parts.at(12), 53, 17, true);
+    drawSprite(fb, parts.at(12), 204, 17);
+    drawSprite(fb, parts.at(static_cast<std::size_t>(emblem)), 48, 0);
+    drawSprite(fb, parts.at(static_cast<std::size_t>(emblem)), 256, 0);
+    // Belegt: "Spad 7" (39 Pixel) bei x = 142, "FAMOUS ACE'S PLANES" (122 Pixel) bei x = 100.
+    drawEmbossedTitle(fb, font, title, 161 - textWidth(font, title) / 2, 1);
 }
 
 void drawSprite(Framebuffer& fb, const Image& im, int x, int y, bool mirror) {

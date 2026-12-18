@@ -18,7 +18,8 @@ const char* const kUsage =
     "  --render-model <Name> <Datei.png>     Modell zeichnen, dazu optional:\n"
     "      --detail <n>  --yaw <Grad>  --pitch <Grad>  --abstand <Radien>\n"
     "      --volume | --lose  --draht  --propeller <n>  --schaden <n>  --abzeichen <n>\n"
-    "  --render-screen <menue|einzel|bilder|modelle|flugzeugwahl|flugzeuge> <Datei.png> [Name]\n"
+    "  --render-screen <menue|einzel|bilder|modelle|flugzeugwahl|flugzeuge|asse|ass> <Datei.png> [Name]\n"
+    "      asse: [Name] = Listenplatz der Auswahl; ass: [Name] = Nummer in ACE.DAT\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
     "                     Brennweite Licht-x Licht-y>  (zum Abgleich mit Screenshots)\n";
@@ -161,6 +162,20 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         else if (a[1] == "bilder") app.push(makeImageViewer(app, first));
         else if (a[1] == "modelle") app.push(makeModelViewer(app, first));
         else if (a[1] == "flugzeugwahl") app.push(makeAirplaneChooser(app));
+        else if (a[1] == "asse") {
+            app.push(makeAceList(app));
+            app.applyChanges();
+            const double n = first.empty() ? 0 : number(first);
+            if (n < 0 || n > 99) throw FormatError("asse: Listenplatz außerhalb 0..99");
+            Input down;
+            down.type = Input::KeyDown;
+            down.key = Key::Down;
+            for (int k = 0; k < static_cast<int>(n); ++k) app.input(down);
+        } else if (a[1] == "ass") {
+            const double n = first.empty() ? 0 : number(first);
+            if (n < 0 || n > 99) throw FormatError("ass: Nummer außerhalb 0..99");
+            app.push(makeAceViewer(app, static_cast<std::size_t>(n)));
+        }
         else if (a[1] == "flugzeuge") {
             planes.first = first;
             app.push(makeAirplaneViewer(app, planes));

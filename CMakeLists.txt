@@ -37,6 +37,7 @@ target_link_libraries(rb_render PUBLIC rb_formats)
 
 # Bildschirme und Befehle, noch ohne SDL
 add_library(rb_ui STATIC
+  src/app/aces.cpp
   src/app/airplanes.cpp
   src/app/commands.cpp
   src/app/config.cpp
