@@ -15,6 +15,7 @@ namespace fs = std::filesystem;
 const char* const kUsage =
     "Red Baron Native, Stufe 1\n"
     "  --export-images <Ordner>              alle Bilder als PNG\n"
+    "  --dump-model <Name>                   Modell als Text (Punkte, Flaechen)\n"
     "  --render-model <Name> <Datei.png>     Modell zeichnen, dazu optional:\n"
     "      --detail <n>  --yaw <Grad>  --pitch <Grad>  --abstand <Radien>\n"
     "      --volume | --lose  --draht  --propeller <n>  --schaden <n>  --abzeichen <n>\n"
@@ -22,7 +23,7 @@ const char* const kUsage =
     "      asse: [Name] = Listenplatz der Auswahl; ass: [Name] = Nummer in ACE.DAT\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken (mehrfach erlaubt)\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
-    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n";
+    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n                     --original-modelle  Flugzeugmodelle des Originals statt der verfeinerten\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
     auto a = fs::weakly_canonical(fs::absolute(p));
@@ -80,6 +81,43 @@ int exportImages(const fs::path& dir, const GameData& g, const std::function<voi
 int runCommand(const std::vector<std::string>& a, const GameData& g,
                const std::function<void(const std::string&)>& print) {
     if (a.size() == 2 && a[0] == "--export-images") return exportImages(outputPath(a[1], g), g, print);
+
+    if (a.size() == 2 && a[0] == "--dump-model") { // Modell als Text, zur Untersuchung
+        const auto m = loadModel(g, a[1]);
+        std::string t;
+        char buf[160];
+        std::snprintf(buf, sizeof buf, "%s radius %u shift %u details %zu\n", m.name.c_str(), m.model.radius,
+                      m.model.shift, m.model.details.size());
+        t += buf;
+        for (std::size_t di = 0; di < m.model.details.size(); ++di) {
+            const Detail& d = m.model.details[di];
+            std::snprintf(buf, sizeof buf, "detail %zu threshold %u flags %02x parts %zu\n", di, d.threshold, d.flags, d.parts.size());
+            t += buf;
+            for (std::size_t pi = 0; pi < d.parts.size(); ++pi) {
+                const Part& p = d.parts[pi];
+                std::snprintf(buf, sizeof buf, " part %zu switch %d groups %u points %zu faces %zu discs %zu\n", pi, p.switchId,
+                              p.groupCount, p.points.size(), p.faces.size(), p.discs.size());
+                t += buf;
+                for (std::size_t i = 0; i < p.points.size(); ++i) {
+                    std::snprintf(buf, sizeof buf, "  p%zu %d %d %d\n", i, p.points[i].x, p.points[i].y, p.points[i].z);
+                    t += buf;
+                }
+                for (const Face& f : p.faces) {
+                    std::snprintf(buf, sizeof buf, "  f@%zu fl %02x c %u/%u n %d zone %d grp %u :", f.offset, f.flags, f.color1,
+                                  f.color2, f.normal, f.zone, f.group);
+                    t += buf;
+                    for (auto i : f.indices) t += " " + std::to_string(i);
+                    t += "\n";
+                }
+                for (const Disc& c : p.discs) {
+                    std::snprintf(buf, sizeof buf, "  disc p%u r %u c %u\n", c.point, c.radius, c.color);
+                    t += buf;
+                }
+            }
+        }
+        print(t);
+        return 0;
+    }
 
     if (a.size() >= 3 && a[0] == "--render-model") {
         const auto out = outputPath(a[2], g);
@@ -171,6 +209,8 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 if (d < -360 || d > 360) throw FormatError("--drehung: Grad außerhalb -360..360");
                 app.airplaneCamera.heading = d * 3.14159265358979323846 / 180;
                 ++i;
+            } else if (a[i] == "--original-modelle") {
+                app.detailedModels = false;
             } else if (a[i] == "--256-farben") {
                 app.trueColor = false;
             } else if (a[i] == "--original-himmel") {

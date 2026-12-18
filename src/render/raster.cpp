@@ -1,5 +1,7 @@
 #include "render/raster.h"
 
+#include "render/mesh.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -13,8 +15,13 @@ Raster::Raster(Framebuffer& fb, double focal, double pixelAspect, double cx, dou
       owner_(fb.px.size(), 0), fx_(focal), fy_(focal / pixelAspect), cx_(cx < 0 ? fb.width * 0.5 : cx),
       cy_(cy < 0 ? fb.height * 0.5 : cy) {}
 
-Raster::P2 Raster::project(Vec3 v) const {
-    return {cx_ + fx_ * v.x / v.y, cy_ - fy_ * v.z / v.y, 1.0 / v.y};
+Vec3 normalized(Vec3 a) {
+    const double l = std::sqrt(dot(a, a));
+    return l > 1e-12 ? a * (1 / l) : a;
+}
+
+Raster::P2 Raster::project(Vec3 v, double b) const {
+    return {cx_ + fx_ * v.x / v.y, cy_ - fy_ * v.z / v.y, 1.0 / v.y, b};
 }
 
 Rgb scaled(Rgb c, double f) {
@@ -35,11 +42,7 @@ void Raster::setTrueColor(const TrueColor* tc, Vec3 light, double haze) {
     if (tc_) shaded_.assign(fb_.px.size(), 0);
 }
 
-void Raster::faceColor(std::uint8_t color, double light) {
-    if (tc_) faceRgb_ = scaled((*tc_->pal)[color], light);
-}
-
-void Raster::plot(int x, int y, double w, std::uint8_t c, double bias) {
+void Raster::plot(int x, int y, double w, std::uint8_t c, double bias, double b) {
     if (x < 0 || y < 0 || x >= fb_.width || y >= fb_.height) return;
     const auto i = fb_.index(x, y);
     const auto z = static_cast<float>(1.0 / w);
@@ -59,10 +62,11 @@ void Raster::plot(int x, int y, double w, std::uint8_t c, double bias) {
         shaded_[i] = 1;
         return;
     }
-    out = haze_ > 0 ? mixed(faceRgb_, tc_->haze, tc_->hazeMax * (1 - std::exp(-z / haze_))) : faceRgb_;
+    const Rgb col = scaled(faceBase_, b);
+    out = haze_ > 0 ? mixed(col, tc_->haze, tc_->hazeMax * (1 - std::exp(-z / haze_))) : col;
 }
 
-void Raster::polygon(const std::vector<Vec3>& in, std::uint8_t color, double bias) {
+void Raster::polygon(const std::vector<Vec3>& in, std::uint8_t color, double bias, const std::vector<Vec3>* normals) {
     // Normale nach Newell: kommt mit Punkten auf einer Geraden zurecht.
     Vec3 n;
     for (std::size_t i = 0; i < in.size(); ++i) {
@@ -74,17 +78,32 @@ void Raster::polygon(const std::vector<Vec3>& in, std::uint8_t color, double bia
     double len = std::sqrt(dot(n, n));
     if (len < 1e-9) len = 1;
     if (dot(n, in[0]) > 0) len = -len; // zum Betrachter drehen
-    owners_.push_back({n.x / len, n.y / len, n.z / len});
-    if (tc_) faceColor(color, tc_->ambient + tc_->diffuse * std::max(0.0, dot(owners_.back(), light_)));
+    const Vec3 facing{n.x / len, n.y / len, n.z / len};
+    owners_.push_back(facing);
+    // Helligkeit je Ecke: eben aus der Flaechennormale, weich aus den Eckennormalen.
+    std::vector<double> vb(in.size(), 1.0);
+    if (tc_) {
+        faceBase_ = (*tc_->pal)[color];
+        const double flat = tc_->ambient + tc_->diffuse * std::max(0.0, dot(facing, light_));
+        for (std::size_t i = 0; i < in.size(); ++i) {
+            vb[i] = flat;
+            if (normals && i < normals->size()) {
+                Vec3 m = (*normals)[i];
+                if (dot(m, facing) < 0) m = -m;
+                vb[i] = tc_->ambient + tc_->diffuse * std::max(0.0, dot(m, light_));
+            }
+        }
+    }
 
     // An der Nahebene abschneiden.
     std::vector<P2> p;
     for (std::size_t i = 0; i < in.size(); ++i) {
-        const Vec3 a = in[i], b = in[(i + 1) % in.size()];
-        if (a.y >= kNear) p.push_back(project(a));
+        const std::size_t j = (i + 1) % in.size();
+        const Vec3 a = in[i], b = in[j];
+        if (a.y >= kNear) p.push_back(project(a, vb[i]));
         if ((a.y >= kNear) != (b.y >= kNear)) {
             const double t = (kNear - a.y) / (b.y - a.y);
-            p.push_back(project({a.x + t * (b.x - a.x), kNear, a.z + t * (b.z - a.z)}));
+            p.push_back(project({a.x + t * (b.x - a.x), kNear, a.z + t * (b.z - a.z)}, vb[i] + t * (vb[j] - vb[i])));
         }
     }
     if (p.size() < 3) return;
@@ -97,7 +116,11 @@ void Raster::polygon(const std::vector<Vec3>& in, std::uint8_t color, double bia
     const int y0 = static_cast<int>(std::ceil(std::max(lo, 0.0) - 0.5));
     const int y1 = static_cast<int>(std::ceil(std::min(hi, double(fb_.height)) - 0.5));
     // Zeilenweise mit Gerade/Ungerade-Regel: funktioniert auch bei konkaven Polygonen.
-    std::vector<std::pair<double, double>> hits; // x, 1/Tiefe
+    struct Hit {
+        double x, w, b; // x, 1/Tiefe, Helligkeit
+        bool operator<(const Hit& o) const { return x < o.x; }
+    };
+    std::vector<Hit> hits;
     for (int y = std::max(y0, 0); y < y1; ++y) {
         const double yc = y + 0.5;
         hits.clear();
@@ -105,16 +128,18 @@ void Raster::polygon(const std::vector<Vec3>& in, std::uint8_t color, double bia
             const P2 &a = p[i], &b = p[(i + 1) % p.size()];
             if ((a.y <= yc) == (b.y <= yc)) continue;
             const double t = (yc - a.y) / (b.y - a.y);
-            hits.emplace_back(a.x + t * (b.x - a.x), a.w + t * (b.w - a.w));
+            hits.push_back({a.x + t * (b.x - a.x), a.w + t * (b.w - a.w), a.b + t * (b.b - a.b)});
         }
         std::sort(hits.begin(), hits.end());
         for (std::size_t i = 0; i + 1 < hits.size(); i += 2) {
-            const auto [xa, wa] = hits[i];
-            const auto [xb, wb] = hits[i + 1];
+            const auto [xa, wa, ba] = hits[i];
+            const auto [xb, wb, bb] = hits[i + 1];
             const int x0 = static_cast<int>(std::ceil(std::max(xa, 0.0) - 0.5));
             const int x1 = static_cast<int>(std::ceil(std::min(xb, double(fb_.width)) - 0.5));
-            for (int x = x0; x < x1; ++x)
-                plot(x, y, wa + (wb - wa) * (x + 0.5 - xa) / (xb - xa), color, bias);
+            for (int x = x0; x < x1; ++x) {
+                const double t = (x + 0.5 - xa) / (xb - xa);
+                plot(x, y, wa + (wb - wa) * t, color, bias, ba + (bb - ba) * t);
+            }
         }
     }
 }
@@ -135,7 +160,8 @@ bool Raster::isSliver(const std::vector<Vec3>& pts) const {
 void Raster::line(Vec3 a, Vec3 b, std::uint8_t color, double bias, int thickness) {
     if (a.y < kNear && b.y < kNear) return;
     owners_.push_back({}); // ohne Normale
-    if (tc_) faceColor(color, tc_->lineLight);
+    if (tc_) faceBase_ = (*tc_->pal)[color];
+    const double lb = tc_ ? tc_->lineLight : 1;
     auto clip = [](Vec3 in, Vec3 out) {
         const double t = (kNear - in.y) / (out.y - in.y);
         return Vec3{in.x + t * (out.x - in.x), kNear, in.z + t * (out.z - in.z)};
@@ -152,14 +178,15 @@ void Raster::line(Vec3 a, Vec3 b, std::uint8_t color, double bias, int thickness
         const int y = static_cast<int>(std::floor(p.y + t * (q.y - p.y) - off));
         const double w = p.w + t * (q.w - p.w);
         for (int dy = 0; dy < thickness; ++dy)
-            for (int dx = 0; dx < thickness; ++dx) plot(x + dx, y + dy, w, color, bias);
+            for (int dx = 0; dx < thickness; ++dx) plot(x + dx, y + dy, w, color, bias, lb);
     }
 }
 
 void Raster::disc(Vec3 c, double radius, std::uint8_t color, double bias) {
     if (c.y < kNear) return;
     owners_.push_back({});
-    if (tc_) faceColor(color, tc_->lineLight);
+    if (tc_) faceBase_ = (*tc_->pal)[color];
+    const double lb = tc_ ? tc_->lineLight : 1;
     const P2 p = project(c);
     const double rx = std::max(0.5, fx_ * radius / c.y), ry = std::max(0.5, fy_ * radius / c.y);
     const int x0 = std::max(0, static_cast<int>(p.x - rx)), x1 = std::min(fb_.width - 1, static_cast<int>(p.x + rx));
@@ -167,7 +194,7 @@ void Raster::disc(Vec3 c, double radius, std::uint8_t color, double bias) {
     for (int y = y0; y <= y1; ++y)
         for (int x = x0; x <= x1; ++x) {
             const double dx = (x + 0.5 - p.x) / rx, dy = (y + 0.5 - p.y) / ry;
-            if (dx * dx + dy * dy <= 1.0) plot(x, y, p.w, color, bias);
+            if (dx * dx + dy * dy <= 1.0) plot(x, y, p.w, color, bias, lb);
         }
 }
 
@@ -354,10 +381,11 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
     }
     const double ct = std::cos(tilt), stl = std::sin(tilt);
     const double ch = std::cos(v.heading), sh = std::sin(v.heading), cp = std::cos(v.pitch), sp = std::sin(v.pitch);
-    auto world = [&](const Point3& p) {
+    auto worldV = [&](Vec3 p) {
         const double y = p.y * ct - p.z * stl, z = p.y * stl + p.z * ct;
         return Vec3{p.x * ch - y * sh, p.x * sh + y * ch, z};
     };
+    auto world = [&](const Point3& p) { return worldV({double(p.x), double(p.y), double(p.z)}); };
     double ground = world(shape.front()).z;
     for (const auto& p : shape) ground = std::min(ground, world(p).z);
     const Vec3 eye{v.side * R, -v.distance * R, ground + v.height * R};
@@ -376,23 +404,39 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
         r.setTrueColor(v.color, {l.x, l.y * cp - l.z * sp, l.y * sp + l.z * cp}, 0);
     }
 
+    const Mesh* mesh = v.mesh;
+    auto meshChosen = [&](std::int16_t sw, std::uint8_t group) {
+        const bool switched = sw >= 0 && sw < static_cast<int>(v.state.size());
+        return group == (switched ? v.state[static_cast<std::size_t>(sw)] : 0);
+    };
+    auto onGround = [&](Vec3 w) {
+        const double t = (w.z - ground) / -v.sun.z;
+        return view({w.x + t * v.sun.x, w.y + t * v.sun.y, ground});
+    };
+
     // Schatten: alle Flaechen der gewaehlten Alternativen, entlang des Lichts auf den Boden gelegt.
     // ANNAHME: einfarbig, ohne Ruecksicht auf die Blickrichtung.
     if (v.sun.z < 0) {
         r.beginPart();
         r.shadowMode = true;
         std::vector<Vec3> poly;
-        for (const Part& part : d.parts) {
-            for (const Face& f : part.faces) {
-                if (!chosen(part, f)) continue;
+        if (mesh) {
+            for (const MeshFace& f : mesh->faces) {
+                if (!meshChosen(f.switchId, f.group) || f.bias == 1.0) continue; // Abzeichen werfen keinen eigenen Schatten
                 poly.clear();
-                for (auto i : f.indices) {
-                    const Vec3 w = world(part.points[i]);
-                    const double t = (w.z - ground) / -v.sun.z;
-                    poly.push_back(view({w.x + t * v.sun.x, w.y + t * v.sun.y, ground}));
-                }
+                for (auto i : f.v) poly.push_back(onGround(worldV(mesh->pos[i])));
                 if (poly.size() == 2) r.line(poly[0], poly[1], v.shadowColor, 0, 1);
                 else r.polygon(poly, v.shadowColor, 0);
+            }
+        } else {
+            for (const Part& part : d.parts) {
+                for (const Face& f : part.faces) {
+                    if (!chosen(part, f)) continue;
+                    poly.clear();
+                    for (auto i : f.indices) poly.push_back(onGround(world(part.points[i])));
+                    if (poly.size() == 2) r.line(poly[0], poly[1], v.shadowColor, 0, 1);
+                    else r.polygon(poly, v.shadowColor, 0);
+                }
             }
         }
         r.shadowMode = false;
@@ -402,7 +446,43 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
     st.state = v.state;
     st.zoneColors = v.zoneColors;
     st.thick = std::max(1, fb.width / 640);
-    drawDetail(r, m, d, st, [&](const Point3& p) { return view(world(p)); }, turn);
+    if (!mesh) {
+        drawDetail(r, m, d, st, [&](const Point3& p) { return view(world(p)); }, turn);
+        return;
+    }
+    // Verfeinertes Netz: Flaechen in der Reihenfolge des Netzes, Abzeichen liegen knapp ueber ihrer
+    // Flaeche und haben einen eigenen Tiefenversatz (MeshFace::bias).
+    auto turnV = [&](Vec3 p) {
+        const Vec3 w = worldV(p);
+        return Vec3{w.x, w.y * cp - w.z * sp, w.y * sp + w.z * cp};
+    };
+    std::vector<Vec3> cam(mesh->pos.size()), camN(mesh->nrm.size());
+    for (std::size_t i = 0; i < cam.size(); ++i) cam[i] = view(worldV(mesh->pos[i]));
+    for (std::size_t i = 0; i < camN.size(); ++i) camN[i] = turnV(mesh->nrm[i]);
+    r.decalBias = 0;
+    r.beginPart();
+    std::vector<Vec3> poly, nrm;
+    for (const MeshFace& f : mesh->faces) {
+        if (!meshChosen(f.switchId, f.group) || f.v.size() < 2) continue;
+        const std::uint8_t color = f.zone >= 0 ? st.zoneColors[static_cast<std::size_t>(f.zone)] : f.color;
+        if (f.v.size() == 2) {
+            r.line(cam[f.v[0]], cam[f.v[1]], color, f.bias, st.thick);
+            continue;
+        }
+        poly.clear();
+        nrm.clear();
+        for (auto i : f.v) {
+            poly.push_back(cam[i]);
+            nrm.push_back(camN[i]);
+        }
+        const bool twoSided = dot(f.facing, f.facing) == 0;
+        if (!twoSided && dot(turnV(f.facing), poly[0]) >= 0) continue; // zeigt vom Betrachter weg
+        r.polygon(poly, color, f.bias, f.smooth ? &nrm : nullptr);
+        if (twoSided && r.isSliver(poly))
+            for (std::size_t i = 0; i < poly.size(); ++i) r.line(poly[i], poly[(i + 1) % poly.size()], color, f.bias, 1);
+    }
+    for (const MeshDisc& c : mesh->discs)
+        if (meshChosen(c.switchId, c.group)) r.disc(cam[c.center], c.radius, c.color, 1.5);
 }
 
 void paintSkyAndGround(const TrueColor& tc, const GroundView& v, int rows) {

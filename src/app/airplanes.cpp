@@ -16,6 +16,7 @@
 #include "formats/model.h"
 #include "formats/world.h"
 #include "render/menustyle.h"
+#include "render/mesh.h"
 #include "render/raster.h"
 
 namespace rb {
@@ -235,7 +236,7 @@ public:
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
           fighters_(std::move(fighters)), data_(app.data), options_(opt), force_(force), scene_(scene.value_or(sceneOf(force))),
-          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), high_(app.airplaneHighRes), originalSky_(app.originalSky), trueColor_(app.trueColor), list_(std::move(entries)),
+          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), high_(app.airplaneHighRes), originalSky_(app.originalSky), trueColor_(app.trueColor), detailed_(app.detailedModels), list_(std::move(entries)),
           fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
         // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
@@ -350,6 +351,7 @@ public:
                 if (in.ch == 'R') high_ = !high_;     // Aufloesung, wie im eigenen 3D-Betrachter
                 if (in.ch == 'H') originalSky_ = !originalSky_; // Himmel wie im Original
                 if (in.ch == 'F') trueColor_ = !trueColor_;     // Echtfarben oder 256 Farben
+                if (in.ch == 'M') detailed_ = !detailed_;       // verfeinerte Modelle oder Original
                 break;
             default: break;
             }
@@ -422,6 +424,7 @@ private:
         known_ = lookup(f.name);
         error_.clear();
         model_ = {};
+        mesh_.reset();
         if (!known_) {
             error_ = "KEIN MODELL ZU " + toUpper(f.name);
             return;
@@ -433,6 +436,7 @@ private:
         if (options_.zones) zones_ = *options_.zones;
         try {
             model_ = loadModel(data_, known_->model);
+            mesh_ = remodel(known_->model, model_.model);
         } catch (const FormatError& e) {
             error_ = e.what();
         }
@@ -556,6 +560,7 @@ private:
             landscape_.pivot = w[5];
         }
         v.landscape = options_.noLandscape ? nullptr : &landscape_;
+        v.mesh = detailed_ && mesh_ ? &*mesh_ : nullptr;
         return v;
     }
 
@@ -602,6 +607,7 @@ private:
     bool& high_;      // hohe Aufloesung, gehoert zur Sitzung (App::airplaneHighRes)
     bool& originalSky_; // Himmelsfarben des Originals statt darkenSky (App::originalSky)
     bool& trueColor_;   // Echtfarben (App::trueColor)
+    bool& detailed_;    // verfeinerte Modelle (App::detailedModels)
     std::vector<Model> landObjects_;
     std::vector<WorldObject> landWorld_;
     mutable Landscape landscape_;
@@ -611,6 +617,7 @@ private:
     int current_ = 0;
     const Known* known_ = nullptr;
     LoadedModel model_;
+    std::optional<Mesh> mesh_; // verfeinertes Modell, falls es eines gibt
     std::string error_;
     std::vector<std::string> lines_;
     std::array<std::uint8_t, 6> zones_ = kDefaultZones;

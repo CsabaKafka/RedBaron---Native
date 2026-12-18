@@ -72,6 +72,9 @@ public:
     // VIEW AIRPLANES und Famous Aces in Echtfarben (Taste F, Wunsch des Nutzers); sonst 256 Farben
     // wie im Original.
     bool trueColor = true;
+    // Verfeinerte Flugzeugmodelle (Taste M, Wunsch des Nutzers; bisher Albatros D. III), sonst die
+    // Modelle des Originals.
+    bool detailedModels = true;
 
     void push(std::unique_ptr<Screen> s) { pending_ = std::move(s); }
     void pop() { popRequested_ = true; }

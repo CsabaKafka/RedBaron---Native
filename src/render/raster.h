@@ -15,7 +15,13 @@ struct Vec3 {
     double x = 0, y = 0, z = 0;
 };
 inline Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline Vec3 operator*(Vec3 a, double f) { return {a.x * f, a.y * f, a.z * f}; }
+inline Vec3 operator-(Vec3 a) { return {-a.x, -a.y, -a.z}; }
 inline double dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline Vec3 cross(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+Vec3 normalized(Vec3 a); // Laenge 1, Nullvektor bleibt
+struct Mesh;
 
 // Echtfarben (Abweichung auf Wunsch des Nutzers, siehe docs/OFFEN.md): Neben den Farbnummern
 // entsteht ein Bild in RGB. Flaechen werden nach dem Lichteinfall heller oder dunkler, die Landschaft
@@ -64,7 +70,8 @@ public:
     // bias in Modelleinheiten: so weit darf eine spaeter gezeichnete Flaeche hinter der
     // vorhandenen liegen und sie trotzdem ueberdecken. Bei fast parallelen Flaechen desselben
     // Bauteils gilt decalBias (Hoheitszeichen auf leicht gewoelbten Tragflaechen).
-    void polygon(const std::vector<Vec3>& pts, std::uint8_t color, double bias);
+    // normals: Normale je Ecke in Kamerakoordinaten (Echtfarben: weiche Schattierung), sonst eben.
+    void polygon(const std::vector<Vec3>& pts, std::uint8_t color, double bias, const std::vector<Vec3>* normals = nullptr);
     void line(Vec3 a, Vec3 b, std::uint8_t color, double bias, int thickness);
     // Ist das Polygon im Bild schmaler als ein Pixel, also von der Kante gesehen?
     bool isSliver(const std::vector<Vec3>& pts) const;
@@ -79,9 +86,10 @@ public:
 private:
     struct P2 {
         double x, y, w; // w = 1/Tiefe
+        double b = 1;   // Helligkeit (Echtfarben)
     };
-    P2 project(Vec3 v) const;
-    void plot(int x, int y, double w, std::uint8_t c, double bias);
+    P2 project(Vec3 v, double b = 1) const;
+    void plot(int x, int y, double w, std::uint8_t c, double bias, double b);
 
     Framebuffer& fb_;
     std::vector<float> depth_;
@@ -92,9 +100,8 @@ private:
     const TrueColor* tc_ = nullptr;
     Vec3 light_;
     double haze_ = 0;
-    Rgb faceRgb_;
+    Rgb faceBase_;
     std::vector<std::uint8_t> shaded_; // im Schatten schon abgedunkelt
-    void faceColor(std::uint8_t color, double light);
 };
 
 struct ModelView {
@@ -146,6 +153,9 @@ struct GroundView {
     std::array<std::uint8_t, 6> zoneColors = kZonePlaceholder;
     double pixelAspect = 1.2;
     const TrueColor* color = nullptr; // Echtfarben, sonst nur Farbnummern
+    // Verfeinertes Modell (render/mesh.h): ersetzt beim Zeichnen und beim Schatten die Detailstufe;
+    // Bodenhoehe und Neigung kommen weiter aus dem Originalmodell.
+    const Mesh* mesh = nullptr;
 };
 
 // Zeile des Horizonts im Raster 320x200 (unendlich ferne Punkte des Bodens).

@@ -994,6 +994,34 @@ TEST_CASE("VIEW AIRPLANES: Echtfarben, Taste F schaltet auf 256 Farben") {
     }
 }
 
+// Verfeinerte Modelle (Wunsch des Nutzers): Taste M schaltet auf die Modelle des Originals. Flugzeuge
+// ohne verfeinertes Modell sehen in beiden Fassungen gleich aus.
+TEST_CASE("VIEW AIRPLANES: verfeinerte Albatros D. III, Taste M zeigt das Original") {
+    auto shotOf = [](const char* plane, bool detailed) {
+        App a(game());
+        a.detailedModels = detailed;
+        a.push(makeAirplaneViewer(a, plane));
+        a.applyChanges();
+        Canvas c;
+        a.draw(c);
+        return c.fb.px;
+    };
+    const auto fine = shotOf("Albatros D. III", true), plain = shotOf("Albatros D. III", false);
+    int differ = 0;
+    for (std::size_t i = 0; i < fine.size(); ++i) differ += fine[i] != plain[i];
+    CHECK(differ > 200); // in 320x200 rund 400 Pixel (Umriss von Rumpf, Haube, Profilen)
+    CHECK(shotOf("Fokker Eindecker", true) == shotOf("Fokker Eindecker", false));
+
+    App a(game());
+    a.push(makeAirplaneViewer(a, "Albatros D. III"));
+    a.applyChanges();
+    a.input(key(Key::Char, 'M'));
+    CHECK_FALSE(a.detailedModels);
+    Canvas c;
+    a.draw(c);
+    CHECK(c.fb.px == plain);
+}
+
 // Abweichung auf Wunsch des Nutzers: dunklerer Himmel ueber die Palette. Die Farbnummern bleiben die
 // des Originals, Taste H schaltet auf dessen Himmelsfarben um und bleibt fuer die Sitzung eingestellt.
 TEST_CASE("VIEW AIRPLANES: dunklerer Himmel, Taste H zeigt den des Originals") {

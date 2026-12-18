@@ -33,6 +33,7 @@ target_link_libraries(rb_formats PUBLIC rb_options)
 add_library(rb_render STATIC
   src/render/framebuffer.cpp
   src/render/menustyle.cpp
+  src/render/mesh.cpp
   src/render/raster.cpp)
 target_link_libraries(rb_render PUBLIC rb_formats)
 

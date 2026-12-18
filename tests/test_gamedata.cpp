@@ -15,6 +15,7 @@
 #include "formats/model.h"
 #include "formats/world.h"
 #include "render/framebuffer.h"
+#include "render/mesh.h"
 
 using namespace rb;
 
@@ -126,6 +127,52 @@ TEST_CASE("Modelle: Bauteile/Flaechen je Detailstufe") {
         V got;
         for (const auto& d : loadModel(game(), name).model.details) got.emplace_back(d.parts.size(), d.faceCount());
         CHECK(got == want);
+    }
+}
+
+// Verfeinertes Modell der Albatros D. III (Wunsch des Nutzers): viele Flaechen, gleiche Masse und
+// Lackierzonen wie die feinste Detailstufe; andere Modelle bleiben vorerst unveraendert.
+TEST_CASE("Verfeinertes Modell: Albatros D. III") {
+    const Model m = loadModel(game(), "ALBA_D3").model;
+    const auto mesh = remodel("ALBA_D3", m);
+    REQUIRE(mesh);
+    CHECK_FALSE(remodel("FOKDR1", loadModel(game(), "FOKDR1").model));
+    CHECK(mesh->faces.size() > 3000u);
+    CHECK(mesh->nrm.size() == mesh->pos.size());
+    // Ausdehnung der sichtbaren Flaechen (Alternative 0) gegen das Original
+    double lo[3] = {1e9, 1e9, 1e9}, hi[3] = {-1e9, -1e9, -1e9};
+    std::set<int> zones;
+    for (const Part& p : m.details.back().parts)
+        for (const Face& f : p.faces) {
+            if (f.group != 0) continue;
+            zones.insert(f.zone);
+            for (auto i : f.indices) {
+                const double c[3] = {double(p.points[i].x), double(p.points[i].y), double(p.points[i].z)};
+                for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], c[k]), hi[k] = std::max(hi[k], c[k]);
+            }
+        }
+    double mlo[3] = {1e9, 1e9, 1e9}, mhi[3] = {-1e9, -1e9, -1e9};
+    std::set<int> meshZones;
+    int smooth = 0;
+    for (const MeshFace& f : mesh->faces) {
+        for (auto i : f.v) REQUIRE(i < mesh->pos.size());
+        if (f.group != 0) continue;
+        meshZones.insert(f.zone);
+        if (f.smooth) {
+            ++smooth;
+            for (auto i : f.v) CHECK(std::abs(std::sqrt(dot(mesh->nrm[i], mesh->nrm[i])) - 1) < 1e-6);
+        }
+        for (auto i : f.v) {
+            const double c[3] = {mesh->pos[i].x, mesh->pos[i].y, mesh->pos[i].z};
+            for (int k = 0; k < 3; ++k) mlo[k] = std::min(mlo[k], c[k]), mhi[k] = std::max(mhi[k], c[k]);
+        }
+    }
+    CHECK(smooth > 2000);
+    CHECK(meshZones == zones);
+    for (int k = 0; k < 3; ++k) {
+        CAPTURE(k);
+        CHECK(std::abs(mlo[k] - lo[k]) <= 8);
+        CHECK(std::abs(mhi[k] - hi[k]) <= 8);
     }
 }
 

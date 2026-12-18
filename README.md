@@ -67,12 +67,19 @@ Programmende stehen, wie im Original.
 | Taste R | Auflösung 320x200 (wie im Original) oder 1280x800; bleibt bis zum Programmende eingestellt |
 | Taste H | Himmel dunkler wie ein realer Himmel (Vorgabe, auf Wunsch) oder in den blassen Farben des Originals; bleibt bis zum Programmende eingestellt |
 | Taste F | Echtfarben (Vorgabe, auf Wunsch) oder 256 Farben wie im Original; bleibt bis zum Programmende eingestellt |
+| Taste M | verfeinerte Flugzeugmodelle (Vorgabe, auf Wunsch; bisher Albatros D. III) oder die Modelle des Originals |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
 
 Echtfarben (Abweichung auf Wunsch): Die Szene wird zusätzlich in 16,7 Mio. Farben gerechnet.
 Flächen werden je nach Sonnenstand heller oder dunkler, der Himmel ist ein stufenloser Verlauf,
 Boden und Landschaft gehen mit der Entfernung in Dunst über, der Schatten dunkelt den Boden ab statt
 ihn schwarz zu färben. Rahmen, Knöpfe, Text und Mauszeiger bleiben die Originalgrafik.
+
+Verfeinerte Modelle (Abweichung auf Wunsch, bisher Albatros D. III): Das Programm baut beim Laden
+aus dem Originalmodell ein Netz mit mehreren tausend Flächen. Der Rumpf wird rund, Tragflächen,
+Höhen- und Seitenleitwerk bekommen ein Profil, die Propellerhaube wird eine runde Spitze. Maße,
+Umrisse, Farben und Lackierung bleiben, Kreuze und Abzeichen liegen auf der neuen Oberfläche. In
+Echtfarben werden die runden Flächen weich schattiert.
 
 ROTATE gibt es im Original nicht; dafür ist das Textfeld schmaler und eine Zeile höher. In hoher
 Auflösung werden Himmel, Boden, Landschaft und Flugzeug 4-fach gerechnet; Rahmen, Knöpfe, Text und Mauszeiger
@@ -133,6 +140,8 @@ redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --drehung 88.74        
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --ohne-landschaft
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --original-himmel   (blasser Himmel des Originals)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --256-farben        (Farbnummern statt Echtfarben)
+redbaron.exe --render-screen flugzeuge bild.png "Albatros D. III" --original-modelle
+redbaron.exe --dump-model ALBA_D3                    (Modell als Text: Bauteile, Punkte, Flächen)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --welt 633.5 319.8 136.2 -2.3827 132.3 678.7
                  (Landschaftskamera: Auge x y z, Blickrichtung, Brennweite, Abstand zum Drehpunkt)
 redbaron.exe --help
