@@ -60,7 +60,7 @@ stehen, wie im Original.
 |---|---|
 | PREVIOUS / NEXT, Bild auf/ab | voriges / nächstes Flugzeug (im Kreis) |
 | BACK, Esc, Rechtsklick | zurück zur Auswahl der Seite (im Original heißt der Knopf CONTINUE und führt ins Hauptmenü) |
-| Pfeilraute | je Klick: Kamera kreist ein Stück (links/rechts) oder zoomt (hoch heran, runter weg) |
+| Pfeilraute | je Klick: Kamera kreist ein Stück um das Flugzeug (links/rechts) oder fährt nach oben/unten (im Original Zoom, auf Wunsch geändert) |
 | ROTATE, Taste A | Kamera kreist von selbst um das Flugzeug, erneut drücken hält an |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
 

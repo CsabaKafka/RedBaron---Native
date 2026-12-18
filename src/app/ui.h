@@ -59,7 +59,7 @@ public:
     // Anfangsansicht gibt es erst nach einem Neustart des Spiels. Daher gehoert sie zur Sitzung.
     struct AirplaneCamera {
         double heading = 0; // Drehung durch Pfeilraute und ROTATE, Bogenmass
-        int zoom = 0;       // Zoomschritte, positiv = weiter weg
+        int tilt = 0;       // Hoehenschritte der Pfeilraute, positiv = Kamera hoeher
     } airplaneCamera;
 
     void push(std::unique_ptr<Screen> s) { pending_ = std::move(s); }

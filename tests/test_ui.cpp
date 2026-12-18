@@ -291,10 +291,10 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     click(b, 27, 159); // links: zurueck
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) == first);
-    click(b, 35, 167); // runter: weiter weg
+    click(b, 35, 167); // runter: Kamera tiefer (Wunsch des Nutzers; im Original Zoom)
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) != first);
-    click(b, 35, 151); // hoch: wieder heran
+    click(b, 35, 151); // hoch: wieder zurueck
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) == first);
     b.input(mouse(Input::MouseDown, 43, 159)); // gedrueckt und daneben losgelassen: nichts

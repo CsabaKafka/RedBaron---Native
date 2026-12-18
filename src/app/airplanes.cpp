@@ -143,14 +143,16 @@ constexpr int kWrapWidth = kTextBox.x1 - 2 - kTextX + 1; // bis zum Innenrand
 constexpr int kSceneBottom = 139;
 // Pfeilraute (ps_006 bis ps_013, Fokker Eindecker): Jeder Klick auf links/rechts laesst die Kamera
 // um etwa 7,3 Grad um das Flugzeug kreisen (gemessen: 3 Klicks rechts = 7,1/13,8/21,9 Grad), die
-// Landschaft dreht mit. Hoch/runter zoomen: runter vergroessert den waagerechten Abstand um den
-// Faktor 1,21 (ps_011), die Augenhoehe bleibt. ANNAHME: hoch verkleinert ihn um denselben Faktor,
-// hoechstens 4 Schritte je Richtung; ausgeloest wird wie bei den Knoepfen beim Loslassen.
+// Landschaft dreht mit. Im Original zoomen hoch/runter (ps_011: runter vergroessert den Abstand um
+// den Faktor 1,21). Abweichung auf Wunsch des Nutzers: hoch/runter bewegen die Kamera wie in der
+// ersten Fassung auf einer Kreisbahn nach oben oder unten, sie blickt dabei weiter auf das
+// Flugzeug; der Horizont wandert mit. ANNAHME: je Klick derselbe Winkel wie links/rechts,
+// hoechstens 1 Schritt nach unten und 5 nach oben; ausgeloest wird wie bei den Knoepfen beim
+// Loslassen.
 // Belegt (Nutzer): Die Kamera bleibt auch beim erneuten Oeffnen von VIEW AIRPLANES stehen, die
 // Anfangsansicht gibt es nur nach dem Spielstart (App::airplaneCamera).
 constexpr double kStepAngle = 0.1274; // 7,3 Grad
-constexpr double kZoomFactor = 1.21;
-constexpr int kZoomSteps = 4;
+constexpr int kTiltMin = -1, kTiltMax = 5;
 
 // ANNAHME: Flugzeuge ohne ausgewertete Screenshots tragen die Farben der Spad 7.
 constexpr std::array<std::uint8_t, 6> kDefaultZones{99, 96, 99, 99, 98, 98};
@@ -180,7 +182,7 @@ public:
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
           fighters_(std::move(fighters)), data_(app.data), options_(opt), force_(force),
-          heading_(app.airplaneCamera.heading), zoom_(app.airplaneCamera.zoom), list_(std::move(entries)),
+          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), list_(std::move(entries)),
           fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
         // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
@@ -286,7 +288,7 @@ private:
     void show(int i) {
         current_ = i;
         // Belegt (Nutzer): Beim Blaettern behaelt das Original die Kameraposition (Drehung und
-        // Zoom) und den Hintergrund; die Anfangsansicht gibt es nur nach dem Spielstart.
+        // Hoehe) und den Hintergrund; die Anfangsansicht gibt es nur nach dem Spielstart.
         const Fighter& f = fighter();
         lines_ = wrapText(textFont_, entry().text, kWrapWidth);
         known_ = lookup(f.name);
@@ -323,8 +325,8 @@ private:
         switch (arrow) {
         case ArrowLeft: heading_ += kStepAngle; break;
         case ArrowRight: heading_ -= kStepAngle; break;
-        case ArrowUp: zoom_ = std::max(-kZoomSteps, zoom_ - 1); break;
-        case ArrowDown: zoom_ = std::min(kZoomSteps, zoom_ + 1); break;
+        case ArrowUp: tilt_ = std::min(kTiltMax, tilt_ + 1); break;
+        case ArrowDown: tilt_ = std::max(kTiltMin, tilt_ - 1); break;
         default: break;
         }
     }
@@ -373,7 +375,8 @@ private:
     // ps_005 (Nieuport 11) ermittelt, Mittelwert beider. Beide passen mit fast denselben Werten in
     // Modellradien: Das Original stellt die Kamera offenbar im Verhaeltnis zur Groesse auf.
     // Pfeilraute links/rechts und ROTATE lassen die Kamera um das Flugzeug kreisen, hoch/runter
-    // zoomen (siehe kStepAngle).
+    // heben oder senken sie (siehe kStepAngle). Die Projektionsmitte bleibt fest, die Augenhoehe
+    // waechst mit der Neigung, so bleibt das Flugzeug im Blick.
     GroundView camera() const {
         GroundView v;
         constexpr double pitch0 = 0.1639;
@@ -398,7 +401,9 @@ private:
             v.height = c[3];
             v.sun = {c[6], c[7], -1};
         }
-        v.distance *= std::pow(kZoomFactor, zoom_);
+        const double pitchBase = v.pitch;
+        v.pitch = pitchBase + tilt_ * kStepAngle;
+        v.height += v.distance * (std::tan(v.pitch) - std::tan(pitchBase));
         // Die Kamera kreist um das Flugzeug: Das Licht dreht sich mit (Schatten bleibt am Flugzeug).
         const double ca = std::cos(heading_), sa = std::sin(heading_);
         v.sun = {v.sun.x * ca - v.sun.y * sa, v.sun.x * sa + v.sun.y * ca, v.sun.z};
@@ -444,7 +449,7 @@ private:
     AirplaneOptions options_;
     AirForce force_;
     double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
-    int& zoom_;       // Zoomschritte, positiv = weiter weg
+    int& tilt_;       // Hoehenschritte, positiv = Kamera hoeher
     std::vector<ViewerEntry> list_;
     std::string fixedTitle_;
 

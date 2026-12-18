@@ -20,7 +20,7 @@ const char* const kUsage =
     "      --volume | --lose  --draht  --propeller <n>  --schaden <n>  --abzeichen <n>\n"
     "  --render-screen <menue|einzel|bilder|modelle|flugzeugwahl|flugzeuge|asse|ass> <Datei.png> [Name]\n"
     "      asse: [Name] = Listenplatz der Auswahl; ass: [Name] = Nummer in ACE.DAT\n"
-    "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken\n"
+    "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken (mehrfach erlaubt)\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
     "                     Brennweite Licht-x Licht-y>  (zum Abgleich mit Screenshots)\n";
 
@@ -127,7 +127,8 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         std::string first;
         Input mouse;
         mouse.type = Input::MouseMove;
-        bool moved = false, click = false;
+        bool moved = false;
+        int clicks = 0;
         AirplaneOptions planes;
         for (std::size_t i = 3; i < a.size(); ++i) {
             if (a[i] == "--maus" && i + 2 < a.size()) {
@@ -150,7 +151,7 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 planes.camera = c;
                 i += 8;
             } else if (a[i] == "--klick") {
-                click = true;
+                if (++clicks > 20) throw FormatError("--klick: höchstens 20 Mal");
             } else if (a[i].rfind("--", 0) == 0) {
                 throw FormatError("Unbekannte Option: " + a[i]);
             } else {
@@ -183,12 +184,13 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         else throw FormatError("Unbekannter Bildschirm: " + a[1]);
         app.applyChanges();
         if (moved) app.input(mouse);
-        if (click) { // Druecken und Loslassen
+        for (int k = 0; k < clicks && app.running(); ++k) { // Druecken und Loslassen
             mouse.button = 1;
             mouse.type = Input::MouseDown;
             app.input(mouse);
             mouse.type = Input::MouseUp;
             if (app.running()) app.input(mouse);
+            app.applyChanges();
         }
         if (!app.running()) throw FormatError("Der Klick hat das Programm beendet");
         Canvas c;
