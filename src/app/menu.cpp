@@ -34,7 +34,7 @@ struct Layout {
     std::vector<std::array<int, 3>> grooves; // x0, x1, y
     std::vector<Ornament> ornaments;
     std::vector<Button> buttons;
-    std::function<void(App&)> back; // Esc und rechte Maustaste
+    std::function<void(App&)> back; // Esc und rechte Maustaste; leer = nichts tun
 };
 
 class Menu : public Screen {
@@ -67,14 +67,29 @@ public:
             return;
         }
         if (message_) { // Hinweis mit beliebiger Taste oder Klick schliessen
-            if (in.type == Input::KeyDown || in.type == Input::MouseDown) message_ = false;
+            if (in.type == Input::KeyDown || in.type == Input::MouseDown) {
+                message_ = false;
+                pressed_ = -1; // das Loslassen dieses Klicks loest nichts aus
+                pressedRight_ = false;
+            }
             if (in.type != Input::MouseMove) return;
         }
-        if (in.type == Input::MouseMove || in.type == Input::MouseDown) {
+        if (in.type == Input::MouseMove || in.type == Input::MouseDown || in.type == Input::MouseUp) {
             // Bewusste Abweichung (Wunsch des Nutzers): Das Original hebt beim Darueberfahren nichts hervor.
             hot_ = buttonAt(mouseX_, mouseY_);
-            if (in.type == Input::MouseDown && in.button == 1 && hot_ >= 0) choose(app);
-            if (in.type == Input::MouseDown && in.button == 3) layout_.back(app);
+            // Wie im Original loest erst das Loslassen aus. ANNAHME: nur, wenn auf demselben Knopf
+            // gedrueckt und losgelassen wurde.
+            if (in.type == Input::MouseDown && in.button == 1) pressed_ = hot_;
+            if (in.type == Input::MouseDown && in.button == 3) pressedRight_ = true;
+            if (in.type == Input::MouseUp && in.button == 1) {
+                const bool same = pressed_ >= 0 && pressed_ == hot_;
+                pressed_ = -1;
+                if (same) choose(app);
+            }
+            if (in.type == Input::MouseUp && in.button == 3 && pressedRight_) {
+                pressedRight_ = false;
+                if (layout_.back) layout_.back(app);
+            }
         } else if (in.type == Input::KeyDown) {
             switch (in.key) {
             case Key::Up: move(0, -1); break;
@@ -85,7 +100,9 @@ public:
             case Key::Space:
                 if (hot_ >= 0) choose(app);
                 break;
-            case Key::Escape: layout_.back(app); break; // eine Ebene zurueck, s. docs/OFFEN.md
+            case Key::Escape: // eine Ebene zurueck, im Hauptmenue nichts (docs/OFFEN.md)
+                if (layout_.back) layout_.back(app);
+                break;
             case Key::F2: app.push(makeImageViewer(app)); break;
             default: break;
             }
@@ -161,7 +178,8 @@ private:
     Palette pal_;
     std::vector<Image> parts_;
     Image cursor_;
-    int hot_ = -1;
+    int hot_ = -1, pressed_ = -1; // pressed_: Knopf, auf dem die linke Taste gedrueckt wurde
+    bool pressedRight_ = false;
     bool message_ = false, mouseSeen_ = false;
     int mouseX_ = 0, mouseY_ = 0;
 };
@@ -187,7 +205,7 @@ std::unique_ptr<Screen> makeMainMenu(App& app) {
     l.buttons[1].action = [](App& a) { a.push(makeSingleMissionMenu(a)); };
     l.buttons[3].action = [](App& a) { a.push(makeModelViewer(a)); };
     l.buttons[6].action = [](App& a) { a.quit(); };
-    l.back = [](App& a) { a.quit(); };
+    // Esc und Rechtsklick tun im Hauptmenue nichts; beendet wird nur ueber QUIT.
     return std::make_unique<Menu>(app, std::move(l));
 }
 

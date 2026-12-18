@@ -45,6 +45,11 @@ Input mouse(Input::Type t, double x, double y, int button = 1) {
     i.button = button;
     return i;
 }
+// Linksklick: Druecken und Loslassen an derselben Stelle.
+void click(App& a, double x, double y) {
+    a.input(mouse(Input::MouseDown, x, y));
+    if (a.running()) a.input(mouse(Input::MouseUp, x, y));
+}
 Bytes shot(App& a) {
     Canvas c;
     a.draw(c);
@@ -114,17 +119,21 @@ TEST_CASE("Hauptmenue: Untermenue, Hinweis, Bildbetrachter auf F2, Flugzeuge, Be
     a.applyChanges();
     REQUIRE(a.drawsCursor());
     const auto menu = shot(a);
-    a.input(mouse(Input::MouseDown, 80, 66)); // FLY SINGLE MISSION
+    a.input(mouse(Input::MouseDown, 80, 66)); // FLY SINGLE MISSION: Druecken allein loest nichts aus
+    a.input(mouse(Input::MouseUp, 80, 86));   // Loslassen auf CAREER MENU auch nicht
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == menu);
+    click(a, 80, 66);
     const auto sub = shot(a);
     CHECK(sub != menu);
     a.input(mouse(Input::MouseMove, 90, 45)); // FLY A HISTORIC MISSION hervorgehoben
     const auto hot = shot(a);
     CHECK(hot != sub);
-    a.input(mouse(Input::MouseDown, 90, 45));
+    click(a, 90, 45);
     CHECK(shot(a) != hot); // Hinweis
     a.input(key(Key::Escape)); // schliesst nur den Hinweis
     CHECK(shot(a) == hot);
-    a.input(mouse(Input::MouseDown, 230, 170)); // RETURN TO MAIN
+    click(a, 230, 170); // RETURN TO MAIN
     a.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(a) == menu);
     // Tastatur im Untermenue: Leertaste loest aus wie Enter, Esc geht je eine Ebene zurueck.
@@ -153,12 +162,19 @@ TEST_CASE("Hauptmenue: Untermenue, Hinweis, Bildbetrachter auf F2, Flugzeuge, Be
     CHECK(shot(a).size() == 1280u * 800u); // Flugzeugbetrachter
     a.input(key(Key::Escape));
     REQUIRE(a.running());
-    a.input(key(Key::Escape)); // Esc im Hauptmenue beendet
-    CHECK_FALSE(a.running());
+    a.input(key(Key::Escape)); // Esc und Rechtsklick im Hauptmenue tun nichts
+    click(a, 200, 100);
+    a.input(mouse(Input::MouseDown, 200, 100, 3));
+    a.input(mouse(Input::MouseUp, 200, 100, 3));
+    REQUIRE(a.running());
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == menu);
     App b(game());
     b.push(makeMainMenu(b));
     b.applyChanges();
     b.input(mouse(Input::MouseDown, 80, 166)); // QUIT
+    CHECK(b.running());
+    b.input(mouse(Input::MouseUp, 80, 166));
     CHECK_FALSE(b.running());
 }
 

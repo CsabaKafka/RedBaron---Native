@@ -146,10 +146,12 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         else throw FormatError("Unbekannter Bildschirm: " + a[1]);
         app.applyChanges();
         if (moved) app.input(mouse);
-        if (click) {
-            mouse.type = Input::MouseDown;
+        if (click) { // Druecken und Loslassen
             mouse.button = 1;
+            mouse.type = Input::MouseDown;
             app.input(mouse);
+            mouse.type = Input::MouseUp;
+            if (app.running()) app.input(mouse);
         }
         if (!app.running()) throw FormatError("Der Klick hat das Programm beendet");
         Canvas c;

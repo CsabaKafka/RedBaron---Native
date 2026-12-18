@@ -33,15 +33,15 @@ Daneben liegt `redbaron.ini`:
 
 ### Menü
 Nachbau des Originalmenüs. Pfeiltasten wählen einen Knopf, Enter oder Leertaste lösen ihn aus,
-ebenso ein Linksklick. Anders als im Original wird auch der Knopf unter dem Mauszeiger
-hervorgehoben. Esc und Rechtsklick gehen eine Ebene zurück (im Original springt Esc direkt ins
-Hauptmenü).
+ebenso ein Linksklick (beim Loslassen der Taste). Anders als im Original wird auch der Knopf unter
+dem Mauszeiger hervorgehoben. Esc und Rechtsklick gehen eine Ebene zurück (im Original springt Esc
+direkt ins Hauptmenü); im Hauptmenü tun sie nichts.
 
 | Knopf oder Taste | Wirkung |
 |---|---|
 | FLY SINGLE MISSION | Untermenü, darin RETURN TO MAIN zurück |
 | VIEW AIRPLANES | Flugzeugbetrachter |
-| QUIT, Esc im Hauptmenü | Programm beenden |
+| QUIT | Programm beenden |
 | F2 | Bildbetrachter |
 | alle anderen Knöpfe | Hinweis „Kommt in einer späteren Stufe“ |
 
