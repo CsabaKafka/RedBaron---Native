@@ -30,8 +30,15 @@ void drawGroove(Framebuffer& fb, int x0, int x1, int y);
 void drawTitlePlate(Framebuffer& fb, const Font& font, std::string_view text, int x, int top);
 // Praegeschrift der Titel: Schrift 208, darueber Licht 227, darunter Schatten 235; Text links oben bei (x, y).
 void drawEmbossedTitle(Framebuffer& fb, const Font& font, std::string_view text, int x, int y);
-// Knopf; hot = Mauszeiger darueber.
-void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_view text, bool hot);
+// Knopf; hot = Mauszeiger darueber. sideInset > 0: breiter Knopf wie im Dialog VIEW WHOSE AIRPLANES?
+// (ps_015), das Schriftfeld liegt um sideInset weiter innen, daneben Flaeche 228 fuer Hoheitszeichen.
+void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_view text, bool hot,
+                int sideInset = 0);
+// Dialogtafel wie in ps_015: Rahmen wie drawPanel, Flaeche einfarbig 228.
+void drawDialogPanel(Framebuffer& fb, const Box& b);
+// Dialogtitel wie in ps_015: Schrift fett (jede Glyphe zweimal, um 1 Pixel versetzt, Vorschub + 1),
+// Oberkanten 234, Schrift 231, Schatten darunter 225. Nur ASCII. Text links oben bei (x, y).
+void drawDialogTitle(Framebuffer& fb, const Font& font, std::string_view text, int x, int y);
 // Bild mit Farbindex 0 als durchsichtig, wahlweise waagerecht gespiegelt.
 void drawSprite(Framebuffer& fb, const Image& im, int x, int y, bool mirror = false);
 

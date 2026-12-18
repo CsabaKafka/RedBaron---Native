@@ -103,30 +103,38 @@ void drawEmbossedTitle(Framebuffer& fb, const Font& font, std::string_view text,
         }
 }
 
-void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_view text, bool hot) {
+void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_view text, bool hot, int sideInset) {
     drawRing(fb, b, 224, 236, 234);
     drawRing(fb, inset(b, 1), 226, 233, 232);
     drawRing(fb, inset(b, 2), 228, 228, 228);
+    // Schriftfeld; bei sideInset > 0 bleibt links und rechts davon Flaeche 228 (ps_015).
+    const Box field{b.x0 + 3 + sideInset, b.y0 + 3, b.x1 - 3 - sideInset, b.y1 - 3};
+    if (sideInset > 0) {
+        fb.fillRect(b.x0 + 3, b.y0 + 3, sideInset, b.y1 - b.y0 - 5, 228);
+        fb.fillRect(field.x1 + 1, b.y0 + 3, sideInset, b.y1 - b.y0 - 5, 228);
+    }
     std::uint8_t face = 249;
     if (hot) {
-        drawRing(fb, inset(b, 3), 243, 243, 243);
-        const Box r = inset(b, 4);
+        drawRing(fb, field, 243, 243, 243);
+        const Box r = inset(field, 1);
         drawRing(fb, r, 244, 250, 244);
         fb.put(r.x0, r.y1, 244);
         fb.put(r.x1, r.y1, 244);
         face = 247;
     } else {
-        drawRing(fb, inset(b, 3), 254, 245, 245);
-        drawRing(fb, inset(b, 4), 251, 247, 247);
+        drawRing(fb, field, 254, 245, 245);
+        drawRing(fb, inset(field, 1), 251, 247, 247);
     }
-    const Box inner = inset(b, 5);
+    const Box inner = inset(field, 2);
     fb.fillRect(inner.x0, inner.y0, inner.x1 - inner.x0 + 1, inner.y1 - inner.y0 + 1, face);
 
     // Praegeschrift: Licht 243 ueber der Schrift, Kante 252 unten, Flaeche 246. Mit Mauszeiger
     // darueber steht sie eine Zeile hoeher. Unterlaengen ragen in die Rahmenlinie (Farbe 250).
+    // Waagerechte Lage: x0 + (Knopfbreite - Textbreite + 2) / 2, abgerundet. Belegt durch alle
+    // Knoepfe der Screenshots, auch bei ungerader Knopfbreite ("Royal Flying Corps", ps_015).
     const Framebuffer m = textMask(font, text);
     const int lift = hot ? 1 : 0;
-    const int tx = b.x0 + (b.x1 - b.x0 + 1) / 2 - (m.width - 1) / 2, ty = b.y0 + 3 - lift;
+    const int tx = b.x0 + (b.x1 - b.x0 + 1 - m.width + 2) / 2, ty = b.y0 + 3 - lift;
     const Box clip{inner.x0, inner.y0 - lift, inner.x1, inner.y1};
     for (int yy = -1; yy < m.height; ++yy)
         for (int xx = 0; xx < m.width; ++xx) {
@@ -138,6 +146,35 @@ void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_vie
             } else if (cur && Y == clip.y1 + 1 && X >= clip.x0 && X <= clip.x1) {
                 fb.put(X, Y, 250);
             }
+        }
+}
+
+void drawDialogPanel(Framebuffer& fb, const Box& b) {
+    drawRing(fb, b, 224, 232, 232);
+    drawRing(fb, inset(b, 1), 228, 228, 228);
+    drawRing(fb, inset(b, 2), 234, 224, 224);
+    fb.put(b.x0 + 2, b.y0 + 2, 224);
+    fb.put(b.x1 - 2, b.y0 + 2, 224);
+    const Box in = inset(b, 3);
+    fb.fillRect(in.x0, in.y0, in.x1 - in.x0 + 1, in.y1 - in.y0 + 1, 228);
+}
+
+void drawDialogTitle(Framebuffer& fb, const Font& font, std::string_view text, int x, int y) {
+    int w = 1;
+    for (char ch : text) w += textWidth(font, std::string_view(&ch, 1)) + 1;
+    Framebuffer m(w, std::max(1, font.height));
+    int cx = 0;
+    for (char ch : text) {
+        const std::string_view one(&ch, 1);
+        drawText(m, font, one, cx, 0, 1);
+        drawText(m, font, one, cx + 1, 0, 1);
+        cx += textWidth(font, one) + 1;
+    }
+    for (int yy = 0; yy <= m.height; ++yy)
+        for (int xx = 0; xx < m.width; ++xx) {
+            const bool cur = ink(m, xx, yy), above = ink(m, xx, yy - 1);
+            if (cur) fb.put(x + xx, y + yy, above ? 231 : 234);
+            else if (above) fb.put(x + xx, y + yy, 225);
         }
 }
 

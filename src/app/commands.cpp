@@ -18,7 +18,7 @@ const char* const kUsage =
     "  --render-model <Name> <Datei.png>     Modell zeichnen, dazu optional:\n"
     "      --detail <n>  --yaw <Grad>  --pitch <Grad>  --abstand <Radien>\n"
     "      --volume | --lose  --draht  --propeller <n>  --schaden <n>  --abzeichen <n>\n"
-    "  --render-screen <menue|einzel|bilder|modelle|flugzeuge> <Datei.png> [Name]\n"
+    "  --render-screen <menue|einzel|bilder|modelle|flugzeugwahl|flugzeuge> <Datei.png> [Name]\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
     "                     Brennweite Licht-x Licht-y>  (zum Abgleich mit Screenshots)\n";
@@ -160,6 +160,7 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         else if (a[1] == "einzel") app.push(makeSingleMissionMenu(app));
         else if (a[1] == "bilder") app.push(makeImageViewer(app, first));
         else if (a[1] == "modelle") app.push(makeModelViewer(app, first));
+        else if (a[1] == "flugzeugwahl") app.push(makeAirplaneChooser(app));
         else if (a[1] == "flugzeuge") {
             planes.first = first;
             app.push(makeAirplaneViewer(app, planes));

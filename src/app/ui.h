@@ -55,6 +55,13 @@ public:
     Font menuFont; // FONT2.FNT
     Font smallFont; // FONT3.FNT
 
+    // Kamera von VIEW AIRPLANES. Belegt (Nutzer): Das Original behaelt sie beim Blaettern, die
+    // Anfangsansicht gibt es erst nach einem Neustart des Spiels. Daher gehoert sie zur Sitzung.
+    struct AirplaneCamera {
+        double heading = 0; // Drehung durch Pfeilraute und ROTATE, Bogenmass
+        int zoom = 0;       // Zoomschritte, positiv = weiter weg
+    } airplaneCamera;
+
     void push(std::unique_ptr<Screen> s) { pending_ = std::move(s); }
     void pop() { popRequested_ = true; }
     void quit() { stack_.clear(); pending_.reset(); popRequested_ = false; quit_ = true; }
@@ -86,10 +93,14 @@ std::unique_ptr<Screen> makeMainMenu(App& app);
 std::unique_ptr<Screen> makeSingleMissionMenu(App& app);
 std::unique_ptr<Screen> makeImageViewer(App& app, const std::string& first = {});
 std::unique_ptr<Screen> makeModelViewer(App& app, const std::string& first = {});
-// VIEW AIRPLANES wie im Original; first = Name aus FIGHTER.DAT, z. B. "Spad 7".
+// VIEW AIRPLANES wie im Original: zuerst der Dialog VIEW WHOSE AIRPLANES? (ps_015).
+std::unique_ptr<Screen> makeAirplaneChooser(App& app);
+enum class AirForce { Central, Allied }; // German Air Service, Royal Flying Corps
+// Flugzeuge einer Seite; first = Name aus FIGHTER.DAT, z. B. "Spad 7", waehlt auch die Seite.
 std::unique_ptr<Screen> makeAirplaneViewer(App& app, const std::string& first = {});
 // Zum Abgleich mit Screenshots: Lackierzonen und Kamera vorgeben.
 struct AirplaneOptions {
+    AirForce force = AirForce::Central; // gilt nur ohne first
     std::string first;
     std::optional<std::array<std::uint8_t, 6>> zones;
     // Drehung, Abstand, seitlich, Augenhoehe (Modellradien), Neigung, Brennweite, Licht x, Licht y

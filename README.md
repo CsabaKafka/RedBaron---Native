@@ -48,9 +48,12 @@ direkt ins Hauptmenü); im Hauptmenü tun sie nichts.
 | alle anderen Knöpfe | Hinweis „Kommt in einer späteren Stufe“ |
 
 ### VIEW AIRPLANES
-Nachbau der Originalansicht: Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT,
-das Flugzeug steht auf dem Boden. Der Rahmen gleicht dem Screenshot pixelgenau, die Szene ist
-angenähert (einfarbiger Boden, Kamera nach Augenmaß).
+Nachbau der Originalansicht. Zuerst fragt der Dialog VIEW WHOSE AIRPLANES? nach der Seite
+(German Air Service, Royal Flying Corps; Famous Aces zeigt vorerst einen Hinweis, CANCEL führt
+zurück). Danach Name, Hoheitszeichen und Beschreibung aus FIGHTER.DAT und FTEXT.DAT, das Flugzeug
+steht auf dem Boden. Dialog und Rahmen gleichen den Screenshots pixelgenau, die Szene ist
+angenähert (einfarbiger Boden, Kamera nach Augenmaß). Die Kamera bleibt bis zum Programmende
+stehen, wie im Original.
 
 | Eingabe | Wirkung |
 |---|---|
@@ -106,6 +109,7 @@ redbaron.exe --render-model FOKDR1 bild.png
 redbaron.exe --render-model ALBA_D3 bild.png --yaw 150 --pitch 30 --detail 4 --schaden 1
 redbaron.exe --render-screen menue bild.png --maus 100 106
 redbaron.exe --render-screen einzel bild.png --maus 200 125 --klick
+redbaron.exe --render-screen flugzeugwahl bild.png --maus 150 78
 redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I"
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --zonen 99 96 99 99 98 98 --kamera 0.706 1.56 -0.01 0.32 0.164 148.6 0.126 -0.177
 redbaron.exe --help

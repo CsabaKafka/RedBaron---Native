@@ -159,7 +159,7 @@ TEST_CASE("Hauptmenue: Untermenue, Hinweis, Bildbetrachter auf F2, Flugzeuge, F3
     // Tastatur: erste Pfeiltaste waehlt DOGFIGHT, dann drei nach unten auf VIEW AIRPLANES.
     for (int i = 0; i < 4; ++i) a.input(key(Key::Down));
     a.input(key(Key::Enter));
-    const auto airplanes = shot(a); // VIEW AIRPLANES wie im Original
+    const auto airplanes = shot(a); // VIEW AIRPLANES: Dialog VIEW WHOSE AIRPLANES?
     CHECK(airplanes.size() == 320u * 200u);
     CHECK(airplanes != menu);
     CHECK(a.drawsCursor());
@@ -256,19 +256,20 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     App b(game());
     b.push(makeMainMenu(b));
     b.applyChanges();
-    click(b, 80, 106); // VIEW AIRPLANES
+    click(b, 80, 106);  // VIEW AIRPLANES
+    click(b, 150, 78);  // German Air Service
     REQUIRE(b.running());
     b.input(mouse(Input::MouseLeave, 0, 0));
     const auto first = shot(b);
 
-    // Alle Flugzeuge lassen sich zeigen, NEXT laeuft am Ende wieder auf das erste.
+    // Alle 10 deutschen Flugzeuge lassen sich zeigen, NEXT laeuft am Ende wieder auf das erste.
     std::set<Bytes> seen{first};
-    for (int i = 0; i < 21; ++i) {
+    for (int i = 0; i < 9; ++i) {
         click(b, 160, 186); // NEXT
         b.input(mouse(Input::MouseLeave, 0, 0));
         seen.insert(shot(b));
     }
-    CHECK(seen.size() == 22u);
+    CHECK(seen.size() == 10u);
     click(b, 160, 186);
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) == first);
@@ -350,6 +351,125 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     b.input(key(Key::Escape));
     b.input(mouse(Input::MouseLeave, 0, 0));
     CHECK(shot(b) == shot(c));
+}
+
+TEST_CASE("VIEW WHOSE AIRPLANES?: Seiten, CANCEL, Famous Aces, Kamera bleibt in der Sitzung") {
+    using P = std::pair<double, double>;
+    auto fresh = [](const char* plane, int rightClicks) {
+        App c(game());
+        c.push(makeAirplaneViewer(c, plane));
+        c.applyChanges();
+        for (int i = 0; i < rightClicks; ++i) click(c, 43, 159);
+        c.input(mouse(Input::MouseLeave, 0, 0));
+        return shot(c);
+    };
+    App a(game());
+    a.push(makeMainMenu(a));
+    a.applyChanges();
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    const auto menu = shot(a);
+    click(a, 80, 106);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    const auto dialog = shot(a);
+    CHECK(dialog != menu);
+    CHECK(a.drawsCursor());
+    click(a, 149, 140); // CANCEL
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == menu);
+    click(a, 80, 106);
+    a.input(mouse(Input::MouseDown, 20, 20, 3)); // Rechtsklick wie CANCEL
+    a.input(mouse(Input::MouseUp, 20, 20, 3));
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == menu);
+
+    // Famous Aces: Hinweis, eine Taste schliesst ihn.
+    click(a, 80, 106);
+    click(a, 150, 120);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) != dialog);
+    a.input(key(Key::Space));
+    CHECK(shot(a) == dialog);
+
+    // Tastatur: Knoepfe reihum, der Mauszeiger folgt; Royal Flying Corps beginnt mit der Morane.
+    a.input(key(Key::Down));
+    CHECK(a.takeMouseWarp() == P{152.5, 78.5});
+    a.input(key(Key::Up));
+    CHECK(a.takeMouseWarp() == P{149.5, 140.5});
+    a.input(key(Key::Down));
+    a.input(key(Key::Down));
+    CHECK(a.takeMouseWarp() == P{152.5, 99.5});
+    a.input(key(Key::Enter));
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == fresh("Morane Bullet", 0));
+    std::set<Bytes> seen;
+    for (int i = 0; i < 12; ++i) {
+        seen.insert(shot(a));
+        a.input(key(Key::PageDown));
+    }
+    CHECK(seen.size() == 12u);
+
+    // Die Kamera bleibt nach CONTINUE erhalten (Angabe des Nutzers: Anfangsansicht nur nach Neustart).
+    click(a, 43, 159); // rechts
+    click(a, 264, 186); // CONTINUE
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == menu);
+    click(a, 80, 106);
+    click(a, 150, 78); // German Air Service beginnt mit der Fokker Eindecker (ps_016 = ps_006)
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) != fresh("Fokker Eindecker", 0));
+    CHECK(shot(a) == fresh("Fokker Eindecker", 1));
+}
+
+namespace {
+// Abweichende Pixel eines Screenshots; skip: Pixel, die nicht verglichen werden.
+template <class Skip>
+std::pair<int, int> compareShot(const char* name, const Canvas& c, Skip skip) {
+    const auto file = std::filesystem::path(RB_REFERENCE_DIR) / name;
+    if (!std::filesystem::exists(file)) return {-2, 0};
+    SDL_Surface* png = SDL_LoadPNG(file.string().c_str());
+    REQUIRE_MESSAGE(png, SDL_GetError());
+    int wrong = -1, compared = 0;
+    if (png->format == SDL_PIXELFORMAT_INDEX8 && png->w == 320 && png->h == 200) {
+        wrong = 0;
+        for (int y = 0; y < 200; ++y)
+            for (int x = 0; x < 320; ++x) {
+                if (skip(x, y)) continue;
+                ++compared;
+                wrong += static_cast<const Uint8*>(png->pixels)[y * png->pitch + x] != c.fb.px[c.fb.index(x, y)];
+            }
+    }
+    SDL_DestroySurface(png);
+    return {wrong, compared};
+}
+} // namespace
+
+TEST_CASE("VIEW WHOSE AIRPLANES?: gleicht ps_015 pixelgenau, German Air Service ps_016") {
+    App a(game());
+    a.push(makeMainMenu(a));
+    a.applyChanges();
+    click(a, 80, 106);
+    a.input(mouse(Input::MouseMove, 0.5, 199.5)); // Mauszeiger wie im Screenshot
+    Canvas c;
+    a.draw(c);
+    const auto [wrong, compared] = compareShot("ps_015.png", c, [](int, int) { return false; });
+    if (wrong == -2) MESSAGE("Uebersprungen, fehlt: ps_015.png");
+    else CHECK(wrong == 0);
+
+    // Nach German Air Service: Rahmen wie ps_016 (gleich ps_006). Ausgenommen sind die Szene, das
+    // geaenderte Textfeld und CONTINUE, unter dem im Screenshot der Mauszeiger steht (das Original
+    // hebt nicht hervor).
+    click(a, 150, 78);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    Canvas d;
+    a.draw(d);
+    const auto [wrong2, compared2] = compareShot("ps_016.png", d, [](int x, int y) {
+        return (y >= 50 && y < 140) || (y >= 141 && y <= 175 && x >= 60) || (x >= 219 && x <= 310 && y >= 178 && y <= 195);
+    });
+    if (wrong2 == -2) MESSAGE("Uebersprungen, fehlt: ps_016.png");
+    else {
+        CHECK(compared2 > 24000);
+        CHECK(wrong2 == 0);
+    }
 }
 
 // Rahmen von VIEW AIRPLANES gegen ps_004 (Spad 7), ps_005 (Nieuport 11) und die Fokker Eindecker. Die Szene ist nur
