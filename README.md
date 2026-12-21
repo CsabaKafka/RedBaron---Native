@@ -20,7 +20,7 @@ This project contains **no game data**. At runtime it reads the original files f
 | Stage | Scope | Status |
 |---|---|---|
 | 1 | Reading game data, images, fonts, main menu, 3D model viewer | ✅ done |
-| 2 | Additional menu for graphics configuration and settings | 🔧 in progress |
+| 2 | Additional menu for graphics configuration and settings | ✅ done |
 | 3 | Flying, cockpit, terrain | ⏳ planned |
 | 4 | Air combat, AI, damage | ⏳ planned |
 | 5 | Career, missions, mission recorder, Mission Builder | ⏳ planned |

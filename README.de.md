@@ -1,8 +1,10 @@
-# Red Baron Native – Stufe 1
+# Red Baron Native – Stufe 2
 
 Private Neuimplementierung von Red Baron (Dynamix, 1990) für Windows 11, ohne DOSBox.
 Stufe 1 enthält das Hauptmenü (nach Screenshots des Originals nachgebaut), einen Bildbetrachter und einen 3D-Betrachter für die
-34 Flugzeugmodelle. Geflogen wird erst in einer späteren Stufe.
+34 Flugzeugmodelle. Stufe 2 ergänzt das Menü GRAPHICS OPTIONS (Taste G) mit hoher Auflösung, Echtfarben,
+dunklerem Himmel und verfeinerten Modellen; die Einstellungen werden gespeichert. Geflogen wird erst in
+Stufe 3.
 
 Das Programm braucht die Originaldateien der GOG-Version. Es liest sie nur und ändert nichts.
 
