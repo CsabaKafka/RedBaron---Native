@@ -347,11 +347,8 @@ public:
             case Key::PageUp: choose(Previous, app); break;
             case Key::PageDown: choose(Next, app); break;
             case Key::Char:
+                // Darstellung (Aufloesung, Himmel, Farben, Modelle): Menue GRAPHICS OPTIONS, Taste G.
                 if (in.ch == 'A') choose(Rotate, app); // wie im eigenen 3D-Betrachter
-                if (in.ch == 'R') high_ = !high_;     // Aufloesung, wie im eigenen 3D-Betrachter
-                if (in.ch == 'H') originalSky_ = !originalSky_; // Himmel wie im Original
-                if (in.ch == 'F') trueColor_ = !trueColor_;     // Echtfarben oder 256 Farben
-                if (in.ch == 'M') detailed_ = !detailed_;       // verfeinerte Modelle oder Original
                 break;
             default: break;
             }
@@ -604,10 +601,10 @@ private:
     Scene scene_;
     double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
     double& tilt_;    // Neigung durch den Nutzer, Bogenmass, positiv = Kamera hoeher
-    bool& high_;      // hohe Aufloesung, gehoert zur Sitzung (App::airplaneHighRes)
-    bool& originalSky_; // Himmelsfarben des Originals statt darkenSky (App::originalSky)
-    bool& trueColor_;   // Echtfarben (App::trueColor)
-    bool& detailed_;    // verfeinerte Modelle (App::detailedModels)
+    const bool& high_;      // hohe Aufloesung, gehoert zur Sitzung (App::airplaneHighRes)
+    const bool& originalSky_; // Himmelsfarben des Originals statt darkenSky (App::originalSky)
+    const bool& trueColor_;   // Echtfarben (App::trueColor)
+    const bool& detailed_;    // verfeinerte Modelle (App::detailedModels)
     std::vector<Model> landObjects_;
     std::vector<WorldObject> landWorld_;
     mutable Landscape landscape_;

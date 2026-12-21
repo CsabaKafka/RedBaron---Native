@@ -43,6 +43,7 @@ add_library(rb_ui STATIC
   src/app/airplanes.cpp
   src/app/commands.cpp
   src/app/config.cpp
+  src/app/graphics.cpp
   src/app/imageviewer.cpp
   src/app/menu.cpp
   src/app/modelviewer.cpp

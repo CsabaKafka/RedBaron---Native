@@ -56,6 +56,7 @@ double spow(double v, double e) { return v < 0 ? -std::pow(-v, e) : std::pow(v, 
 
 struct Builder {
     Mesh m;
+    std::function<bool(Vec3)> flatAt; // gesetzt: grid schattiert Flaechen mit diesem Mittelpunkt flach
 
     std::uint32_t add(Vec3 p) {
         m.pos.push_back(p);
@@ -91,7 +92,8 @@ struct Builder {
                 std::vector<std::uint32_t> v{g[r][c], g[r][c1], g[r + 1][c1], g[r + 1][c]};
                 Vec3 centre;
                 for (auto i : v) centre = centre + m.pos[i] * 0.25;
-                face(std::move(v), hint(centre, r, c), style(centre), true);
+                const bool smooth = !flatAt || !flatAt(centre);
+                face(std::move(v), hint(centre, r, c), style(centre), smooth);
             }
         }
     }
@@ -104,8 +106,13 @@ struct Builder {
 
 // --- Rumpf ---------------------------------------------------------------------------------------
 
+using Point2 = std::pair<double, double>; // x, z eines Rumpfschnitts
+
 struct Station {
     double y = 0, w = 0, top = 0, bot = 0;
+    // Kastenrumpf: Umriss des Schnitts als Ring (x, z), gleich viele Ecken in jeder Station, Ecke k in
+    // Richtung 2*pi*k/n von der Achse (0, zc) aus, 0 = oben, dann nach rechts. Leer = Superellipse.
+    std::vector<Point2> ring;
     double zc() const { return (top + bot) / 2; }
     double hz() const { return (top - bot) / 2; }
 };
@@ -120,7 +127,12 @@ struct Profile {
             if (y <= st[i].y && y >= st[i + 1].y) {
                 const Station &a = st[i], &b = st[i + 1];
                 const double t = a.y == b.y ? 0 : (a.y - y) / (a.y - b.y);
-                return {y, a.w + t * (b.w - a.w), a.top + t * (b.top - a.top), a.bot + t * (b.bot - a.bot)};
+                Station s{y, a.w + t * (b.w - a.w), a.top + t * (b.top - a.top), a.bot + t * (b.bot - a.bot), {}};
+                if (a.ring.size() == b.ring.size())
+                    for (std::size_t k = 0; k < a.ring.size(); ++k)
+                        s.ring.push_back({a.ring[k].first + t * (b.ring[k].first - a.ring[k].first),
+                                          a.ring[k].second + t * (b.ring[k].second - a.ring[k].second)});
+                return s;
             }
         return st.back();
     }
@@ -130,21 +142,96 @@ Vec3 ringPoint(const Station& s, double theta) {
     return {s.w * spow(std::sin(theta), 2 / kRoundness), s.y, s.zc() + s.hz() * spow(std::cos(theta), 2 / kRoundness)};
 }
 
-// Punkt der runden Oberflaeche in Richtung des Originalpunkts p, von der Rumpfachse aus.
+// Abstand vom Punkt (cx, cz) in Richtung (dx, dz) (Laenge 1) bis zum Rand des Rings; -1 ohne Treffer.
+double rayRing(const std::vector<Point2>& ring, double cx, double cz, double dx, double dz) {
+    double best = -1;
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        const auto [ax, az] = ring[i];
+        const auto [bx, bz] = ring[(i + 1) % ring.size()];
+        const double ex = bx - ax, ez = bz - az, den = dx * ez - dz * ex;
+        if (std::abs(den) < 1e-12) continue;
+        const double t = ((ax - cx) * ez - (az - cz) * ex) / den, u = ((ax - cx) * dz - (az - cz) * dx) / den;
+        if (t >= 0 && u >= -1e-9 && u <= 1 + 1e-9 && t > best) best = t;
+    }
+    return best;
+}
+
+// Punkt der neuen Rumpfoberflaeche in Richtung des Originalpunkts p, von der Rumpfachse aus.
 Vec3 onFuselage(const Profile& pr, Vec3 p, double lift) {
     const Station s = pr.at(p.y);
     const double dx = p.x, dz = p.z - s.zc();
     if (s.w < 0.5 || s.hz() < 0.5 || (std::abs(dx) < 1e-9 && std::abs(dz) < 1e-9)) return p;
-    const double r = std::pow(std::pow(std::abs(dx / s.w), kRoundness) + std::pow(std::abs(dz / s.hz()), kRoundness), -1 / kRoundness);
     const Vec3 d = normalized({dx, 0, dz});
+    if (!s.ring.empty()) {
+        const double t = rayRing(s.ring, 0, s.zc(), d.x, d.z);
+        if (t < 0) return p;
+        return {d.x * (t + lift), p.y, s.zc() + d.z * (t + lift)};
+    }
+    const double r = std::pow(std::pow(std::abs(dx / s.w), kRoundness) + std::pow(std::abs(dz / s.hz()), kRoundness), -1 / kRoundness);
     return {dx * r + d.x * lift, p.y, s.zc() + dz * r + d.z * lift};
 }
 
-// Seitenwand des runden Rumpfs in der Hoehe z (side +1 rechts, -1 links).
+// Seitenwand des Rumpfs in der Hoehe z (side +1 rechts, -1 links).
 Vec3 fuselageSide(const Profile& pr, double y, double z, double side) {
     const Station s = pr.at(y);
+    if (!s.ring.empty()) {
+        double x = 0;
+        for (std::size_t i = 0; i < s.ring.size(); ++i) {
+            const auto [ax, az] = s.ring[i];
+            const auto [bx, bz] = s.ring[(i + 1) % s.ring.size()];
+            if ((az - z) * (bz - z) > 0 || az == bz) continue;
+            x = std::max(x, side * (ax + (bx - ax) * (z - az) / (bz - az)));
+        }
+        return {side * x, y, z};
+    }
     const double dz = std::min(1.0, std::abs(z - s.zc()) / std::max(s.hz(), 1e-6));
     return {side * s.w * std::pow(1 - std::pow(dz, kRoundness), 1 / kRoundness), y, z};
+}
+
+// Ring einer Superellipse (runde Motorhaube vor einem Kastenrumpf), Ecken wie bei Station::ring.
+std::vector<Point2> roundRing(const Station& s, int n) {
+    std::vector<Point2> r;
+    for (int k = 0; k < n; ++k) {
+        const double th = 2 * kPi * k / n, sx = std::sin(th), cz = std::cos(th);
+        double d = 0;
+        if (s.w >= 0.5 && s.hz() >= 0.5)
+            d = std::pow(std::pow(std::abs(sx / s.w), kRoundness) + std::pow(std::abs(cz / s.hz()), kRoundness), -1 / kRoundness);
+        r.push_back({sx * d, s.zc() + cz * d});
+    }
+    return r;
+}
+
+// Ring aus dem Schnitt des Originals: konvexe Huelle der Schnittpunkte (beidseitig gespiegelt, die
+// Modelle sind symmetrisch), abgetastet in n Richtungen von (0, zc).
+std::vector<Point2> polygonRing(std::vector<Point2> pts, double zc, int n) {
+    const std::size_t m = pts.size();
+    for (std::size_t i = 0; i < m; ++i) pts.push_back({-pts[i].first, pts[i].second});
+    std::sort(pts.begin(), pts.end());
+    pts.erase(std::unique(pts.begin(), pts.end()), pts.end());
+    if (pts.size() < 3) return {};
+    auto cross = [](Point2 o, Point2 a, Point2 b) {
+        return (a.first - o.first) * (b.second - o.second) - (a.second - o.second) * (b.first - o.first);
+    };
+    std::vector<Point2> h(2 * pts.size());
+    std::size_t k = 0;
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        while (k >= 2 && cross(h[k - 2], h[k - 1], pts[i]) <= 0) --k;
+        h[k++] = pts[i];
+    }
+    for (std::size_t i = pts.size() - 1, t = k + 1; i > 0; --i) {
+        while (k >= t && cross(h[k - 2], h[k - 1], pts[i - 1]) <= 0) --k;
+        h[k++] = pts[i - 1];
+    }
+    h.resize(k - 1);
+    if (h.size() < 3) return {};
+    std::vector<Point2> r;
+    for (int j = 0; j < n; ++j) {
+        const double th = 2 * kPi * j / n, dx = std::sin(th), dz = std::cos(th);
+        const double t = rayRing(h, 0, zc, dx, dz);
+        if (t < 0) return {};
+        r.push_back({dx * t, zc + dz * t});
+    }
+    return r;
 }
 
 bool insidePolygon2(const std::vector<std::pair<double, double>>& poly, double x, double y, double tol) {
@@ -537,15 +624,20 @@ void addDecal(Builder& b, const std::vector<Vec3>& poly, const Part& part, const
 } // namespace
 
 std::optional<Mesh> remodel(const std::string& name, const Model& m, bool force) {
-    // Verfeinert werden die deutschen Flugzeuge (Wunsch des Nutzers), die uebrigen bleiben wie im Original.
-    static const char* const kDetailedModels[] = {"FOKE3", "HALBD2", "ALBA_D2", "ALBA_D3", "ALBA_D5",
-                                                  "PFALZ", "FOKDR1", "FOKD7", "SIEMENS", "FOKD8"};
+    // Verfeinert werden vorerst nur Albatros D. II und D. III (Wunsch des Nutzers, 21.12.2026: die
+    // uebrigen zeigen wieder das Original und kommen einzeln nacheinander hinzu). Die Regeln fuer die
+    // anderen deutschen Flugzeuge bleiben erhalten; --dump-model baut jedes Modell mit force um.
+    static const char* const kDetailedModels[] = {"ALBA_D2", "ALBA_D3"};
     // ANNAHME (Vorbild, nicht aus den Daten): Fokker Dr. I, D. VII und D. VIII hatten freitragende
     // Flaechen ohne Spanndraehte.
     static const char* const kCantilever[] = {"FOKDR1", "FOKD7", "FOKD8"};
-    bool known = force, cantilever = false;
+    // Kastenrumpf (Hinweis des Nutzers: Fokker Eindecker und Dr. I hatten keinen runden Rumpf): Hinter
+    // der Motorhaube folgt der Querschnitt dem Schnitt des Originals statt einer Superellipse.
+    static const char* const kBoxFuselage[] = {"FOKE3", "FOKDR1"};
+    bool known = force, cantilever = false, box = false;
     for (const char* n : kDetailedModels) known = known || name == n;
     for (const char* n : kCantilever) cantilever = cantilever || name == n;
+    for (const char* n : kBoxFuselage) box = box || name == n;
     if (!known || m.details.empty()) return std::nullopt;
     const Detail& d = m.details.back();
     if (d.parts.empty()) return std::nullopt;
@@ -643,12 +735,13 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m, bool force)
         }
         (lies ? inset : hull).push_back(&bf);
     }
-    auto sectionAt = [&](double y, Station& s) {
-        s = {y, 0, -1e30, 1e30};
+    auto sectionAt = [&](double y, Station& s, std::vector<Point2>* pts = nullptr) {
+        s = {y, 0, -1e30, 1e30, {}};
         auto take = [&](Vec3 p) {
             s.w = std::max(s.w, std::abs(p.x));
             s.top = std::max(s.top, p.z);
             s.bot = std::min(s.bot, p.z);
+            if (pts) pts->push_back({p.x, p.z});
         };
         for (const BodyFace* f : hull)
             for (std::size_t i = 0; i < f->pts.size(); ++i) {
@@ -683,19 +776,52 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m, bool force)
         }
         note(t + ", Huelle " + std::to_string(hull.size()) + ", aufliegend " + std::to_string(inset.size()));
     }
+    // Kastenrumpf: Die Motorhaube (Huellflaechen in Zone 5) bleibt rund, dahinter ist jeder Schnitt der
+    // Umriss des Originals (konvexe Huelle der Schnittpunkte). Ecken je Ring frei gewaehlt (ANNAHME).
+    constexpr int kBoxRing = 96;
+    double cowlBack = 1e30; // hinteres Ende der Motorhaube
+    for (const BodyFace* f : hull)
+        if (f->f->zone == 5)
+            for (const Vec3& p : f->pts) cowlBack = std::min(cowlBack, p.y);
+    auto boxRing = [&](double y) {
+        Station s;
+        std::vector<Point2> pts;
+        if (!sectionAt(y, s, &pts)) return std::vector<Point2>{};
+        if (y > cowlBack) return roundRing(s, kBoxRing);
+        auto r = polygonRing(std::move(pts), s.zc(), kBoxRing);
+        return r.empty() ? roundRing(s, kBoxRing) : r;
+    };
+    if (box)
+        note(cowlBack < 1e30 ? "Kastenrumpf hinter der Haube ab y" + std::to_string(int(cowlBack)) : "Kastenrumpf ohne Haube");
     Profile pr;
     const int count = std::max(2, static_cast<int>(std::ceil((yFront - yTail) / kStationStep)));
     for (int i = 0; i <= count; ++i) {
         const double y = yFront - (yFront - yTail) * i / count;
-        Station acc{y, 0, 0, 0};
+        Station acc{y, 0, 0, 0, {}};
         constexpr int taps = 13;
+        std::vector<Point2> ring(box ? kBoxRing : 0);
+        int rings = 0;
         for (int k = 0; k < taps; ++k) {
-            const Station s = raw.at(std::clamp(y + kSmoothing * (2.0 * k / (taps - 1) - 1), yTail, yFront));
+            const double yy = std::clamp(y + kSmoothing * (2.0 * k / (taps - 1) - 1), yTail, yFront);
+            const Station s = raw.at(yy);
             acc.w += s.w / taps;
             acc.top += s.top / taps;
             acc.bot += s.bot / taps;
+            if (!box) continue;
+            const auto r = boxRing(yy);
+            if (r.size() != ring.size()) continue;
+            for (std::size_t j = 0; j < r.size(); ++j)
+                ring[j] = {ring[j].first + r[j].first, ring[j].second + r[j].second};
+            ++rings;
         }
-        if (i == count) acc.w = 0; // hinten laeuft der Rumpf wie im Original in eine Kante aus
+        if (box) {
+            for (auto& p : ring) p = {p.first / std::max(1, rings), p.second / std::max(1, rings)};
+            acc.ring = rings > 0 ? std::move(ring) : roundRing(acc, kBoxRing);
+        }
+        if (i == count) { // hinten laeuft der Rumpf wie im Original in eine Kante aus
+            acc.w = 0;
+            for (auto& p : acc.ring) p.first = 0;
+        }
         pr.st.push_back(acc);
     }
     double bodyBottom = 1e30;
@@ -727,10 +853,16 @@ std::optional<Mesh> remodel(const std::string& name, const Model& m, bool force)
     std::vector<std::vector<std::uint32_t>> g;
     for (const Station& s : pr.st) {
         std::vector<std::uint32_t> row;
-        for (int k = 0; k < kRing; ++k) row.push_back(b.add(ringPoint(s, 2 * kPi * k / kRing)));
+        if (!s.ring.empty())
+            for (const auto& [x, z] : s.ring) row.push_back(b.add({x, s.y, z}));
+        else
+            for (int k = 0; k < kRing; ++k) row.push_back(b.add(ringPoint(s, 2 * kPi * k / kRing)));
         g.push_back(std::move(row));
     }
+    // Kastenrumpf: flache Seiten mit sichtbaren Kanten, nur Haube und Uebergang weich schattiert.
+    if (box) b.flatAt = [&](Vec3 c) { return c.y < cowlBack - kSmoothing; };
     b.grid(g, true, [&](Vec3 c, std::size_t, std::size_t) { return Vec3{c.x, 0, c.z - pr.at(c.y).zc()}; }, bodyStyle);
+    b.flatAt = nullptr;
 
     // Propellerhaube: Bauteil nur aus Zone 5 vor dem Rumpf. Runde Spitze vom vorderen Rumpfring bis
     // zur Spitze des Originals.

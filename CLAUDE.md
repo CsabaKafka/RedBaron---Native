@@ -38,7 +38,12 @@ schmaler). Davor der Auswahldialog VIEW WHOSE AIRPLANES? (ps_015, PS.PAL); Horiz
 gehören zur Seite, nicht zum Flugzeug. Famous Aces: Liste `app/aces.cpp` (ps_017–022, pixelgenau),
 Formate `formats/aces.*`, Ass-Flugzeuge über `makeAceViewer` (ps_023–074), Lackierung und
 Horizont je Ass gemessen in `app/aceliveries.h`. Der Nutzer liefert je Flugzeug Screenshots (Fokker Eindecker als erstes, 9 Bilder) (`referenz/`, Name steht im Titel);
-daraus Lackierung, Schattierung, Kamera und Wirkung der Pfeilraute ableiten. `referenz/` gehört dem
+daraus Lackierung, Schattierung, Kamera und Wirkung der Pfeilraute ableiten. 18./19.12.: auf Wunsch
+hohe Auflösung, Echtfarben, dunklerer Himmel, Landschaft aus PTPLANE.TBL/.WLD und verfeinerte Modelle
+der deutschen Flugzeuge (`render/mesh.cpp`). 21.12.: Menü GRAPHICS OPTIONS (`app/graphics.cpp`, Taste G
+überall) schaltet diese Darstellung statt der früheren Tasten R/H/F/M. Verfeinert gezeigt werden auf Wunsch
+vorerst nur Albatros D. II und D. III (`kDetailedModels`); die übrigen kommen einzeln nacheinander hinzu,
+für Eindecker und Dr. I ist ein Kastenrumpf nach dem Original vorbereitet (`kBoxFuselage`). `referenz/` gehört dem
 Nutzer und kommt nicht ins Repository; die Vergleichstests überspringen sich ohne sie. Stufe 2 (Fliegen, Cockpit, Landschaft)
 erst auf ausdrücklichen Auftrag beginnen.
 

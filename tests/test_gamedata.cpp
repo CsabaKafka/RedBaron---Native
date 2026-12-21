@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <set>
+#include <string_view>
 
 #include "formats/archive.h"
 #include "formats/aces.h"
@@ -197,16 +198,20 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
     }
 }
 
-// Alle deutschen Flugzeuge werden verfeinert. Gleiche Ausdehnung und Lackierzonen wie das Original
-// (ohne Propeller), zwei Raeder mit Reifen, alle Linien als Strebe oder Draht. Spanndraehte: aus dem
-// Original beim Eindecker, keine bei den freitragenden Fokker Dr. I, D. VII und D. VIII.
+// Gezeigt werden vorerst nur Albatros D. II und D. III verfeinert (Wunsch des Nutzers), die uebrigen
+// kommen einzeln hinzu. Der Umbau aller deutschen Flugzeuge (erzwungen wie bei --dump-model) bleibt
+// geprueft: gleiche Ausdehnung und Lackierzonen wie das Original (ohne Propeller), zwei Raeder mit
+// Reifen, alle Linien als Strebe oder Draht. Spanndraehte: aus dem Original beim Eindecker, keine bei
+// den freitragenden Fokker Dr. I, D. VII und D. VIII.
 TEST_CASE("Verfeinerte Modelle: alle deutschen Flugzeuge") {
     const std::pair<const char*, int> planes[] = {{"FOKE3", 12}, {"HALBD2", -1}, {"ALBA_D2", -1}, {"ALBA_D3", 10}, {"ALBA_D5", 10},
                                                   {"PFALZ", -1},  {"FOKDR1", 0},  {"FOKD7", 0},    {"SIEMENS", -1}, {"FOKD8", 0}};
     for (const auto& [name, expectWires] : planes) {
         CAPTURE(name);
         const Model m = loadModel(game(), name).model;
-        const auto mesh = remodel(name, m);
+        const bool shown = std::string_view(name) == "ALBA_D2" || std::string_view(name) == "ALBA_D3";
+        CHECK(remodel(name, m).has_value() == shown);
+        const auto mesh = remodel(name, m, true);
         REQUIRE(mesh);
         CHECK(mesh->faces.size() > 3000u);
         REQUIRE(mesh->nrm.size() == mesh->pos.size());
@@ -253,6 +258,81 @@ TEST_CASE("Verfeinerte Modelle: alle deutschen Flugzeuge") {
             CHECK(std::abs(mhi[k] - hi[k]) <= 8);
         }
     }
+}
+
+// Kastenrumpf (Hinweis des Nutzers): Fokker Eindecker und Dr. I hatten keinen runden Rumpf. Hinter der
+// Motorhaube liegen die Ecken des Originalrumpfs (Zone 4) auf dem neuen Netz, dort flach schattiert.
+// Vorerst nicht gezeigt (siehe oben), daher erzwungen umgebaut.
+// Gegenprobe: Beim runden Rumpf der Albatros D. III liegen sie deutlich daneben.
+TEST_CASE("Verfeinerte Modelle: Kastenrumpf bei Eindecker und Dr. I") {
+    auto cornerGap = [](const char* name, int& flat) {
+        const Model m = loadModel(game(), name).model;
+        const auto mesh = remodel(name, m, true);
+        REQUIRE(mesh);
+        // Rumpf wie in remodel: Bauteil ohne Schalter mit den meisten Flaechen in Zone 4
+        const Part* body = nullptr;
+        int most = 0;
+        for (const Part& p : m.details.back().parts) {
+            int n = 0;
+            for (const Face& f : p.faces) n += p.switchId == -1 && f.group == 0 && f.zone == 4 && f.indices.size() >= 3;
+            if (n > most) most = n, body = &p;
+        }
+        REQUIRE(body);
+        double cowl = 1e9, tail = 1e9;
+        for (const Face& f : body->faces)
+            for (auto i : f.indices) {
+                tail = std::min(tail, double(body->points[i].y));
+                if (f.zone == 5) cowl = std::min(cowl, double(body->points[i].y));
+            }
+        // Kastenecken: Punkte von Zone-4-Flaechen mit Abstand zur Haube und zum Heck, die in ihrem
+        // Schnitt (Punkte gleicher Laenge y) zugleich ganz aussen und ganz oben oder unten liegen. Ein
+        // runder Querschnitt laege dort etwa 10 Einheiten daneben. Gemessen im Schnitt (x, z) zu
+        // Netzpunkten hoechstens 4 Einheiten davor oder dahinter (die Ringe liegen 8 Einheiten
+        // auseinander), gemittelt ueber alle Ecken.
+        auto boxCorner = [&](const Point3& q) {
+            int w = 0, lo = q.z, hi = q.z;
+            for (const Face& f : body->faces)
+                for (auto i : f.indices)
+                    if (f.zone == 4 && body->points[i].y == q.y) {
+                        w = std::max(w, std::abs(int(body->points[i].x)));
+                        lo = std::min(lo, int(body->points[i].z));
+                        hi = std::max(hi, int(body->points[i].z));
+                    }
+            return std::abs(q.x) == w && (q.z == lo || q.z == hi);
+        };
+        double sum = 0;
+        int corners = 0;
+        for (const Face& f : body->faces) {
+            if (f.zone != 4 || f.group != 0 || f.indices.size() < 3) continue;
+            for (auto i : f.indices) {
+                const Point3& q = body->points[i];
+                if (q.y > cowl - 30 || q.y < tail + 60 || std::abs(q.x) < 10 || !boxCorner(q)) continue;
+                double best = 1e9;
+                for (const Vec3& v : mesh->pos)
+                    if (std::abs(v.y - q.y) <= 4) best = std::min(best, std::hypot(v.x - q.x, v.z - q.z));
+                sum += best;
+                ++corners;
+            }
+        }
+        REQUIRE(corners >= 4);
+        flat = 0;
+        for (const MeshFace& f : mesh->faces) flat += f.zone == 4 && f.v.size() == 4 && !f.smooth;
+        return sum / corners;
+    };
+    int flat = 0;
+    for (const char* name : {"FOKE3", "FOKDR1"}) {
+        CAPTURE(name);
+        const double gap = cornerGap(name, flat);
+        MESSAGE(name << ": mittlerer Abstand der Kastenecken " << gap);
+        CHECK(gap < 2);
+        CHECK(flat > 300);
+    }
+    // Die runden Rumpfe bleiben weich schattiert.
+    const auto alba = remodel("ALBA_D3", loadModel(game(), "ALBA_D3").model);
+    REQUIRE(alba);
+    int albaFlat = 0;
+    for (const MeshFace& f : alba->faces) albaFlat += f.zone == 4 && f.v.size() == 4 && !f.smooth;
+    CHECK(albaFlat == 0);
 }
 
 TEST_CASE("PTPLANE: Landschaft von VIEW AIRPLANES") {

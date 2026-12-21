@@ -62,6 +62,18 @@ void hold(App& a, double x, double y, double seconds) {
     CHECK_FALSE(a.animating());
     a.input(mouse(Input::MouseLeave, 0, 0));
 }
+// Mitte des Namensknopfs einer Option in GRAPHICS OPTIONS: 0 alle, 1 Aufloesung, 2 Echtfarben,
+// 3 Himmel, 4 Modelle; dazu die Mitten der Knoepfe ON und OFF daneben.
+constexpr int kGraphicsRow[] = {32, 66, 94, 122, 150};
+constexpr double kOnX = 131.5, kOffX = 152.5;
+// Schaltet eine Option im Menue GRAPHICS OPTIONS um: Taste G, Klick, Taste G. Danach ist die Maus
+// ausserhalb des Fensters, der Test setzt sie selbst wieder.
+void toggleGraphics(App& a, int option) {
+    a.input(key(Key::Char, 'G'));
+    click(a, 76.5, kGraphicsRow[option] + 0.5);
+    a.input(key(Key::Char, 'G'));
+    a.input(mouse(Input::MouseLeave, 0, 0));
+}
 Bytes shot(App& a) {
     Canvas c;
     a.draw(c);
@@ -778,10 +790,10 @@ TEST_CASE("Famous Aces: Motorhaube der S.E.5a") {
     CHECK(count26(11) == 0);  // Mannock
 }
 
-// Taste R schaltet VIEW AIRPLANES auf 1280x800 und zurueck; die Einstellung gehoert zur Sitzung.
+// GRAPHICS OPTIONS schaltet VIEW AIRPLANES auf 1280x800 und zurueck; die Einstellung gehoert zur Sitzung.
 // Rahmen, Titel und untere Leiste sind die 320x200-Grafik, 4-fach vergroessert; das Flugzeug ist
 // feiner gerechnet (4x4-Bloecke mit mehr als einer Farbe).
-TEST_CASE("VIEW AIRPLANES: Taste R schaltet die hohe Aufloesung") {
+TEST_CASE("VIEW AIRPLANES: hohe Aufloesung aus GRAPHICS OPTIONS") {
     App a(game());
     a.push(makeAirplaneViewer(a, "Fokker Dr. I"));
     a.applyChanges();
@@ -789,7 +801,13 @@ TEST_CASE("VIEW AIRPLANES: Taste R schaltet die hohe Aufloesung") {
     Canvas lo;
     a.draw(lo);
     REQUIRE(lo.fb.width == 320);
-    a.input(key(Key::Char, 'R'));
+    a.input(key(Key::Char, 'R')); // die frueheren Tasten R, H, F und M schalten nichts mehr
+    a.input(key(Key::Char, 'H'));
+    a.input(key(Key::Char, 'F'));
+    a.input(key(Key::Char, 'M'));
+    CHECK(shot(a) == lo.fb.px);
+    toggleGraphics(a, 1);
+    a.input(mouse(Input::MouseMove, 319.5, 199.5));
     CHECK(a.airplaneHighRes);
     Canvas hi;
     a.draw(hi);
@@ -808,7 +826,7 @@ TEST_CASE("VIEW AIRPLANES: Taste R schaltet die hohe Aufloesung") {
     CHECK(frameWrong == 0);
     CHECK(fineBlocks > 100);
 
-    // Bleibt beim naechsten Oeffnen, R schaltet zurueck auf das Bild des Originals.
+    // Bleibt beim naechsten Oeffnen, das Menue schaltet zurueck auf das Bild des Originals.
     a.input(key(Key::Escape));
     a.applyChanges();
     a.push(makeAirplaneViewer(a, "Fokker Dr. I"));
@@ -817,7 +835,8 @@ TEST_CASE("VIEW AIRPLANES: Taste R schaltet die hohe Aufloesung") {
     Canvas again;
     a.draw(again);
     CHECK(again.fb.width == 1280);
-    a.input(key(Key::Char, 'R'));
+    toggleGraphics(a, 1);
+    a.input(mouse(Input::MouseMove, 319.5, 199.5));
     Canvas back;
     a.draw(back);
     CHECK(back.fb.width == 320);
@@ -947,7 +966,7 @@ TEST_CASE("VIEW AIRPLANES: Bodenband am Horizont gleicht ps_075 und ps_085") {
 
 // Abweichung auf Wunsch des Nutzers: Echtfarben fuer die Szene. Die Farbnummern bleiben genau die der
 // 256-Farben-Ausgabe; Rahmen, Text und Mauszeiger behalten ihre Palettenfarben.
-TEST_CASE("VIEW AIRPLANES: Echtfarben, Taste F schaltet auf 256 Farben") {
+TEST_CASE("VIEW AIRPLANES: Echtfarben, GRAPHICS OPTIONS schaltet auf 256 Farben") {
     for (const bool high : {false, true}) {
         INFO("hoch " << high);
         App a(game());
@@ -960,7 +979,8 @@ TEST_CASE("VIEW AIRPLANES: Echtfarben, Taste F schaltet auf 256 Farben") {
         const int k = high ? 4 : 1;
         REQUIRE(tc.fb.width == 320 * k);
         REQUIRE(tc.rgb.size() == tc.fb.px.size());
-        a.input(key(Key::Char, 'F'));
+        toggleGraphics(a, 2);
+        a.input(mouse(Input::MouseMove, 300.5, 190.5));
         Canvas plain;
         a.draw(plain);
         CHECK(plain.rgb.empty());
@@ -994,9 +1014,9 @@ TEST_CASE("VIEW AIRPLANES: Echtfarben, Taste F schaltet auf 256 Farben") {
     }
 }
 
-// Verfeinerte Modelle (Wunsch des Nutzers): Taste M schaltet auf die Modelle des Originals. Flugzeuge
+// Verfeinerte Modelle (Wunsch des Nutzers): GRAPHICS OPTIONS schaltet auf die Modelle des Originals. Flugzeuge
 // ohne verfeinertes Modell sehen in beiden Fassungen gleich aus.
-TEST_CASE("VIEW AIRPLANES: verfeinerte Albatros D. III, Taste M zeigt das Original") {
+TEST_CASE("VIEW AIRPLANES: verfeinerte Albatros D. III, GRAPHICS OPTIONS zeigt das Original") {
     auto shotOf = [](const char* plane, bool detailed) {
         App a(game());
         a.detailedModels = detailed;
@@ -1015,7 +1035,7 @@ TEST_CASE("VIEW AIRPLANES: verfeinerte Albatros D. III, Taste M zeigt das Origin
     App a(game());
     a.push(makeAirplaneViewer(a, "Albatros D. III"));
     a.applyChanges();
-    a.input(key(Key::Char, 'M'));
+    toggleGraphics(a, 4);
     CHECK_FALSE(a.detailedModels);
     Canvas c;
     a.draw(c);
@@ -1023,8 +1043,8 @@ TEST_CASE("VIEW AIRPLANES: verfeinerte Albatros D. III, Taste M zeigt das Origin
 }
 
 // Abweichung auf Wunsch des Nutzers: dunklerer Himmel ueber die Palette. Die Farbnummern bleiben die
-// des Originals, Taste H schaltet auf dessen Himmelsfarben um und bleibt fuer die Sitzung eingestellt.
-TEST_CASE("VIEW AIRPLANES: dunklerer Himmel, Taste H zeigt den des Originals") {
+// des Originals, GRAPHICS OPTIONS schaltet auf dessen Himmelsfarben um und bleibt fuer die Sitzung eingestellt.
+TEST_CASE("VIEW AIRPLANES: dunklerer Himmel, GRAPHICS OPTIONS zeigt den des Originals") {
     const Palette original = parsePalette(game().load("FIGHTER.PAL"));
     App a(game());
     a.push(makeAirplaneViewer(a, "Fokker Eindecker"));
@@ -1041,7 +1061,7 @@ TEST_CASE("VIEW AIRPLANES: dunklerer Himmel, Taste H zeigt den des Originals") {
         } else
             CHECK(dark.pal[i] == original[i]);
     }
-    a.input(key(Key::Char, 'H'));
+    toggleGraphics(a, 3);
     Canvas orig;
     a.draw(orig);
     CHECK(orig.pal == original);
@@ -1094,6 +1114,129 @@ TEST_CASE("VIEW AIRPLANES: Rahmen gleicht den Screenshots pixelgenau") {
         CHECK(compared > 23500);
         CHECK(wrong == 0);
     }
+}
+
+// GRAPHICS OPTIONS (Wunsch des Nutzers): Taste G oeffnet das Menue auf jedem Bildschirm. Je Zeile eine
+// Knopfgruppe ON | OFF wie die "Radio Button Group" von Salesforce, gewaehltes ON gruen; der Namensknopf
+// schaltet um, die oberste Zeile schaltet alle. CONTINUE, Esc, Rechtsklick und G schliessen es.
+TEST_CASE("GRAPHICS OPTIONS: Taste G ueberall, Knopfgruppen ON | OFF, Hauptschalter, schliessen") {
+    App a(game());
+    a.push(makeMainMenu(a));
+    a.applyChanges();
+    a.input(mouse(Input::MouseMove, 100.5, 60.5));
+    const Bytes menu = shot(a);
+    auto settings = [&] {
+        return std::tuple{a.airplaneHighRes, a.trueColor, !a.originalSky, a.detailedModels};
+    };
+    // Flaeche des Knopfs ON links neben der Schrift: gruen (Palette des Menues), wenn ON gewaehlt ist.
+    auto radioOn = [&](int option) {
+        Canvas c;
+        a.draw(c);
+        const Rgb q = c.pal[c.fb.px[c.fb.index(123, kGraphicsRow[option] - 4)]];
+        return q.g > q.r + 40 && q.g > q.b + 40;
+    };
+    auto offChosen = [&](int option) { // OFF gewaehlt: eingedrueckt, dunkles Kupfer
+        Canvas c;
+        a.draw(c);
+        return c.fb.px[c.fb.index(145, kGraphicsRow[option] - 4)] == 237;
+    };
+
+    a.input(key(Key::Char, 'G'));
+    const Bytes opened = shot(a);
+    CHECK(opened != menu);
+    // Vorgabe: alles verbessert ausser der Aufloesung, daher ist der Hauptschalter aus.
+    CHECK(settings() == std::tuple{false, true, true, true});
+    CHECK_FALSE(radioOn(0));
+    CHECK_FALSE(offChosen(0)); // gemischt: in der obersten Zeile ist keiner gewaehlt
+    CHECK_FALSE(radioOn(1));
+    CHECK(offChosen(1));
+    for (int i = 2; i < 5; ++i) {
+        CHECK(radioOn(i));
+        CHECK_FALSE(offChosen(i));
+    }
+    // Hauptschalter: nicht alle an -> alle an, dann alle aus.
+    click(a, 76.5, kGraphicsRow[0] + 0.5);
+    CHECK(settings() == std::tuple{true, true, true, true});
+    for (int i = 0; i < 5; ++i) CHECK(radioOn(i));
+    click(a, 76.5, kGraphicsRow[0] + 0.5);
+    CHECK(settings() == std::tuple{false, false, false, false});
+    for (int i = 0; i < 5; ++i) CHECK_FALSE(radioOn(i));
+    // Einzelne Schalter; sind alle vier an, ist es auch der Hauptschalter.
+    for (int i = 1; i < 5; ++i) {
+        CHECK_FALSE(radioOn(0));
+        click(a, 76.5, kGraphicsRow[i] + 0.5);
+        CHECK(radioOn(i));
+    }
+    CHECK(radioOn(0));
+    CHECK(settings() == std::tuple{true, true, true, true});
+    // ON und OFF setzen, statt umzuschalten; die oberste Zeile setzt alle.
+    click(a, kOffX, kGraphicsRow[3] + 0.5);
+    CHECK(settings() == std::tuple{true, true, false, true});
+    click(a, kOffX, kGraphicsRow[3] + 0.5);
+    CHECK(settings() == std::tuple{true, true, false, true});
+    CHECK(offChosen(3));
+    click(a, kOnX, kGraphicsRow[3] + 0.5);
+    CHECK(settings() == std::tuple{true, true, true, true});
+    click(a, kOffX, kGraphicsRow[0] + 0.5);
+    CHECK(settings() == std::tuple{false, false, false, false});
+    CHECK(offChosen(0));
+    click(a, kOnX, kGraphicsRow[0] + 0.5);
+    CHECK(settings() == std::tuple{true, true, true, true});
+    // Ausgeloest wird erst beim Loslassen auf demselben Knopf, auch zwischen ON und OFF.
+    a.input(mouse(Input::MouseDown, kOnX, kGraphicsRow[1] + 0.5));
+    a.input(mouse(Input::MouseUp, kOffX, kGraphicsRow[1] + 0.5));
+    CHECK(settings() == std::tuple{true, true, true, true});
+    a.input(mouse(Input::MouseDown, 76.5, kGraphicsRow[1] + 0.5));
+    a.input(mouse(Input::MouseUp, 76.5, kGraphicsRow[2] + 0.5));
+    CHECK(settings() == std::tuple{true, true, true, true});
+    // Tastatur: Pfeile waehlen reihum (der Mauszeiger springt mit), Enter schaltet.
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    a.input(key(Key::Down));
+    a.input(key(Key::Down));
+    a.input(key(Key::Enter));
+    CHECK_FALSE(a.airplaneHighRes);
+    a.input(key(Key::Left)); // links ON, rechts OFF
+    CHECK(a.airplaneHighRes);
+    a.input(key(Key::Right));
+    a.input(key(Key::Right));
+    CHECK_FALSE(a.airplaneHighRes);
+    a.input(key(Key::Up));
+    a.input(key(Key::Up)); // vom ersten auf CONTINUE
+    a.input(key(Key::Enter));
+    CHECK(shot(a) != opened);
+    a.input(mouse(Input::MouseMove, 100.5, 60.5));
+    CHECK(shot(a) == menu); // wieder das Hauptmenue
+    // Esc, Rechtsklick und G schliessen; die Einstellungen bleiben.
+    a.input(key(Key::Char, 'G'));
+    a.input(key(Key::Escape));
+    a.input(key(Key::Char, 'G'));
+    a.input(mouse(Input::MouseDown, 200.5, 100.5, 3));
+    a.input(mouse(Input::MouseUp, 200.5, 100.5, 3));
+    a.input(key(Key::Char, 'G'));
+    a.input(key(Key::Char, 'G'));
+    a.input(mouse(Input::MouseMove, 100.5, 60.5));
+    CHECK(shot(a) == menu);
+    CHECK(settings() == std::tuple{false, true, true, true});
+
+    // Aus VIEW AIRPLANES: Nach CONTINUE zeigt der Betrachter die neue Einstellung, der Mauszeiger
+    // steht dort, wo die Maus ist.
+    a.push(makeAirplaneViewer(a, "Albatros D. III"));
+    a.applyChanges();
+    a.input(mouse(Input::MouseMove, 300.5, 190.5));
+    const Bytes fine = shot(a);
+    a.input(key(Key::Char, 'G'));
+    click(a, 76.5, kGraphicsRow[4] + 0.5);
+    click(a, 160.5, 178.5); // CONTINUE
+    CHECK_FALSE(a.detailedModels);
+    const Bytes withCursor = shot(a);
+    CHECK(withCursor.size() == fine.size());
+    CHECK(withCursor != fine);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    const Bytes noCursor = shot(a);
+    int cursor = 0;
+    for (int y = 178; y < 186; ++y)
+        for (int x = 160; x < 168; ++x) cursor += withCursor[static_cast<std::size_t>(y * 320 + x)] != noCursor[static_cast<std::size_t>(y * 320 + x)];
+    CHECK(cursor > 5);
 }
 
 TEST_CASE("Bildbetrachter blaettert durch alle 60 Bilder") {

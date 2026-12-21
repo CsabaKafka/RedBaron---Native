@@ -30,6 +30,25 @@ Daneben liegt `redbaron.ini`:
 
 ## Bedienung
 Überall: **Alt+Enter** schaltet das Vollbild um, **Esc** geht zurück.
+**G** öffnet überall das Menü GRAPHICS OPTIONS (auf Wunsch, im Original nicht vorhanden).
+
+### GRAPHICS OPTIONS
+Menü im Stil des Dialogs VIEW WHOSE AIRPLANES? für die Darstellung von VIEW AIRPLANES und Famous Aces.
+Jede Zeile hat einen Knopf mit dem Namen der Option, daneben eine Knopfgruppe ON | OFF (wie die
+„Radio Button Group“ von Salesforce; der gewählte Knopf ist eingedrückt, ON grün) und rechts eine kurze
+Erklärung. Die Einstellungen bleiben bis zum Programmende.
+
+| Knopf | Wirkung |
+|---|---|
+| All Enhancements | ON schaltet alle vier darunter ein, OFF alle aus (dann wie im Original); der Namensknopf schaltet alle aus, wenn alle an sind, sonst alle an |
+| High Resolution | 1280x800 statt 320x200 wie im Original (Vorgabe aus) |
+| True Color | Echtfarben mit Licht, Dunst und weichem Schatten statt 256 Farben (Vorgabe an) |
+| Realistic Sky | Himmel dunkler wie ein realer Himmel statt der blassen Farben des Originals (Vorgabe an) |
+| Detailed Models | verfeinerte Flugzeugmodelle (bisher Albatros D. II und D. III) statt der Modelle des Originals (Vorgabe an) |
+| CONTINUE, G, Esc, Rechtsklick | zurück zum vorigen Bildschirm |
+
+ON und OFF setzen die Option, der Namensknopf schaltet sie um. Pfeiltasten hoch/runter wählen die Zeile,
+links wählt ON, rechts OFF, Enter oder Leertaste schalten um.
 
 ### Menü
 Nachbau des Originalmenüs. Pfeiltasten wählen einen Knopf (hoch/runter spaltenweise im Kreis,
@@ -64,18 +83,15 @@ Programmende stehen, wie im Original.
 | BACK, Esc, Rechtsklick | zurück zur Auswahl der Seite (im Original heißt der Knopf CONTINUE und führt ins Hauptmenü) |
 | Pfeilraute | gedrückt halten: Kamera gleitet um das Flugzeug (links/rechts) oder nach oben/unten (im Original je Klick ein Schritt und Zoom, auf Wunsch geändert) |
 | ROTATE, Taste A | Kamera kreist von selbst um das Flugzeug, erneut drücken hält an |
-| Taste R | Auflösung 320x200 (wie im Original) oder 1280x800; bleibt bis zum Programmende eingestellt |
-| Taste H | Himmel dunkler wie ein realer Himmel (Vorgabe, auf Wunsch) oder in den blassen Farben des Originals; bleibt bis zum Programmende eingestellt |
-| Taste F | Echtfarben (Vorgabe, auf Wunsch) oder 256 Farben wie im Original; bleibt bis zum Programmende eingestellt |
-| Taste M | verfeinerte Flugzeugmodelle (Vorgabe, auf Wunsch; alle deutschen Flugzeuge) oder die Modelle des Originals |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
 
-Echtfarben (Abweichung auf Wunsch): Die Szene wird zusätzlich in 16,7 Mio. Farben gerechnet.
+Echtfarben (Abweichung auf Wunsch, True Color): Die Szene wird zusätzlich in 16,7 Mio. Farben gerechnet.
 Flächen werden je nach Sonnenstand heller oder dunkler, der Himmel ist ein stufenloser Verlauf,
 Boden und Landschaft gehen mit der Entfernung in Dunst über, der Schatten dunkelt den Boden ab statt
 ihn schwarz zu färben. Rahmen, Knöpfe, Text und Mauszeiger bleiben die Originalgrafik.
 
-Verfeinerte Modelle (Abweichung auf Wunsch, alle deutschen Flugzeuge): Das Programm baut beim Laden
+Verfeinerte Modelle (Abweichung auf Wunsch, vorerst nur Albatros D. II und D. III; die übrigen deutschen
+Flugzeuge kommen einzeln nacheinander hinzu): Das Programm baut beim Laden
 aus dem Originalmodell ein Netz mit mehreren tausend Flächen. Der Rumpf wird rund, Tragflächen,
 Höhen- und Seitenleitwerk bekommen ein Profil, die Propellerhaube wird eine runde Spitze. Die Räder
 sind rund mit Reifenwulst, statt der Bogenstriche des Originals steht ein Zweiblattpropeller aus Holz,
@@ -133,6 +149,7 @@ redbaron.exe --render-model FOKDR1 bild.png
 redbaron.exe --render-model ALBA_D3 bild.png --yaw 150 --pitch 30 --detail 4 --schaden 1
 redbaron.exe --render-screen menue bild.png --maus 100 106
 redbaron.exe --render-screen einzel bild.png --maus 200 125 --klick
+redbaron.exe --render-screen grafik bild.png --maus 70 32 --klick     (GRAPHICS OPTIONS, Hauptschalter geklickt)
 redbaron.exe --render-screen flugzeugwahl bild.png --maus 150 78
 redbaron.exe --render-screen asse bild.png 21 --maus 0 199      (Listenplatz 21 gewählt)
 redbaron.exe --render-screen ass bild.png 0                     (Flugzeuge von Ass 0 in ACE.DAT)

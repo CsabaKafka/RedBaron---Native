@@ -47,6 +47,8 @@ public:
     virtual bool animating() const { return false; }
     // true: zeichnet den Mauszeiger des Originals selbst, der Systemzeiger wird ausgeblendet.
     virtual bool drawsCursor() const { return false; }
+    // true nur beim Menue GRAPHICS OPTIONS (Taste G schliesst es wieder).
+    virtual bool isGraphicsMenu() const { return false; }
     virtual void draw(Canvas& c) = 0;
 };
 
@@ -64,20 +66,21 @@ public:
         double heading = 0; // Drehung durch Pfeilraute und ROTATE, Bogenmass
         double tilt = 0;    // Neigung durch die Pfeilraute, Bogenmass, positiv = Kamera hoeher
     } airplaneCamera;
-    // VIEW AIRPLANES in hoher Aufloesung (Taste R, Wunsch des Nutzers; das Original kennt nur 320x200).
+    // Darstellung, eingestellt im Menue GRAPHICS OPTIONS (Taste G, Wunsch des Nutzers); gilt fuer
+    // VIEW AIRPLANES und Famous Aces und bleibt bis zum Programmende.
+    // Hohe Aufloesung 1280x800 (das Original kennt nur 320x200).
     bool airplaneHighRes = false;
-    // VIEW AIRPLANES und Famous Aces: Himmelsfarben des Originals (Taste H). Sonst ist der Himmel auf
-    // Wunsch des Nutzers dunkler.
+    // Himmelsfarben des Originals. Sonst ist der Himmel auf Wunsch des Nutzers dunkler.
     bool originalSky = false;
-    // VIEW AIRPLANES und Famous Aces in Echtfarben (Taste F, Wunsch des Nutzers); sonst 256 Farben
-    // wie im Original.
+    // Echtfarben; sonst 256 Farben wie im Original.
     bool trueColor = true;
-    // Verfeinerte Flugzeugmodelle (Taste M, Wunsch des Nutzers; bisher Albatros D. III), sonst die
-    // Modelle des Originals.
+    // Verfeinerte Flugzeugmodelle (bisher die deutschen), sonst die Modelle des Originals.
     bool detailedModels = true;
 
     void push(std::unique_ptr<Screen> s) { pending_ = std::move(s); }
     void pop() { popRequested_ = true; }
+    // Schliesst GRAPHICS OPTIONS; der Bildschirm darunter erfaehrt die aktuelle Mauslage.
+    void closeGraphicsMenu() { popRequested_ = true; resume_ = true; }
     void quit() { stack_.clear(); pending_.reset(); popRequested_ = false; quit_ = true; }
     bool running() const { return !quit_ && !stack_.empty(); }
 
@@ -97,8 +100,9 @@ public:
 private:
     std::vector<std::unique_ptr<Screen>> stack_;
     std::unique_ptr<Screen> pending_;
-    bool popRequested_ = false, quit_ = false;
+    bool popRequested_ = false, quit_ = false, resume_ = false;
     std::optional<std::pair<double, double>> warp_;
+    std::optional<std::pair<double, double>> mouse_; // letzte Mauslage, leer = ausserhalb des Fensters
 };
 
 // Text mit Schatten; Koordinaten im Raster 320x200.
@@ -108,6 +112,8 @@ void footer(Canvas& c, const Font& f, const std::vector<std::string>& lines);
 
 std::unique_ptr<Screen> makeMainMenu(App& app);
 std::unique_ptr<Screen> makeSingleMissionMenu(App& app);
+// GRAPHICS OPTIONS (Wunsch des Nutzers): Radio-Knoepfe fuer die Darstellung, oeffnet mit Taste G.
+std::unique_ptr<Screen> makeGraphicsMenu(App& app);
 std::unique_ptr<Screen> makeImageViewer(App& app, const std::string& first = {});
 std::unique_ptr<Screen> makeModelViewer(App& app, const std::string& first = {});
 // VIEW AIRPLANES wie im Original: zuerst der Dialog VIEW WHOSE AIRPLANES? (ps_015).
