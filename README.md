@@ -1,5 +1,7 @@
 # Red Baron (1990) – Native Windows Engine
 
+**Deutsch:** [README.de.md](README.de.md) (Bedienung, Tasten, Abweichungen vom Original)
+
 A faithful reimplementation of the engine behind the WWI flight simulator **Red Baron** (Dynamix, 1990) for Windows 11, without DOSBox.
 
 This project contains **no game data**. At runtime it reads the original files from a legally owned copy of the game, for example from the *Red Baron Pack* on GOG.com.
