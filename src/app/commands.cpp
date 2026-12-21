@@ -24,7 +24,7 @@ const char* const kUsage =
     "      asse: [Name] = Listenplatz der Auswahl; ass: [Name] = Nummer in ACE.DAT\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken (mehrfach erlaubt)\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
-    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n                     --original-modelle  Flugzeugmodelle des Originals statt der verfeinerten\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n";
+    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n                     --original-modelle  Flugzeugmodelle des Originals statt der verfeinerten\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n                     --waagrecht  waagrecht statt auf dem Sporn (Abgleich mit Dreiseitenansichten)\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
     auto a = fs::weakly_canonical(fs::absolute(p));
@@ -207,6 +207,8 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 i += 6;
             } else if (a[i] == "--ohne-landschaft") {
                 planes.noLandscape = true;
+            } else if (a[i] == "--waagrecht") {
+                planes.level = true;
             } else if (a[i] == "--drehung" && i + 1 < a.size()) {
                 const double d = number(a[i + 1]);
                 if (d < -360 || d > 360) throw FormatError("--drehung: Grad außerhalb -360..360");

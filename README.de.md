@@ -36,7 +36,8 @@ Daneben liegt `redbaron.ini`:
 Menü im Stil des Dialogs VIEW WHOSE AIRPLANES? für die Darstellung von VIEW AIRPLANES und Famous Aces.
 Jede Zeile hat einen Knopf mit dem Namen der Option, daneben eine Knopfgruppe ON | OFF (wie die
 „Radio Button Group“ von Salesforce; der gewählte Knopf ist eingedrückt, ON grün) und rechts eine kurze
-Erklärung. Die Einstellungen bleiben bis zum Programmende.
+Erklärung. Die Einstellungen werden bei jeder Änderung in `grafik.ini` neben dem Programm gespeichert
+und beim nächsten Start wieder gelesen (fehlt die Datei, gelten die Vorgaben).
 
 | Knopf | Wirkung |
 |---|---|
@@ -44,7 +45,7 @@ Erklärung. Die Einstellungen bleiben bis zum Programmende.
 | High Resolution | 1280x800 statt 320x200 wie im Original (Vorgabe aus) |
 | True Color | Echtfarben mit Licht, Dunst und weichem Schatten statt 256 Farben (Vorgabe an) |
 | Realistic Sky | Himmel dunkler wie ein realer Himmel statt der blassen Farben des Originals (Vorgabe an) |
-| Detailed Models | verfeinerte Flugzeugmodelle (bisher Albatros D. II und D. III) statt der Modelle des Originals (Vorgabe an) |
+| Detailed Models | verfeinerte Flugzeugmodelle (bisher Albatros D. II, D. III, Fokker Eindecker und Halberstadt D. II) statt der Modelle des Originals (Vorgabe an) |
 | CONTINUE, G, Esc, Rechtsklick | zurück zum vorigen Bildschirm |
 
 ON und OFF setzen die Option, der Namensknopf schaltet sie um. Pfeiltasten hoch/runter wählen die Zeile,
@@ -90,8 +91,8 @@ Flächen werden je nach Sonnenstand heller oder dunkler, der Himmel ist ein stuf
 Boden und Landschaft gehen mit der Entfernung in Dunst über, der Schatten dunkelt den Boden ab statt
 ihn schwarz zu färben. Rahmen, Knöpfe, Text und Mauszeiger bleiben die Originalgrafik.
 
-Verfeinerte Modelle (Abweichung auf Wunsch, vorerst nur Albatros D. II und D. III; die übrigen deutschen
-Flugzeuge kommen einzeln nacheinander hinzu): Das Programm baut beim Laden
+Verfeinerte Modelle (Abweichung auf Wunsch, vorerst nur Albatros D. II, D. III, Fokker Eindecker und Halberstadt D. II; die
+übrigen deutschen Flugzeuge kommen einzeln nacheinander hinzu): Das Programm baut beim Laden
 aus dem Originalmodell ein Netz mit mehreren tausend Flächen. Der Rumpf wird rund, Tragflächen,
 Höhen- und Seitenleitwerk bekommen ein Profil, die Propellerhaube wird eine runde Spitze. Die Räder
 sind rund mit Reifenwulst, statt der Bogenstriche des Originals steht ein Zweiblattpropeller aus Holz,
@@ -100,6 +101,33 @@ Original nicht; die Fokker Dr. I, D. VII und D. VIII bleiben wie im Vorbild ohne
 behält seine Drähte aus dem Original). Die Streben sind stromlinienförmige Rohre. Maße,
 Umrisse, Farben und Lackierung bleiben, Kreuze und Abzeichen liegen auf der neuen Oberfläche. In
 Echtfarben werden die runden Flächen weich schattiert.
+
+Der Fokker Eindecker ist nach einer Dreiseitenansicht geformt. Maße und Lage kommen aus dem Spiel, die
+Formen aus der Zeichnung. Die Motorhaube und der vordere Rumpf sind rund und unten flach (Schnitt A-A),
+dahinter geht der Rumpf in einen Kasten über. Die Tragfläche ist dünn und gewölbt (Profil D-D). Das
+Leitwerk ist flach, Seitenruder und Höhenruder haben runde Umrisse. Der Propeller sitzt wie im Spiel ein
+Stück vor der Haube auf einer Achse mit Nabe, auf dem Rumpf liegt das MG (Kühlmantel, Gehäuse, Mündung).
+
+Die Halberstadt D. II ist ebenso nach einer Dreiseitenansicht geformt: vorn ein Rumpf mit flacher
+Kuppel und runden unteren Ecken (Schnitt A-A), hinter dem Cockpit ein runder Rücken über geraden
+Seiten (B-B), der zum Heck in einen Kasten übergeht (C-C). Profil nach D-D, flaches Leitwerk mit
+runden Ecken, Propeller mit Nabe vor der geschlossenen Nase, die Ruderstreben sind dünne Rohre.
+Grob nachgebaut ist der Motor über der Rumpfkante: sechs Zylinder mit dem Band der Zylinderköpfe,
+darauf die Stutzen, der Sammler und der hohe Schornstein an der rechten Seite. Das MG liegt rechts
+auf der Rumpfschulter neben dem Motor und reicht bis kurz hinter den Propeller.
+
+Die Albatros D. II folgt ebenso ihrer Dreiseitenansicht: vorn ein runder Rumpf (Schnitt A-A), dahinter
+oben rund mit geraden Seiten und flachem Bogen unten (B-B, C-C), ein spitzer Spinner im Ring der
+Motorhaube, dünnes gewölbtes Profil und runde Leitwerke. Grob nachgebaut sind die zwei MG vor dem
+Cockpit, der Behälter über dem Motor, die Kühler an den Rumpfseiten und der Auspuff, der rechts unter
+der oberen Tragfläche austritt und nach außen abknickt. Da der Rumpf im Spiel breiter ist als in der
+Zeichnung, sind die Querlagen der Anbauteile mit ihm gestreckt.
+
+Die Albatros D. III folgt ihrer eigenen Dreiseitenansicht: Rumpfschnitte oben rund mit geraden Seiten
+und flachem Bogen unten, ein stumpfer, runder Spinner im Ring der Motorhaube, zwei MG über dem Motor,
+der Auspuff rechts, das Wasserrohr vom Motor zur oberen Tragfläche und der Kühler als schwarzes Feld in
+der oberen Tragfläche rechts der Mitte. Kühler am Rumpf hat sie nicht mehr.
+Die Spanndrähte folgen der Vorderansicht: je Feld und Seite ein Kreuz.
 
 ROTATE gibt es im Original nicht; dafür ist das Textfeld schmaler und eine Zeile höher. In hoher
 Auflösung werden Himmel, Boden, Landschaft und Flugzeug 4-fach gerechnet; Rahmen, Knöpfe, Text und Mauszeiger
@@ -159,6 +187,7 @@ redbaron.exe --render-screen flugzeuge bild.png "Fokker D. VII" --abzeichen 0   
 redbaron.exe --render-screen flugzeuge bild.png "Fokker Dr. I" --hoch            (1280x800)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --drehung 88.74          (wie ps_004 gedreht)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --ohne-landschaft
+redbaron.exe --render-screen flugzeuge bild.png "Albatros D. II" --waagrecht   (waagrecht statt auf dem Sporn)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --original-himmel   (blasser Himmel des Originals)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --256-farben        (Farbnummern statt Echtfarben)
 redbaron.exe --render-screen flugzeuge bild.png "Albatros D. III" --original-modelle

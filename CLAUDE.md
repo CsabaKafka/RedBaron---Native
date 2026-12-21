@@ -43,7 +43,9 @@ hohe Auflösung, Echtfarben, dunklerer Himmel, Landschaft aus PTPLANE.TBL/.WLD u
 der deutschen Flugzeuge (`render/mesh.cpp`). 21.12.: Menü GRAPHICS OPTIONS (`app/graphics.cpp`, Taste G
 überall) schaltet diese Darstellung statt der früheren Tasten R/H/F/M. Verfeinert gezeigt werden auf Wunsch
 vorerst nur Albatros D. II und D. III (`kDetailedModels`); die übrigen kommen einzeln nacheinander hinzu,
-für Eindecker und Dr. I ist ein Kastenrumpf nach dem Original vorbereitet (`kBoxFuselage`). `referenz/` gehört dem
+für den Dr. I ist ein Kastenrumpf nach dem Original vorbereitet (`kBoxFuselage`). 21.12.: Fokker Eindecker nach
+der Dreiseitenansicht des Nutzers verfeinert (`kVorlagen` in `render/mesh.cpp`: Maße aus dem Spiel, Formen aus der
+Zeichnung; Vorlagen in `referenz/flugzeuge/<MODELL>/`). 22.12.: ebenso die Halberstadt D. II (`kHalbD2Schnitte`, Motor, Auspuff, MG), danach die Albatros D. II (`kAlbaD2...`) und D. III (`kAlbaD3...`). Grafikeinstellungen in `grafik.ini` neben der EXE. `referenz/` gehört dem
 Nutzer und kommt nicht ins Repository; die Vergleichstests überspringen sich ohne sie. Stufe 2 (Fliegen, Cockpit, Landschaft)
 erst auf ausdrücklichen Auftrag beginnen.
 

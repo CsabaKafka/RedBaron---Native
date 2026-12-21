@@ -136,6 +136,8 @@ void runWindow(const GameData& g, const Config& cfg) {
     Window win;
     win.open(cfg.fullscreen);
     App app(g);
+    app.graphicsFile = cfg.graphicsFile;
+    app.setGraphics(loadGraphics(cfg.graphicsFile)); // zuletzt in GRAPHICS OPTIONS gewaehlt
     app.push(makeMainMenu(app));
     app.applyChanges();
 

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "app/config.h"
 #include "formats/archive.h"
 #include "formats/font.h"
 #include "formats/image.h"
@@ -67,7 +68,7 @@ public:
         double tilt = 0;    // Neigung durch die Pfeilraute, Bogenmass, positiv = Kamera hoeher
     } airplaneCamera;
     // Darstellung, eingestellt im Menue GRAPHICS OPTIONS (Taste G, Wunsch des Nutzers); gilt fuer
-    // VIEW AIRPLANES und Famous Aces und bleibt bis zum Programmende.
+    // VIEW AIRPLANES und Famous Aces; im Fenster in grafik.ini gespeichert (Wunsch des Nutzers).
     // Hohe Aufloesung 1280x800 (das Original kennt nur 320x200).
     bool airplaneHighRes = false;
     // Himmelsfarben des Originals. Sonst ist der Himmel auf Wunsch des Nutzers dunkler.
@@ -76,6 +77,14 @@ public:
     bool trueColor = true;
     // Verfeinerte Flugzeugmodelle (bisher die deutschen), sonst die Modelle des Originals.
     bool detailedModels = true;
+    // Datei, in der GRAPHICS OPTIONS die Darstellung bei jeder Aenderung speichert (grafik.ini neben
+    // der EXE, nur im Fenster gesetzt); leer: nicht speichern (Befehle und Tests).
+    std::filesystem::path graphicsFile;
+    GraphicsSettings graphics() const { return {airplaneHighRes, originalSky, trueColor, detailedModels}; }
+    void setGraphics(const GraphicsSettings& s) {
+        airplaneHighRes = s.highRes, originalSky = s.originalSky, trueColor = s.trueColor, detailedModels = s.detailedModels;
+    }
+    void graphicsChanged() const { saveGraphics(graphicsFile, graphics()); }
 
     void push(std::unique_ptr<Screen> s) { pending_ = std::move(s); }
     void pop() { popRequested_ = true; }
@@ -132,6 +141,7 @@ struct AirplaneOptions {
     std::optional<int> marking; // Abzeichen-Gruppe (Schalter 2), -1 = keine
     std::optional<std::array<double, 6>> world; // Landschaftskamera: Auge x, y, z, Blickrichtung, Brennweite, Drehabstand
     bool noLandscape = false;   // ohne Landschaft (zum Abgleich der Flugzeugkamera)
+    bool level = false;         // waagrecht statt auf dem Sporn (zum Abgleich mit Dreiseitenansichten)
 };
 std::unique_ptr<Screen> makeAirplaneViewer(App& app, const AirplaneOptions& opt);
 // Famous Aces: Liste der Asse (ps_017 bis ps_022) und die Flugzeuge eines Asses (ps_023 bis

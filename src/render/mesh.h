@@ -1,11 +1,13 @@
 // Verfeinerte Flugzeugmodelle (Abweichung auf Wunsch des Nutzers, siehe docs/OFFEN.md): Aus der
 // feinsten Detailstufe eines Originalmodells entsteht ein Netz mit mehr Flaechen. Der Rumpf wird rund
-// (fuer Fokker Eindecker und Dr. I vorbereitet: nur die Motorhaube, dahinter ein Kasten nach dem Original),
+// (Fokker Eindecker nach der Dreiseitenansicht des Nutzers: vorn rund und unten flach, hinten ein
+// Kasten nach dem Original; fuer den Dr. I vorbereitet: runde Motorhaube, dahinter der Kasten),
 // Tragflaechen und Leitwerke bekommen ein Profil und damit Volumen, die Propellerhaube wird eine runde
 // Spitze. Masse, Umrisse, Farben und Lackierzonen kommen aus dem Original; Kreuze und Abzeichen werden
 // auf die neue Oberflaeche gelegt. Raeder werden rund, Streben Rohre mit Tropfenprofil, statt der
 // Bogenstriche steht ein Propeller, Spanndraehte kommen hinzu. Die Formen (Querschnitt, Profil, Dicke)
-// sind frei gewaehlt (ANNAHME). Verfeinert werden vorerst Albatros D. II und D. III.
+// sind frei gewaehlt (ANNAHME), ausser bei Eindecker, Halberstadt, Albatros D. II und D. III, wo sie aus der Zeichnung kommen. Verfeinert
+// werden vorerst Albatros D. II, D. III, der Eindecker und die Halberstadt D. II.
 #pragma once
 #include <optional>
 #include <string>

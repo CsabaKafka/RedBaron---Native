@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <set>
 #include <tuple>
@@ -1292,4 +1294,49 @@ TEST_CASE("Ausgabe in den Spieleordner wird verweigert") {
     const auto u8 = target.u8string();
     CHECK_THROWS_AS(runCommand({"--export-images", std::string(u8.begin(), u8.end())}, g, [](const std::string&) {}), FormatError);
     CHECK_FALSE(std::filesystem::exists(target));
+}
+
+// GRAPHICS OPTIONS bleibt ueber einen Neustart erhalten (Wunsch des Nutzers): jede Aenderung schreibt
+// grafik.ini, beim Start wird sie gelesen. Fehlende oder kaputte Eintraege geben die Vorgaben.
+TEST_CASE("GRAPHICS OPTIONS: Einstellungen werden gespeichert und wieder gelesen") {
+    const auto dir = std::filesystem::temp_directory_path() / "rb_grafik_test";
+    std::filesystem::create_directories(dir);
+    const auto file = dir / "grafik.ini";
+    std::filesystem::remove(file);
+    const GraphicsSettings def = loadGraphics(file); // fehlt: Vorgaben
+    CHECK_FALSE(def.highRes);
+    CHECK_FALSE(def.originalSky);
+    CHECK(def.trueColor);
+    CHECK(def.detailedModels);
+    {
+        App a(game());
+        a.graphicsFile = file;
+        a.push(makeMainMenu(a));
+        a.applyChanges();
+        toggleGraphics(a, 1); // hohe Aufloesung an
+        toggleGraphics(a, 4); // verfeinerte Modelle aus
+        CHECK(a.airplaneHighRes);
+        CHECK_FALSE(a.detailedModels);
+    }
+    REQUIRE(std::filesystem::exists(file));
+    CHECK_FALSE(std::filesystem::exists(dir / "grafik.ini.neu"));
+    const GraphicsSettings s = loadGraphics(file);
+    CHECK(s.highRes);
+    CHECK_FALSE(s.detailedModels);
+    CHECK(s.trueColor);
+    CHECK_FALSE(s.originalSky);
+    App b(game());
+    b.setGraphics(s);
+    CHECK(b.airplaneHighRes);
+    CHECK_FALSE(b.detailedModels);
+    {
+        std::ofstream f(file, std::ios::binary | std::ios::trunc);
+        f << "\xEF\xBB\xBF# Kommentar\nhohe_aufloesung = 1\nECHTFARBEN=ja\nVERFEINERTE_MODELLE\nORIGINAL_HIMMEL=1\n";
+    }
+    const GraphicsSettings k = loadGraphics(file);
+    CHECK(k.highRes);
+    CHECK(k.trueColor); // "ja" gilt nicht: Vorgabe
+    CHECK(k.detailedModels);
+    CHECK(k.originalSky);
+    std::filesystem::remove_all(dir);
 }

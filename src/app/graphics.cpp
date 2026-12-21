@@ -39,7 +39,7 @@ constexpr std::array<Option, 5> kOptions{{
     {57, "High Resolution", "Draws airplanes in 1280x800 instead of 320x200. Frames and buttons stay unchanged."},
     {85, "True Color", "Renders airplanes in 16.7 million colors with sunlight and haze. Off uses 256 colors."},
     {113, "Realistic Sky", "Paints the sky a deeper blue, like a real sky. Off shows the pale sky of the original."},
-    {141, "Detailed Models", "Shows reworked airplanes with curved surfaces. So far the Albatros D.II and D.III."},
+    {141, "Detailed Models", "Shows reworked airplanes with curved surfaces. So far four German types."},
 }};
 constexpr Box kContinue{128, 170, 191, 187};
 constexpr int kRows = static_cast<int>(kOptions.size());
@@ -242,6 +242,7 @@ private:
         case Models: app.detailedModels = on; break;
         default: break;
         }
+        app.graphicsChanged(); // bleibt ueber einen Neustart erhalten (Wunsch des Nutzers)
     }
 
     // ON und OFF setzen; der Namensknopf schaltet um (Hauptschalter: sind alle an, alle aus, sonst alle an).

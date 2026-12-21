@@ -557,6 +557,7 @@ private:
             landscape_.pivot = w[5];
         }
         v.landscape = options_.noLandscape ? nullptr : &landscape_;
+        if (options_.level) v.restOnTail = false;
         v.mesh = detailed_ && mesh_ ? &*mesh_ : nullptr;
         return v;
     }

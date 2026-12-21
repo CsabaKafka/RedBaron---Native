@@ -29,7 +29,53 @@ Config loadConfig(const std::filesystem::path& exeDir) {
         if (key == "DATENPFAD" && !value.empty()) c.dataDir = pathFromUtf8(value);
         if (key == "VOLLBILD") c.fullscreen = value == "1";
     }
+    c.graphicsFile = exeDir / "grafik.ini";
     return c;
+}
+
+namespace {
+struct GraphicsKey {
+    const char* name;
+    bool GraphicsSettings::*field;
+};
+constexpr GraphicsKey kGraphicsKeys[] = {{"HOHE_AUFLOESUNG", &GraphicsSettings::highRes},
+                                         {"ORIGINAL_HIMMEL", &GraphicsSettings::originalSky},
+                                         {"ECHTFARBEN", &GraphicsSettings::trueColor},
+                                         {"VERFEINERTE_MODELLE", &GraphicsSettings::detailedModels}};
+} // namespace
+
+GraphicsSettings loadGraphics(const std::filesystem::path& file) {
+    GraphicsSettings s;
+    std::ifstream f(file, std::ios::binary);
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);
+        const auto eq = line.find('=');
+        if (eq == std::string::npos || trim(line).starts_with('#')) continue;
+        const auto key = toUpper(trim(line.substr(0, eq))), value = trim(line.substr(eq + 1));
+        if (value != "0" && value != "1") continue;
+        for (const auto& k : kGraphicsKeys)
+            if (key == k.name) s.*k.field = value == "1";
+    }
+    return s;
+}
+
+bool saveGraphics(const std::filesystem::path& file, const GraphicsSettings& s) {
+    if (file.empty()) return false;
+    auto tmp = file;
+    tmp += ".neu";
+    {
+        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+        if (!f) return false;
+        f << "# Red Baron Native: GRAPHICS OPTIONS (Taste G). Schreibt das Programm selbst; 1 = an, 0 = aus.\r\n";
+        for (const auto& k : kGraphicsKeys) f << k.name << '=' << (s.*k.field ? '1' : '0') << "\r\n";
+        f.close();
+        if (!f) return false;
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, file, ec);
+    if (ec) std::filesystem::remove(tmp, ec);
+    return !ec;
 }
 
 } // namespace rb
