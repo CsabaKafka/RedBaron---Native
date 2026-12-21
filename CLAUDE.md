@@ -46,7 +46,7 @@ vorerst nur Albatros D. II und D. III (`kDetailedModels`); die übrigen kommen e
 für den Dr. I ist ein Kastenrumpf nach dem Original vorbereitet (`kBoxFuselage`). 21.12.: Fokker Eindecker nach
 der Dreiseitenansicht des Nutzers verfeinert (`kVorlagen` in `render/mesh.cpp`: Maße aus dem Spiel, Formen aus der
 Zeichnung; Vorlagen in `referenz/flugzeuge/<MODELL>/`). 22.12.: ebenso die Halberstadt D. II (`kHalbD2Schnitte`, Motor, Auspuff, MG), danach die Albatros D. II (`kAlbaD2...`) und D. III (`kAlbaD3...`). Grafikeinstellungen in `grafik.ini` neben der EXE. `referenz/` gehört dem
-Nutzer und kommt nicht ins Repository; die Vergleichstests überspringen sich ohne sie. Stufe 2 (Menü für Grafik und Einstellungen, erste Version) vom Nutzer als fertig erklärt; Nummerierung wie in README.md. Stufe 3 (Fliegen, Cockpit, Landschaft)
+Nutzer und kommt nicht ins Repository; die Vergleichstests überspringen sich ohne sie. Stufe 2 (Menü für Grafik und Einstellungen, erste Version) vom Nutzer als fertig erklärt; Nummerierung wie in README.md. Stufe 3: 3D-Flugzeugmodelle verbessern und neu gestalten (läuft, die verfeinerten Modelle nach den Zeichnungen). Stufe 4 (Fliegen, Cockpit, Landschaft)
 erst auf ausdrücklichen Auftrag beginnen.
 
 Bilder prüfen: `redbaron.exe --export-images` / `--render-model` / `--render-screen` in einen

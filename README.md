@@ -21,9 +21,10 @@ This project contains **no game data**. At runtime it reads the original files f
 |---|---|---|
 | 1 | Reading game data, images, fonts, main menu, 3D model viewer | ✅ done |
 | 2 | Additional menu for graphics configuration and settings | ✅ done |
-| 3 | Flying, cockpit, terrain | ⏳ planned |
-| 4 | Air combat, AI, damage | ⏳ planned |
-| 5 | Career, missions, mission recorder, Mission Builder | ⏳ planned |
+| 3 | Improving and redesigning the 3D aircraft models | 🔧 in progress |
+| 4 | Flying, cockpit, terrain | ⏳ planned |
+| 5 | Air combat, AI, damage | ⏳ planned |
+| 6 | Career, missions, mission recorder, Mission Builder | ⏳ planned |
 | – | Music and sound effects (AdLib) | ⏳ planned |
 
 <!-- Adjust the status as needed -->
