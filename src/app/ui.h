@@ -8,17 +8,19 @@
 #include <vector>
 
 #include "app/config.h"
+#include "audio/enginesound.h"
 #include "formats/archive.h"
 #include "formats/font.h"
 #include "formats/image.h"
 #include "render/framebuffer.h"
+#include "render/raster.h"
 
 namespace rb {
 
 enum class Key { None, Left, Right, Up, Down, PageUp, PageDown, Home, Enter, Escape, Space, Backspace, Char, F2, F3 };
 
 struct Input {
-    enum Type { KeyDown, MouseMove, MouseDown, MouseUp, Wheel, MouseLeave } type = KeyDown;
+    enum Type { KeyDown, KeyUp, MouseMove, MouseDown, MouseUp, Wheel, MouseLeave } type = KeyDown;
     Key key = Key::None;
     char ch = 0;            // bei Key::Char, Grossbuchstabe oder Ziffer
     double x = 0, y = 0;    // Mausposition im Raster 320x200
@@ -46,6 +48,8 @@ public:
     virtual void update(double /*seconds*/) {}
     // true: laufend neu zeichnen. Sonst reicht es nach Eingaben und etwa 10-mal je Sekunde.
     virtual bool animating() const { return false; }
+    // Motorklang, solange dieser Bildschirm vorn ist.
+    virtual EngineTone engineTone() const { return {}; }
     // true: zeichnet den Mauszeiger des Originals selbst, der Systemzeiger wird ausgeblendet.
     virtual bool drawsCursor() const { return false; }
     // true nur beim Menue GRAPHICS OPTIONS (Taste G schliesst es wieder).
@@ -66,7 +70,10 @@ public:
     struct AirplaneCamera {
         double heading = 0; // Drehung durch Pfeilraute und ROTATE, Bogenmass
         double tilt = 0;    // Neigung durch die Pfeilraute, Bogenmass, positiv = Kamera hoeher
+        double zoom = 1;    // Vergroesserung mit dem Mausrad (Wunsch des Nutzers)
     } airplaneCamera;
+    // Blick in der Cockpitsicht (Taste C in VIEW AIRPLANES), leer = Ausgangsblick.
+    std::optional<CockpitLook> cockpitLook;
     // Darstellung, eingestellt im Menue GRAPHICS OPTIONS (Taste G, Wunsch des Nutzers); gilt fuer
     // VIEW AIRPLANES und Famous Aces; im Fenster in grafik.ini gespeichert (Wunsch des Nutzers).
     // Hohe Aufloesung 1280x800 (das Original kennt nur 320x200).
@@ -77,6 +84,8 @@ public:
     bool trueColor = true;
     // Verfeinerte Flugzeugmodelle (bisher die deutschen), sonst die Modelle des Originals.
     bool detailedModels = true;
+    // Ordner der texturierten Modelle (modelle neben der EXE); leer: keine (Tests der uebrigen Bilder).
+    std::filesystem::path modelDir;
     // Datei, in der GRAPHICS OPTIONS die Darstellung bei jeder Aenderung speichert (grafik.ini neben
     // der EXE, nur im Fenster gesetzt); leer: nicht speichern (Befehle und Tests).
     std::filesystem::path graphicsFile;
@@ -91,11 +100,13 @@ public:
     // Schliesst GRAPHICS OPTIONS; der Bildschirm darunter erfaehrt die aktuelle Mauslage.
     void closeGraphicsMenu() { popRequested_ = true; resume_ = true; }
     void quit() { stack_.clear(); pending_.reset(); popRequested_ = false; quit_ = true; }
+    std::size_t depth() const { return stack_.size(); } // offene Bildschirme uebereinander
     bool running() const { return !quit_ && !stack_.empty(); }
 
     void input(const Input& in);
     void update(double seconds) { if (running()) stack_.back()->update(seconds); }
     bool animating() const { return running() && stack_.back()->animating(); }
+    EngineTone engineTone() const { return running() ? stack_.back()->engineTone() : EngineTone{}; }
     bool drawsCursor() const { return running() && stack_.back()->drawsCursor(); }
     // Bildschirme setzen den Mauszeiger (Raster 320x200); das Fenster holt den Wunsch ab.
     void warpMouse(double x, double y) { warp_ = std::pair{x, y}; }

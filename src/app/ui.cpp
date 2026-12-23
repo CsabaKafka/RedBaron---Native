@@ -9,7 +9,10 @@ void App::input(const Input& in) {
     if (in.type == Input::MouseMove || in.type == Input::MouseDown || in.type == Input::MouseUp)
         mouse_ = std::pair{in.x, in.y};
     if (in.type == Input::MouseLeave) mouse_.reset();
-    if (running()) {
+    if (in.type == Input::KeyUp) {
+        // Loslassen erfahren alle offenen Bildschirme, damit unter einem Menue keine Taste haengen bleibt.
+        for (auto& s : stack_) s->input(in, *this);
+    } else if (running()) {
         // Taste G oeffnet GRAPHICS OPTIONS auf jedem Bildschirm und schliesst es wieder (Wunsch des Nutzers).
         if (in.type == Input::KeyDown && in.key == Key::Char && in.ch == 'G') {
             if (stack_.back()->isGraphicsMenu()) closeGraphicsMenu();

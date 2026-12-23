@@ -6,11 +6,15 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <memory>
+#include <span>
 
 #include "app/commands.h"
 #include "app/config.h"
 #include "app/ui.h"
+#include "audio/enginesound.h"
 
 using namespace rb;
 
@@ -106,6 +110,42 @@ struct Window {
     }
 };
 
+// Tonausgabe. Ohne Tongeraet oder ohne lesbare Klangdaten bleibt das Spiel stumm.
+struct Sound {
+    std::unique_ptr<EngineSound> engine;
+    SDL_AudioStream* stream = nullptr;
+
+    explicit Sound(const GameData& g) {
+        try {
+            engine = std::make_unique<EngineSound>(g);
+        } catch (const FormatError& e) {
+            SDL_Log("Kein Ton: %s", e.what());
+            return;
+        }
+        const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, EngineSound::kRate};
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO))
+            stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &Sound::fill, engine.get());
+        if (!stream || !SDL_ResumeAudioStreamDevice(stream)) SDL_Log("Kein Ton: %s", SDL_GetError());
+    }
+    ~Sound() { SDL_DestroyAudioStream(stream); }
+    Sound(const Sound&) = delete;
+    Sound& operator=(const Sound&) = delete;
+
+    void set(const EngineTone& t) {
+        if (engine) engine->set(t);
+    }
+
+    static void SDLCALL fill(void* engine, SDL_AudioStream* stream, int bytes, int) {
+        std::array<std::int16_t, 512> part;
+        while (bytes > 0) {
+            const int n = std::min(static_cast<int>(part.size()), (bytes + 1) / 2);
+            static_cast<EngineSound*>(engine)->render(std::span(part).first(static_cast<std::size_t>(n)));
+            SDL_PutAudioStreamData(stream, part.data(), n * 2);
+            bytes -= n * 2;
+        }
+    }
+};
+
 Input keyInput(const SDL_KeyboardEvent& e) {
     Input in;
     switch (e.key) {
@@ -135,8 +175,10 @@ Input keyInput(const SDL_KeyboardEvent& e) {
 void runWindow(const GameData& g, const Config& cfg) {
     Window win;
     win.open(cfg.fullscreen);
+    Sound sound(g);
     App app(g);
     app.graphicsFile = cfg.graphicsFile;
+    app.modelDir = cfg.modelDir;
     app.setGraphics(loadGraphics(cfg.graphicsFile)); // zuletzt in GRAPHICS OPTIONS gewaehlt
     app.push(makeMainMenu(app));
     app.applyChanges();
@@ -166,6 +208,10 @@ void runWindow(const GameData& g, const Config& cfg) {
                 // Dauerdruck nur beim Blaettern, nicht bei Schaltern und Esc.
                 const bool repeatable = in.key >= Key::Left && in.key <= Key::PageDown;
                 if (in.key != Key::None && (!e.key.repeat || repeatable)) app.input(in);
+            } else if (type == SDL_EVENT_KEY_UP) { // SDL meldet es auch, wenn das Fenster den Fokus verliert
+                in = keyInput(e.key);
+                in.type = Input::KeyUp;
+                if (in.key != Key::None) app.input(in);
             } else if (type == SDL_EVENT_MOUSE_MOTION) {
                 in.type = Input::MouseMove;
                 in.x = logicalX(e.motion.x);
@@ -199,7 +245,9 @@ void runWindow(const GameData& g, const Config& cfg) {
         const Uint64 now = SDL_GetTicksNS();
         app.update(std::min(0.1, static_cast<double>(now - last) / 1e9));
         last = now;
-        if (SDL_GetWindowFlags(win.window) & SDL_WINDOW_MINIMIZED) {
+        const bool minimized = SDL_GetWindowFlags(win.window) & SDL_WINDOW_MINIMIZED;
+        sound.set(minimized ? EngineTone{} : app.engineTone());
+        if (minimized) {
             SDL_Delay(50);
             continue;
         }
@@ -209,7 +257,11 @@ void runWindow(const GameData& g, const Config& cfg) {
         }
         app.draw(canvas);
         win.present(canvas);
-        SDL_Delay(1); // falls VSync nicht verfuegbar ist
+        // Hoechstens rund 60 Bilder je Sekunde, auch an schnelleren Bildschirmen und ohne VSync. Etwas unter
+        // 1/60 s, damit bei 60 Hz kein Bild ausfaellt.
+        constexpr Uint64 kFrame = 14'000'000;
+        const Uint64 spent = SDL_GetTicksNS() - now;
+        SDL_DelayNS(app.animating() && spent < kFrame ? kFrame - spent : 1'000'000);
     }
 }
 
@@ -221,7 +273,7 @@ int main(int argc, char** argv) {
         const char* base = SDL_GetBasePath();
         const Config cfg = loadConfig(pathFromUtf8(base ? base : "."));
         const GameData game(cfg.dataDir);
-        if (!args.empty()) return runCommand(args, game, printConsole);
+        if (!args.empty()) return runCommand(args, game, printConsole, cfg.modelDir);
         runWindow(game, cfg);
         return 0;
     } catch (const std::exception& e) {

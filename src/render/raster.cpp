@@ -1,19 +1,34 @@
 #include "render/raster.h"
 
 #include "render/mesh.h"
+#include "render/textured.h"
 
 #include <algorithm>
 #include <cmath>
+#include <future>
 #include <limits>
+#include <thread>
 
 namespace rb {
 
 constexpr double kNear = 1.0;
+constexpr int kHorizonBand = 3; // Zeilen Farbe 119 am Horizont (siehe paintBands)
 
-Raster::Raster(Framebuffer& fb, double focal, double pixelAspect, double cx, double cy)
-    : fb_(fb), depth_(fb.px.size(), std::numeric_limits<float>::infinity()),
-      owner_(fb.px.size(), 0), fx_(focal), fy_(focal / pixelAspect), cx_(cx < 0 ? fb.width * 0.5 : cx),
-      cy_(cy < 0 ? fb.height * 0.5 : cy) {}
+Raster::Raster(Framebuffer& fb, double focal, double pixelAspect, double cx, double cy, int rowFrom, int rowTo)
+    : fb_(fb), fx_(focal), fy_(focal / pixelAspect), cx_(cx < 0 ? fb.width * 0.5 : cx),
+      cy_(cy < 0 ? fb.height * 0.5 : cy), row0_(std::clamp(rowFrom, 0, fb.height)),
+      row1_(std::clamp(rowTo, row0_, fb.height)), first_(fb.index(0, row0_)) {
+    const std::size_t n = fb.index(0, row1_) - first_;
+    depth_.assign(n, std::numeric_limits<float>::infinity());
+    owner_.assign(n, 0);
+}
+
+bool Raster::misses(Vec3 a, Vec3 b, Vec3 c) const {
+    if (a.y < kNear && b.y < kNear && c.y < kNear) return true;
+    if (a.y < kNear || b.y < kNear || c.y < kNear) return false;
+    const auto [lo, hi] = std::minmax({cy_ - fy_ * a.z / a.y, cy_ - fy_ * b.z / b.y, cy_ - fy_ * c.z / c.y});
+    return hi < row0_ - 1 || lo > row1_ + 1;
+}
 
 Vec3 normalized(Vec3 a) {
     const double l = std::sqrt(dot(a, a));
@@ -39,27 +54,27 @@ void Raster::setTrueColor(const TrueColor* tc, Vec3 light, double haze) {
     tc_ = tc && tc->pal && tc->out && tc->out->px.size() == fb_.px.size() ? tc : nullptr;
     light_ = light;
     haze_ = haze;
-    if (tc_) shaded_.assign(fb_.px.size(), 0);
+    if (tc_) shaded_.assign(depth_.size(), 0);
 }
 
 void Raster::plot(int x, int y, double w, std::uint8_t c, double bias, double b) {
-    if (x < 0 || y < 0 || x >= fb_.width || y >= fb_.height) return;
+    if (x < 0 || y < row0_ || x >= fb_.width || y >= row1_) return;
     const auto i = fb_.index(x, y);
     const auto z = static_cast<float>(1.0 / w);
-    if (z > depth_[i] + static_cast<float>(bias)) {
-        const auto o = owner_[i];
+    if (z > depth_[i - first_] + static_cast<float>(bias)) {
+        const auto o = owner_[i - first_];
         const bool decal = o >= partStart_ && dot(owners_[o], owners_.back()) > 0.95 &&
-                           z <= depth_[i] + static_cast<float>(decalBias);
+                           z <= depth_[i - first_] + static_cast<float>(decalBias);
         if (!decal) return;
     }
-    depth_[i] = std::min(depth_[i], z);
-    owner_[i] = static_cast<std::uint32_t>(owners_.size() - 1);
+    depth_[i - first_] = std::min(depth_[i - first_], z);
+    owner_[i - first_] = static_cast<std::uint32_t>(owners_.size() - 1);
     fb_.px[i] = c;
     if (!tc_) return;
     Rgb& out = tc_->out->px[i];
     if (shadowMode) {
-        if (!shaded_[i]) out = scaled(out, tc_->shadow);
-        shaded_[i] = 1;
+        if (!shaded_[i - first_]) out = scaled(out, tc_->shadow);
+        shaded_[i - first_] = 1;
         return;
     }
     const Rgb col = scaled(faceBase_, b);
@@ -121,7 +136,7 @@ void Raster::polygon(const std::vector<Vec3>& in, std::uint8_t color, double bia
         bool operator<(const Hit& o) const { return x < o.x; }
     };
     std::vector<Hit> hits;
-    for (int y = std::max(y0, 0); y < y1; ++y) {
+    for (int y = std::max(y0, row0_); y < std::min(y1, row1_); ++y) {
         const double yc = y + 0.5;
         hits.clear();
         for (std::size_t i = 0; i < p.size(); ++i) {
@@ -157,10 +172,91 @@ bool Raster::isSliver(const std::vector<Vec3>& pts) const {
     return std::abs(area) / 2 < extent;
 }
 
+void Raster::triangle(const std::array<Corner, 3>& in, const Texture* tex, Rgb color, const ColorMatch& index, double alpha) {
+    if (alpha <= 0) return;
+    if (misses(in[0].p, in[1].p, in[2].p)) return;
+    // An der Nahebene abschneiden: hoechstens vier Ecken.
+    std::array<Corner, 4> c;
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < 3; ++i) {
+        const Corner &a = in[i], &b = in[(i + 1) % 3];
+        if (a.p.y >= kNear) c[n++] = a;
+        if ((a.p.y >= kNear) != (b.p.y >= kNear)) {
+            const double t = (kNear - a.p.y) / (b.p.y - a.p.y);
+            Corner q{a.p + (b.p - a.p) * t, a.u + (b.u - a.u) * t, a.v + (b.v - a.v) * t, a.b + (b.b - a.b) * t};
+            q.p.y = kNear;
+            c[n++] = q;
+        }
+    }
+    for (std::size_t k = 2; k < n; ++k) {
+        const std::array<const Corner*, 3> e{&c[0], &c[k - 1], &c[k]};
+        std::array<P2, 3> p;
+        for (std::size_t i = 0; i < 3; ++i) p[i] = project(e[i]->p, e[i]->b);
+        const double area = (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y);
+        if (std::abs(area) < 1e-9) continue;
+        const int y0 = std::max(row0_, static_cast<int>(std::ceil(std::min({p[0].y, p[1].y, p[2].y}) - 0.5)));
+        const int y1 = std::min(row1_, static_cast<int>(std::ceil(std::max({p[0].y, p[1].y, p[2].y}) - 0.5)));
+        int level = 0;
+        if (tex) {
+            const double uv = (e[1]->u - e[0]->u) * (e[2]->v - e[0]->v) - (e[2]->u - e[0]->u) * (e[1]->v - e[0]->v);
+            level = tex->levelFor(std::abs(uv), std::abs(area));
+        }
+        for (int y = y0; y < y1; ++y) {
+            // Waagerechte Spanne aus den Kanten, Pixelmitten wie bei polygon.
+            double xa = std::numeric_limits<double>::infinity(), xb = -xa;
+            const double yc = y + 0.5;
+            for (std::size_t i = 0; i < 3; ++i) {
+                const P2 &a = p[i], &b = p[(i + 1) % 3];
+                if ((a.y <= yc) == (b.y <= yc)) continue;
+                const double x = a.x + (yc - a.y) / (b.y - a.y) * (b.x - a.x);
+                xa = std::min(xa, x);
+                xb = std::max(xb, x);
+            }
+            if (xa > xb) continue;
+            const int x0 = std::max(0, static_cast<int>(std::ceil(std::max(xa, -1.0) - 0.5)));
+            const int x1 = std::min(fb_.width, static_cast<int>(std::ceil(std::min(xb, fb_.width + 1.0) - 0.5)));
+            for (int x = x0; x < x1; ++x) {
+                const double xc = x + 0.5;
+                const double g1 = ((xc - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (yc - p[0].y)) / area;
+                const double g2 = ((p[1].x - p[0].x) * (yc - p[0].y) - (xc - p[0].x) * (p[1].y - p[0].y)) / area;
+                const double g0 = 1 - g1 - g2;
+                const double w = g0 * p[0].w + g1 * p[1].w + g2 * p[2].w;
+                const auto z = static_cast<float>(1.0 / w);
+                const auto i = fb_.index(x, y);
+                if (!(z <= depth_[i - first_])) continue;
+                if (alpha >= 1) {
+                    depth_[i - first_] = z;
+                    owner_[i - first_] = 0;
+                }
+                Rgb q = color;
+                if (tex) { // perspektivisch richtig: Anteile durch die Tiefe teilen
+                    const double a0 = g0 * p[0].w / w, a1 = g1 * p[1].w / w, a2 = g2 * p[2].w / w;
+                    q = tex->sample(a0 * e[0]->u + a1 * e[1]->u + a2 * e[2]->u, a0 * e[0]->v + a1 * e[1]->v + a2 * e[2]->v, level);
+                }
+                q = scaled(q, g0 * p[0].b + g1 * p[1].b + g2 * p[2].b);
+                if (alpha >= 1 || ColorMatch::covers(alpha, x, y)) fb_.px[i] = index.dithered(q, x, y);
+                if (!tc_) continue;
+                Rgb& out = tc_->out->px[i];
+                if (haze_ > 0) q = mixed(q, tc_->haze, tc_->hazeMax * (1 - std::exp(-z / haze_)));
+                out = alpha >= 1 ? q : mixed(out, q, alpha);
+            }
+        }
+    }
+}
+
+void Raster::line(Vec3 a, Vec3 b, Rgb color, const ColorMatch& index, int thickness) {
+    faceBase_ = color;
+    lineBody(a, b, index(color), 0, thickness);
+}
+
 void Raster::line(Vec3 a, Vec3 b, std::uint8_t color, double bias, int thickness) {
+    if (tc_) faceBase_ = (*tc_->pal)[color];
+    lineBody(a, b, color, bias, thickness);
+}
+
+void Raster::lineBody(Vec3 a, Vec3 b, std::uint8_t color, double bias, int thickness) {
     if (a.y < kNear && b.y < kNear) return;
     owners_.push_back({}); // ohne Normale
-    if (tc_) faceBase_ = (*tc_->pal)[color];
     const double lb = tc_ ? tc_->lineLight : 1;
     auto clip = [](Vec3 in, Vec3 out) {
         const double t = (kNear - in.y) / (out.y - in.y);
@@ -309,8 +405,8 @@ static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView&
     };
     // ANNAHME: Bodenflaechen (Kennbyte 00 in der Detailtabelle) liegen unter allem anderen und
     // werden zuerst gezeichnet, ohne Tiefenvergleich mit dem Rest.
-    Raster flat(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k);
-    Raster r(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k);
+    Raster flat(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k, v.rowFrom, v.rowTo);
+    Raster r(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k, v.rowFrom, v.rowTo);
     if (v.color) { // Sonne wie beim Flugzeug, relativ zur waagerechten Kamera
         const Vec3 l = sunLight(v);
         const Vec3 cam{l.x, l.y * cp - l.z * sp, l.y * sp + l.z * cp};
@@ -331,7 +427,7 @@ static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView&
             // von dem sonst links ein Stueck im Bild laege; die Baeume bei -20772/3168 (Ursprung knapp
             // rechts ausserhalb) sind zu sehen. Widerspruch: ps_010 zeigt links ein schmales Stueck
             // des Hangars bei 1224/0, das hier entfaellt (siehe OFFEN.md).
-            if (pass == 1) {
+            if (pass == 1 && L.originalCulling) {
                 const Vec3 c = dir(o.x - ex, o.y - ey, o.z - ez);
                 if (c.y <= 0) continue;
                 const double rad = om.radius * s, x = focal * c.x / c.y, half = focal * rad / (c.y + rad);
@@ -352,33 +448,76 @@ static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView&
         }
 }
 
+// ANNAHME: Das Flugzeug steht auf Raedern und Sporn. Anheben der Nase im Bogenmass, bis der erste Punkt
+// hinter dem tiefsten den Boden beruehrt.
+static double restTilt(const std::vector<Vec3>& shape, double radius) {
+    const Vec3 low = *std::min_element(shape.begin(), shape.end(), [](auto& a, auto& b) { return a.z < b.z; });
+    double best = -1;
+    for (const auto& p : shape)
+        if (p.y < low.y - radius * 0.1) {
+            const double t = std::atan2(p.z - low.z, low.y - p.y);
+            if (best < 0 || t < best) best = t;
+        }
+    return std::max(best, 0.0);
+}
+
+GroundView cockpitView(const TexturedMesh& t, const Model& m, const CockpitLook& look, const GroundView& outside, Landscape& land) {
+    if (!t.eye || t.pos.empty()) throw FormatError("Modell ohne Augpunkt des Piloten");
+    GroundView v = outside;
+    const double tilt = v.restOnTail ? restTilt(t.restPos(), m.radius) : 0, ct = std::cos(tilt), st = std::sin(tilt);
+    // Blickrichtung mit dem Flugzeug neigen, dann in Drehung und Neigung gegen die Waagerechte zerlegen.
+    const double cp = std::cos(look.pitch), fwd = std::cos(look.yaw) * cp, up = std::sin(look.pitch);
+    const double yaw = std::atan2(std::sin(look.yaw) * cp, fwd * ct - up * st);
+    // Der Kopf geht beim Blick zur Seite mit: bis 20 cm hinueber und 10 cm hoeher. Nur so sieht der Pilot
+    // ueber den Rand auf den Kompass in der rechten Fluegelwurzel (am Modell geprueft). ANNAHME.
+    const double side = std::abs(look.yaw) < 1.5707963 ? std::sin(look.yaw) : std::copysign(1.0, look.yaw);
+    v.eye = *t.eye + Vec3{-0.20 * side, 0, 0.10 * std::abs(side)} * t.unitsPerMeter;
+    v.heading = -yaw;
+    v.pitch = -std::asin(std::clamp(fwd * st + up * ct, -1.0, 1.0));
+    v.focal = look.focal;
+    v.centerX = 160;
+    v.centerY = 100;
+    const double turn = v.heading - outside.heading, c = std::cos(turn), s = std::sin(turn);
+    v.sun = {outside.sun.x * c - outside.sun.y * s, outside.sun.x * s + outside.sun.y * c, outside.sun.z};
+    if (!outside.landscape) return v;
+    const Landscape& o = *outside.landscape;
+    land = o;
+    const double nose = o.yaw - o.turn + outside.heading; // Richtung der Nase in der Landschaft
+    double ground = std::numeric_limits<double>::infinity();
+    for (const auto& p : t.restPos()) ground = std::min(ground, p.y * st + p.z * ct);
+    const double ex = v.eye->x, ey = v.eye->y * ct - v.eye->z * st;
+    land.eyeX = o.eyeX + o.pivot * std::cos(o.yaw) + ey * std::cos(nose) + ex * std::sin(nose);
+    land.eyeY = o.eyeY + o.pivot * std::sin(o.yaw) + ey * std::sin(nose) - ex * std::cos(nose);
+    land.eyeZ = v.eye->y * st + v.eye->z * ct - ground;
+    land.yaw = nose + yaw;
+    land.tilt = v.pitch;
+    land.focal = look.focal;
+    land.pivot = land.turn = 0;
+    land.originalCulling = false;
+    v.landscape = &land;
+    return v;
+}
+
 void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
     const Detail& d = pickDetail(m, v.detail);
     const double k = fb.width / 320.0, R = m.radius;
-    Raster r(fb, v.focal * k, v.pixelAspect, v.centerX * k, v.centerY * k);
+    Raster r(fb, v.focal * k, v.pixelAspect, v.centerX * k, v.centerY * k, v.rowFrom, v.rowTo);
     // Boden = tiefster Punkt der gezeichneten Flaechen. Die Punktliste enthaelt auch Normalen,
     // die nicht zur Gestalt gehoeren.
     auto chosen = [&](const Part& part, const Face& f) {
         const bool switched = part.switchId >= 0 && part.switchId < static_cast<int>(v.state.size());
         return f.group == (switched ? v.state[static_cast<std::size_t>(part.switchId)] : 0);
     };
-    std::vector<Point3> shape; // Punkte der gezeichneten Flaechen
-    for (const Part& part : d.parts)
-        for (const Face& f : part.faces)
-            if (chosen(part, f))
-                for (auto i : f.indices) shape.push_back(part.points[i]);
+    const TexturedMesh* tex = v.index ? v.textured : nullptr;
+    std::vector<Vec3> own; // Punkte der gezeichneten Flaechen
+    if (!tex)
+        for (const Part& part : d.parts)
+            for (const Face& f : part.faces)
+                if (chosen(part, f))
+                    for (auto i : f.indices) own.push_back({double(part.points[i].x), double(part.points[i].y), double(part.points[i].z)});
+    const std::vector<Vec3>& shape = tex ? tex->restPos() : own;
     if (shape.empty()) return;
-    const Point3 low = *std::min_element(shape.begin(), shape.end(), [](auto& a, auto& b) { return a.z < b.z; });
-    double tilt = 0; // Nase hoch, Bogenmass
-    if (v.restOnTail) {
-        double best = -1;
-        for (const auto& p : shape)
-            if (p.y < low.y - m.radius * 0.1) {
-                const double t = std::atan2(double(p.z) - low.z, double(low.y) - p.y);
-                if (best < 0 || t < best) best = t;
-            }
-        if (best > 0) tilt = best;
-    }
+    const double tilt = v.restOnTail ? restTilt(shape, R) : 0; // Nase hoch, Bogenmass
     const double ct = std::cos(tilt), stl = std::sin(tilt);
     const double ch = std::cos(v.heading), sh = std::sin(v.heading), cp = std::cos(v.pitch), sp = std::sin(v.pitch);
     auto worldV = [&](Vec3 p) {
@@ -386,9 +525,9 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
         return Vec3{p.x * ch - y * sh, p.x * sh + y * ch, z};
     };
     auto world = [&](const Point3& p) { return worldV({double(p.x), double(p.y), double(p.z)}); };
-    double ground = world(shape.front()).z;
-    for (const auto& p : shape) ground = std::min(ground, world(p).z);
-    const Vec3 eye{v.side * R, -v.distance * R, ground + v.height * R};
+    double ground = worldV(shape.front()).z;
+    for (const auto& p : shape) ground = std::min(ground, worldV(p).z);
+    const Vec3 eye = v.eye ? worldV(*v.eye) : Vec3{v.side * R, -v.distance * R, ground + v.height * R};
     auto view = [&](Vec3 w) { // Welt -> Kamera, Kamera um pitch nach unten geneigt
         const Vec3 q = w - eye;
         return Vec3{q.x, q.y * cp - q.z * sp, q.y * sp + q.z * cp};
@@ -420,7 +559,18 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
         r.beginPart();
         r.shadowMode = true;
         std::vector<Vec3> poly;
-        if (mesh) {
+        if (tex) {
+            std::vector<Vec3> flat(tex->pos.size());
+            for (std::size_t i = 0; i < flat.size(); ++i) flat[i] = onGround(worldV(tex->pos[i]));
+            for (const auto& g : tex->groups)
+              for (std::size_t i = g.first; i < g.first + g.count; i += 3) {
+                if (g.rotor && tex->rotorBlur > 0.5) break; // schnell drehende Blaetter werfen kaum Schatten
+                poly = {flat[tex->index[i]], flat[tex->index[i + 1]], flat[tex->index[i + 2]]};
+                if (r.misses(poly[0], poly[1], poly[2])) continue;
+                r.polygon(poly, v.shadowColor, 0);
+            }
+            for (const auto& w : tex->wires) r.line(onGround(worldV(w.a)), onGround(worldV(w.b)), v.shadowColor, 0, 1);
+        } else if (mesh) {
             for (const MeshFace& f : mesh->faces) {
                 if (!meshChosen(f.switchId, f.group) || f.bias == 1.0) continue; // Abzeichen werfen keinen eigenen Schatten
                 poly.clear();
@@ -440,6 +590,55 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
             }
         }
         r.shadowMode = false;
+    }
+
+    if (tex) {
+        // Auch in 256 Farben schattiert (dann in deren Farbstufen). ANNAHME: Werte nach Augenschein; dunkler
+        // als bei den einfarbigen Modellen, weil die helle Bespannung sonst ausbrennt.
+        constexpr double ambient = 0.60, diffuse = 0.40;
+        const Vec3 l = sunLight(v);
+        std::vector<Raster::Corner> c(tex->pos.size());
+        for (std::size_t i = 0; i < c.size(); ++i) {
+            c[i] = {view(worldV(tex->pos[i])), tex->uv[i][0], tex->uv[i][1],
+                    tex->light[i] * (ambient + diffuse * std::max(0.0, dot(worldV(tex->nrm[i]), l)))};
+        }
+        auto drawGroup = [&](const TexturedMesh::Group& g, double alpha) {
+            for (std::size_t i = g.first; i < g.first + g.count; i += 3) {
+                const std::array<Raster::Corner, 3> t{c[tex->index[i]], c[tex->index[i + 1]], c[tex->index[i + 2]]};
+                if (dot(cross(t[1].p - t[0].p, t[2].p - t[0].p), t[0].p) >= 0) continue; // Rueckseite
+                r.triangle(t, g.textured ? &tex->texture : nullptr, g.color, *v.index, alpha);
+            }
+        };
+        const double blur = tex->rotorBlur;
+        for (const auto& g : tex->groups)
+            if (!g.rotor || blur <= 0) drawGroup(g, 1);
+        // Draehte: von aussen 1 Pixel. Im Cockpit sind sie so nah, dass ihre Dicke zaehlt, dort sind sie ein
+        // Band quer zum Blick. ANNAHME: alle Seile und Draehte 3,5 mm dick (die Datei kennt keine Dicke).
+        const double half = 0.5 * 0.0035 * tex->unitsPerMeter;
+        for (const auto& w : tex->wires) {
+            const Vec3 a = view(worldV(w.a)), b = view(worldV(w.b));
+            r.line(a, b, w.color, *v.index, 1);
+            if (!v.eye) continue;
+            const Vec3 across = normalized(cross(b - a, a)) * half;
+            const Raster::Corner a0{a - across}, a1{a + across}, b0{b - across}, b1{b + across};
+            r.triangle({a0, a1, b1}, nullptr, w.color, *v.index);
+            r.triangle({a0, b1, b0}, nullptr, w.color, *v.index);
+        }
+        // Durchscheinendes zuletzt: Rotor im Uebergang und seine Kreisflaeche.
+        if (blur > 0) {
+            for (const auto& g : tex->groups)
+                if (g.rotor) drawGroup(g, 1 - blur);
+            for (const auto& f : tex->swept) {
+                std::array<Raster::Corner, 3> t;
+                for (std::size_t i = 0; i < 3; ++i) t[i].p = view(worldV(f.p[i]));
+                const Vec3 n = worldV(f.normal);
+                const Vec3 camera = view(worldV(f.p[0] + f.normal)) - t[0].p; // Normale in Kamerakoordinaten
+                const double b = ambient + diffuse * std::max(0.0, dot(dot(camera, t[0].p) < 0 ? n : -n, l));
+                for (auto& q : t) q.b = b;
+                r.triangle(t, nullptr, f.color, *v.index, blur * f.alpha);
+            }
+        }
+        return;
     }
 
     Style st;
@@ -483,6 +682,37 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
     }
     for (const MeshDisc& c : mesh->discs)
         if (meshChosen(c.switchId, c.group)) r.disc(cam[c.center], c.radius, c.color, 1.5);
+}
+
+void renderGroundSceneParallel(Framebuffer& fb, const Model& m, const GroundView& v) {
+    // Jeder Thread rechnet alle Ecken selbst. Bei 320x200 ueberwiegt das: gemessen sind 8 Threads kaum
+    // schneller als 2, belegen aber die 2- bis 3-fache Rechenzeit.
+    const int n = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 1, fb.width < 640 ? 2 : 8);
+    std::vector<std::future<void>> jobs;
+    // Jeder Streifen hat eigene Tiefenpuffer und schreibt nur in seine Zeilen von fb und v.color->out.
+    for (int i = 0; i < n; ++i) {
+        GroundView part = v;
+        part.rowFrom = fb.height * i / n;
+        part.rowTo = fb.height * (i + 1) / n;
+        jobs.push_back(std::async(std::launch::async, [&fb, &m, part] { renderGroundScene(fb, m, part); }));
+    }
+    for (auto& j : jobs) j.wait();
+    for (auto& j : jobs) j.get(); // Fehler eines Streifens weitergeben
+}
+
+void paintBands(Framebuffer& fb, int horizon, int rows) {
+    const int k = fb.width / 320;
+    // Himmel: Baender zu 4 Zeilen von Farbe 63 am Horizont aufwaerts bis 49, darueber 48 (ps_004).
+    for (int y = 0; y < rows; ++y) {
+        std::uint8_t col;
+        if (y < horizon) col = static_cast<std::uint8_t>(std::max(48, 63 - (horizon - 1 - y) / 4));
+        // Boden am Horizont: 3 Zeilen Farbe 119, belegt in allen Hintergruenden (Horizont 72 bis 78)
+        // am linken Rand, wo keine Landschaft steht. ANNAHME: feste Zeilenzahl, kein Dunst nach
+        // Entfernung; darunter einfarbig 125. Die Landschaft wird darueber gezeichnet.
+        else if (y < horizon + kHorizonBand) col = 119;
+        else col = 125;
+        fb.fillRect(0, y * k, 320 * k, k, col);
+    }
 }
 
 void paintSkyAndGround(const TrueColor& tc, const GroundView& v, int rows) {

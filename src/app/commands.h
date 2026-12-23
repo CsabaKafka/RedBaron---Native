@@ -8,9 +8,9 @@
 
 namespace rb {
 
-// Liefert den Rueckgabewert des Programms. args ohne Programmname, UTF-8.
+// Liefert den Rueckgabewert des Programms. args ohne Programmname, UTF-8. modelDir: siehe App::modelDir.
 int runCommand(const std::vector<std::string>& args, const GameData& g,
-               const std::function<void(const std::string&)>& print);
+               const std::function<void(const std::string&)>& print, const std::filesystem::path& modelDir = {});
 
 // Liegt p im Ordner dir? Schuetzt den Spieleordner vor Ausgaben.
 bool isInside(const std::filesystem::path& p, const std::filesystem::path& dir);

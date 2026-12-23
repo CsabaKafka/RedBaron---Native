@@ -9,6 +9,7 @@
 #include <set>
 #include <string_view>
 
+#include "audio/enginesound.h"
 #include "formats/archive.h"
 #include "formats/aces.h"
 #include "formats/chunk.h"
@@ -16,6 +17,7 @@
 #include "formats/font.h"
 #include "formats/image.h"
 #include "formats/model.h"
+#include "formats/sound.h"
 #include "formats/world.h"
 #include "render/framebuffer.h"
 #include "render/mesh.h"
@@ -955,4 +957,62 @@ TEST_CASE("ACE.DAT/APLANE.DAT: 25 Asse lose, 19 im Volume, Liste wie ps_017 bis 
         CHECK_FALSE(aces[i].planes.empty());
         (void)planeNames(i); // jede Flugzeugnummer gehoert zu einem Jaeger
     }
+}
+
+TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des Originals") {
+    const AdlibBank bank = parseAdlibBank(game().load("SXCODE2.OVL"));
+    CHECK(bank.patches.size() == 96);
+    CHECK(bank.loudness[32] == 59);
+    CHECK(bank.pitch[0] == 0x157);
+    CHECK(bank.pitch[47] == 0x2A4);
+    const auto sounds = parseSounds(game().load("SIMSNDS.SNG"));
+    REQUIRE(sounds.size() == 30);
+    const HeldNote in = parseHeldNote(sounds[2]), out = parseHeldNote(sounds[3]);
+    CHECK((in.program == 4 && in.note == 24 && in.velocity == 0x40 && in.volume == 127));
+    CHECK((out.program == 5 && out.note == 24 && out.velocity == 0x7F && out.volume == 127));
+    CHECK_THROWS_AS(parseHeldNote(sounds[0]), FormatError); // Note wird wieder losgelassen
+    // Diese Felder bildet audio/opl2.h nicht nach.
+    for (int p : {4, 5})
+        for (const auto& o : bank.patches[static_cast<std::size_t>(p)].op) CHECK((!o.tremolo && !o.vibrato && !o.keyScaleLevel));
+    // Referenz: Schreibzugriffe des Originaltreibers auf die Karte, in einem 8086-Emulator mitgeschrieben.
+    const OplChannel a = adlibNote(bank, in, 12250), b = adlibNote(bank, out, 12250);
+    CHECK(a.op[0] == OplChannel::Op{0x20, 0x00, 0xF0, 0x00, 1});
+    CHECK(a.op[1] == OplChannel::Op{0x21, 0x04, 0xF3, 0x09, 3});
+    CHECK(a.rC0 == 0x0E);
+    CHECK(b.op[0] == OplChannel::Op{0x20, 0x0C, 0xF0, 0x00, 1});
+    CHECK(b.op[1] == OplChannel::Op{0x21, 0x07, 0xF3, 0x09, 3});
+    constexpr struct { int bend, a0, b0; } kPitch[] = {{100, 0x5C, 0x21},   {4000, 0xE5, 0x21},  {8192, 0x57, 0x25},
+                                                       {12250, 0xDE, 0x25}, {15000, 0x5A, 0x26}, {16000, 0x90, 0x26}};
+    for (const auto& p : kPitch) {
+        const auto c = adlibNote(bank, in, p.bend);
+        CHECK(c.rA0 == p.a0);
+        CHECK(c.rB0 == p.b0);
+    }
+    CHECK(adlibNote(bank, in, 16000, false).rB0 == 0x06);
+    CHECK(EngineSound::bend(0) == 4000);
+    CHECK(EngineSound::bend(1) == 12250); // Vollgas im Stand
+    CHECK(EngineSound::bend(9) == 15000);
+
+    // Erzeugter Klang: still, laut, wieder still; ohne Uebersteuern und Gleichanteil.
+    EngineSound s(game());
+    auto rms = [&](int samples) {
+        std::vector<std::int16_t> x(static_cast<std::size_t>(samples));
+        s.render(x);
+        double sum = 0, mean = 0;
+        int peak = 0;
+        for (int v : x) sum += double(v) * v, mean += v, peak = std::max(peak, std::abs(v));
+        CHECK(peak < 32000);
+        CHECK(std::abs(mean / samples) < 60);
+        return std::sqrt(sum / samples);
+    };
+    CHECK(rms(5000) == 0);
+    s.set({true, 0, false});
+    CHECK(rms(50000) > 1500);
+    s.set({true, 1, true});
+    CHECK(rms(50000) > 1500);
+    s.set({false, 0.5, true}); // laeuft aus und klingt dabei weiter
+    CHECK(rms(50000) > 1500);
+    s.set({});
+    rms(50000);
+    CHECK(rms(5000) < 2);
 }

@@ -25,7 +25,7 @@ This project contains **no game data**. At runtime it reads the original files f
 | 4 | Flying, cockpit, terrain | ⏳ planned |
 | 5 | Air combat, AI, damage | ⏳ planned |
 | 6 | Career, missions, mission recorder, Mission Builder | ⏳ planned |
-| – | Music and sound effects (AdLib) | ⏳ planned |
+| – | Music and sound effects (AdLib) | 🔧 engine sound done, rest planned |
 
 <!-- Adjust the status as needed -->
 

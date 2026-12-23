@@ -2,8 +2,11 @@
 #include <algorithm>
 #include <doctest/doctest.h>
 
+#include <bit>
 #include <cstring>
+#include <limits>
 
+#include "audio/opl2.h"
 #include "formats/aces.h"
 #include "formats/chunk.h"
 #include "formats/fighters.h"
@@ -11,6 +14,8 @@
 #include "formats/image.h"
 #include "formats/model.h"
 #include "formats/png.h"
+#include "formats/rbm.h"
+#include "formats/sound.h"
 #include "formats/world.h"
 
 using namespace rb;
@@ -392,4 +397,155 @@ TEST_CASE("ACE.DAT und APLANE.DAT: Asse, Texte, Flugzeuge, Reihenfolge, defekte 
         y[rnd() % y.size()] = static_cast<std::uint8_t>(rnd());
         try { (void)parseAces(x, y); } catch (const FormatError&) {}
     }
+}
+
+TEST_CASE("RBM: texturiertes Modell, defekte Dateien") {
+    auto putF = [](Bytes& b, float v) { put32(b, std::bit_cast<std::uint32_t>(v)); };
+    // Ein drehbares Teil, ein Werkstoff mit Textur, eine Gruppe, ein Draht, drei Ecken, Textur 2 x 2, eine
+    // Stellung, die eine Ecke und den Draht bewegt.
+    auto make = [&](std::uint32_t lastIndex, float x, std::uint32_t poseCorner = 2, std::uint32_t poseWire = 0,
+                    float axis = 1, std::uint32_t poseSize = 1) {
+        Bytes b{'R', 'B', 'M', '1'};
+        for (std::uint32_t n : {1u, 1u, 1u, 1u, 3u, 3u, 2u, 2u, 1u, 1u, 1u}) put32(b, n);
+        Bytes name{'R', 'u', 'm', 'p', 'f'};
+        name.resize(24);
+        b.insert(b.end(), name.begin(), name.end());
+        for (float v : {0.0f, 1.5f, -2.0f, 0.0f, axis, 0.0f, 2.25f}) putF(b, v);
+        b.insert(b.end(), {10, 20, 30, 1});
+        for (std::uint32_t n : {0u, 0u, 0u, 3u}) put32(b, n);
+        put32(b, 0);
+        put32(b, 0);
+        for (int i = 0; i < 6; ++i) putF(b, static_cast<float>(i));
+        put32(b, 77);
+        for (int i = 0; i < 9; ++i) putF(b, i == 0 ? x : static_cast<float>(i));
+        for (int i = 0; i < 3; ++i) put16(b, 0), put16(b, 0x8001), put16(b, 32767);
+        for (int i = 0; i < 3; ++i) put16(b, 0), put16(b, 65535);
+        b.insert(b.end(), {255, 0, 51});
+        put32(b, 0);
+        put32(b, 1);
+        put32(b, lastIndex);
+        Bytes pose{'P', 'o', 's', 'e', '+'};
+        pose.resize(24);
+        b.insert(b.end(), pose.begin(), pose.end());
+        put32(b, poseSize);
+        put32(b, 1);
+        put32(b, poseCorner);
+        for (float v : {0.25f, 0.5f, 0.75f}) putF(b, v);
+        put32(b, poseWire);
+        for (int i = 0; i < 6; ++i) putF(b, static_cast<float>(10 + i));
+        for (int i = 0; i < 256; ++i) b.insert(b.end(), {static_cast<std::uint8_t>(i), 0, 0});
+        b.insert(b.end(), {1, 2, 3, 4});
+        return b;
+    };
+    const Bytes good = make(2, 0.5f);
+    const RbmModel m = parseRbm(good);
+    REQUIRE(m.parts.size() == 1);
+    CHECK(m.parts[0].name == "Rumpf");
+    CHECK(m.parts[0].pivot[1] == 1.5f);
+    CHECK(m.parts[0].axis[1] == 1.0f);
+    CHECK(m.parts[0].sweep == 2.25f);
+    REQUIRE(m.poses.size() == 1);
+    CHECK(m.poses[0].name == "Pose+");
+    REQUIRE(m.poses[0].corners.size() == 1);
+    CHECK(m.poses[0].corners[0].corner == 2);
+    CHECK(m.poses[0].corners[0].move[2] == 0.75f);
+    REQUIRE(m.poses[0].wires.size() == 1);
+    CHECK(m.poses[0].wires[0].a[0] == 10.0f);
+    CHECK(m.poses[0].wires[0].b[2] == 15.0f);
+    CHECK(m.materials[0].color == Rgb{10, 20, 30});
+    CHECK(m.materials[0].textured);
+    CHECK(m.wires[0].b[2] == 5.0f);
+    CHECK(m.wires[0].sky == 77);
+    CHECK(m.pos[0][0] == 0.5f);
+    CHECK(m.nrm[2][1] == -1.0f);
+    CHECK(m.uv[1][1] == 1.0f);
+    CHECK(m.sky == Bytes{255, 0, 51});
+    CHECK(m.texels == Bytes{1, 2, 3, 4});
+    CHECK(m.texPalette[200].r == 200);
+
+    CHECK_THROWS_AS(parseRbm(make(3, 0.5f)), FormatError);                                 // Ecke 3 gibt es nicht
+    CHECK_THROWS_AS(parseRbm(make(2, std::numeric_limits<float>::quiet_NaN())), FormatError);
+    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 3)), FormatError);       // Stellung bewegt Ecke 3
+    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 2, 1)), FormatError);    // Stellung bewegt Draht 1
+    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 2, 0, 0.5f)), FormatError); // Achse nicht 1 lang
+    CHECK_NOTHROW(parseRbm(make(2, 0.5f, 2, 0, 0)));                // Achse 0: festes Teil
+    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 2, 0, 1, 2)), FormatError); // Groesse der Stellung gegen den Kopf
+    CHECK_THROWS_AS(parseRbm({}), FormatError);
+    for (std::size_t n = 0; n < good.size(); n += 7) CHECK_THROWS_AS(parseRbm(ByteView(good).first(n)), FormatError);
+    auto bad = [&](std::size_t at, std::uint8_t v) {
+        Bytes b = good;
+        b[at] = v;
+        CHECK_THROWS_AS(parseRbm(b), FormatError);
+    };
+    bad(3, '2');      // Kennung
+    bad(20 + 3, 255); // riesige Eckenzahl: Abbruch vor dem Anfordern von Speicher
+    bad(28, 3);       // Textur keine Zweierpotenz
+    bad(36 + 3, 255); // riesige Zahl von Stellungen
+    bad(104, 9);      // Gruppe mit unbekanntem Teil
+}
+
+TEST_CASE("Klang: Dauerton, defekte Dateien") {
+    // Geraete 0x0C (uebergangen) und 0 (AdLib) mit je einer Spur
+    auto make = [](Bytes track, std::uint16_t start = 17) {
+        Bytes b{0x84, 0, 0x0C, 0, 0};
+        put16(b, 999), put16(b, 999); // fremde Spur ausserhalb der Datei stoert nicht
+        b.insert(b.end(), {0xFF, 0, 0, 0});
+        put16(b, start);
+        put16(b, static_cast<std::uint16_t>(track.size()));
+        b.insert(b.end(), {0xFF, 0xFF});
+        b.insert(b.end(), track.begin(), track.end());
+        return b;
+    };
+    const Bytes held{1, 1, 0, 0xC1, 7, 0, 0xB1, 7, 100, 0, 10, 64, 0, 0x91, 30, 90, 0xF8, 5, 30, 0, 0, 33, 80, 0, 0xFC, 99};
+    const HeldNote n = parseHeldNote(make(held));
+    CHECK((n.program == 7 && n.volume == 100 && n.note == 33 && n.velocity == 80));
+    const Bytes good = make(held);
+    CHECK_THROWS_AS(parseHeldNote(make({1, 1, 0, 0x91, 30, 90, 1, 0x81, 30, 0, 0, 0xFC})), FormatError); // losgelassen
+    CHECK_THROWS_AS(parseHeldNote(make({1, 1, 0, 5, 5})), FormatError);                                  // ohne Status
+    CHECK_THROWS_AS(parseHeldNote(make(held, 60)), FormatError);
+    for (std::size_t k = 0; k + 2 < good.size(); ++k) CHECK_THROWS_AS(parseHeldNote(ByteView(good).first(k)), FormatError);
+    CHECK_THROWS_AS(parseSounds({}), FormatError);
+    CHECK_THROWS_AS(parseAdlibBank({}), FormatError);
+    CHECK_THROWS_AS(parseAdlibBank(good), FormatError);
+    std::uint32_t seed = 5;
+    auto rnd = [&] { seed = seed * 1103515245u + 12345u; return seed >> 16; };
+    for (int i = 0; i < 3000; ++i) {
+        Bytes b = good;
+        b[rnd() % b.size()] = static_cast<std::uint8_t>(rnd());
+        try { (void)parseHeldNote(b); } catch (const FormatError&) {}
+    }
+}
+
+TEST_CASE("OPL2: Tonhoehe, Pegel, Huellkurve") {
+    // Sinus des Traegers allein: Modulator voll gedaempft. 343 * 2^4 * 49716 / 2^20 = 260,2 Hz.
+    OplChannel c;
+    c.op[0] = {0x21, 0x3F, 0xF0, 0x0F, 0};
+    c.op[1] = {0x21, 0, 0xF0, 0x0A, 0};
+    c.rA0 = 0x57, c.rB0 = 0x31;
+    Opl2Voice v;
+    CHECK(v.silent());
+    CHECK(v.sample() == 0);
+    v.set(c);
+    int rises = 0, peak = 0, last = 0;
+    for (int i = 0; i < Opl2Voice::kRate; ++i) {
+        const int s = v.sample();
+        rises += last < 0 && s >= 0;
+        peak = std::max(peak, s);
+        last = s;
+    }
+    CHECK(rises == doctest::Approx(260).epsilon(0.005));
+    CHECK(peak == doctest::Approx(4084).epsilon(0.01));
+    // Daempfung um 8 Schritte zu 0,75 dB = 6 dB: halber Ausschlag.
+    c.op[1].r40 = 8;
+    v.set(c);
+    peak = 0;
+    for (int i = 0; i < 1000; ++i) peak = std::max(peak, v.sample());
+    CHECK(peak == doctest::Approx(2042).epsilon(0.01));
+    // Losgelassen klingt der Ton aus und verstummt.
+    c.rB0 = 0x11;
+    v.set(c);
+    CHECK_FALSE(v.silent());
+    for (int i = 0; i < Opl2Voice::kRate; ++i) v.sample();
+    CHECK(v.silent());
+    CHECK(v.sample() == 0);
 }

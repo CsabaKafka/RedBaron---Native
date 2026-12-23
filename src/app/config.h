@@ -8,6 +8,7 @@ struct Config {
     std::filesystem::path dataDir;
     bool fullscreen = false;
     std::filesystem::path graphicsFile; // grafik.ini neben der EXE
+    std::filesystem::path modelDir;     // modelle neben der EXE (texturierte Flugzeuge, *.rbm)
 };
 
 std::filesystem::path pathFromUtf8(const std::string& s);

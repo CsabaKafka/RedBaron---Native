@@ -11,6 +11,8 @@
 
 #include "app/ui.h"
 #include "app/aceliveries.h"
+#include "app/cockpit.h"
+#include "app/motion.h"
 #include "formats/aces.h"
 #include "formats/fighters.h"
 #include "formats/model.h"
@@ -18,6 +20,7 @@
 #include "render/menustyle.h"
 #include "render/mesh.h"
 #include "render/raster.h"
+#include "render/textured.h"
 
 namespace rb {
 namespace {
@@ -158,8 +161,12 @@ constexpr std::array<Btn, 4> kButtons{{{{9, 178, 100, 195}, "PREVIOUS"},
                                        {{114, 178, 205, 195}, "NEXT"},
                                        {{219, 178, 310, 195}, "BACK"},
                                        {{258, 149, 310, 166}, "ROTATE"}}};
-enum ButtonId { Previous, Next, Continue, Rotate };
-constexpr int kButtonCount = static_cast<int>(kButtons.size());
+// Hat das Flugzeug ein Cockpit (texturiertes Modell mit Augpunkt), teilen sich ROTATE und COCKPIT den
+// Platz neben dem Textfeld (Wunsch des Nutzers; Aufteilung ANNAHME).
+constexpr std::array<Btn, 5> kCockpitButtons{{kButtons[0], kButtons[1], kButtons[2],
+                                              {{258, 143, 310, 158}, "ROTATE"},
+                                              {{258, 160, 310, 175}, "COCKPIT"}}};
+enum ButtonId { Previous, Next, Continue, Rotate, Cockpit };
 
 // Textfeld im Original (ps_004, ps_005): Rahmen (64,149)-(306,172), Text ab (67,152) in Farbe 248,
 // Zeilenabstand 6, Umbruch bei 230 bis 232 Pixeln (belegt durch beide Screenshots).
@@ -170,6 +177,7 @@ constexpr int kTextX = 67, kTextY = 146, kLineStep = 6;
 constexpr int kWrapWidth = kTextBox.x1 - 2 - kTextX + 1; // bis zum Innenrand
 
 constexpr int kSceneBottom = 139;
+constexpr double kLandscapeFocal = 132.3; // Brennweite der Landschaft, siehe AirplaneViewer
 // Pfeilraute im Original (ps_006 bis ps_013, Fokker Eindecker): Jeder Klick auf links/rechts laesst
 // die Kamera um etwa 7,3 Grad um das Flugzeug kreisen (gemessen: 3 Klicks rechts = 7,1/13,8/21,9
 // Grad), die Landschaft dreht mit; hoch/runter zoomen (ps_011: runter vergroessert den Abstand um
@@ -183,7 +191,9 @@ constexpr int kSceneBottom = 139;
 // Belegt (Nutzer): Die Kamera bleibt auch beim erneuten Oeffnen von VIEW AIRPLANES stehen, die
 // Anfangsansicht gibt es nur nach dem Spielstart (App::airplaneCamera).
 constexpr double kTurnSpeed = 1.5;
-constexpr int kHorizonBand = 3; // Zeilen Farbe 119 am Horizont (siehe drawScene)
+// Zoom mit dem Mausrad (Wunsch des Nutzers, nicht im Original): vergroessert das Bild um das Flugzeug.
+// Stufe und Grenzen ANNAHME; die Stufe gleicht der Cockpitsicht.
+constexpr double kZoomMin = 0.6, kZoomMax = 6, kZoomStep = 1.15;
 constexpr double kTiltMin = -0.1, kTiltMax = 0.6, kTiltSpeed = 0.5;
 
 // Wunsch des Nutzers: Flugzeuge ohne ausgewertete Screenshots tragen das britische Gruen, gemessen
@@ -192,7 +202,7 @@ constexpr double kTiltMin = -0.1, kTiltMax = 0.6, kTiltSpeed = 0.5;
 // fuer alle Seiten.
 constexpr std::array<std::uint8_t, 6> kDefaultZones{99, 90, 99, 95, 90, 90};
 
-// Geschwindigkeit der Kamerafahrt mit ROTATE (wie A im eigenen 3D-Betrachter), Bogenmass je Sekunde.
+// Geschwindigkeit der Kamerafahrt mit ROTATE (Knopf oder Taste R), Bogenmass je Sekunde.
 constexpr double kOrbitSpeed = 0.7;
 
 // Abweichung auf Wunsch des Nutzers: Der Himmel ist dunkler, wie ein realer Himmel. Die Farben 48
@@ -235,8 +245,8 @@ public:
                    std::vector<ViewerEntry> entries = {}, std::string title = {}, std::optional<Scene> scene = {})
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
-          fighters_(std::move(fighters)), data_(app.data), options_(opt), force_(force), scene_(scene.value_or(sceneOf(force))),
-          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), high_(app.airplaneHighRes), originalSky_(app.originalSky), trueColor_(app.trueColor), detailed_(app.detailedModels), list_(std::move(entries)),
+          fighters_(std::move(fighters)), data_(app.data), modelDir_(app.modelDir), options_(opt), force_(force), scene_(scene.value_or(sceneOf(force))),
+          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), zoom_(app.airplaneCamera.zoom), high_(app.airplaneHighRes), originalSky_(app.originalSky), trueColor_(app.trueColor), detailed_(app.detailedModels), list_(std::move(entries)),
           fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
         // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
@@ -272,7 +282,7 @@ public:
         landscape_.eyeY = 319.8;
         landscape_.eyeZ = 136.2;
         landscape_.yaw = -2.3827;
-        landscape_.focal = 132.3;
+        landscape_.focal = kLandscapeFocal;
         landscape_.pivot = 678.7;
         show(0);
     }
@@ -286,11 +296,16 @@ public:
 
     bool drawsCursor() const override { return true; }
     // Belegt (ps_006 = ps_007 nach 10 Sekunden): Im Original bewegt sich ohne Eingabe nichts.
-    // Ausnahme: Kamera heben oder senken, solange der Pfeil gedrueckt ist.
-    bool animating() const override { return rotating_ || heldArrow() >= 0; }
+    // Ausnahmen: Kamera heben oder senken, solange der Pfeil gedrueckt ist; laufender Motor (Taste E) und Steuerung.
+    bool animating() const override { return rotating_ || heldArrow() >= 0 || (hasEngine() && motion_.moving()); }
+    EngineTone engineTone() const override { return hasEngine() ? motion_.tone(true) : EngineTone{}; }
 
     void update(double s) override {
         if (rotating_) heading_ += s * kOrbitSpeed;
+        if (textured_ && motion_.moving()) {
+            motion_.update(s);
+            textured_->setMotion(motion_.state());
+        }
         switch (heldArrow()) {
         case ArrowLeft: heading_ += s * kTurnSpeed; break;
         case ArrowRight: heading_ -= s * kTurnSpeed; break;
@@ -332,26 +347,37 @@ public:
                 app.pop();
             }
             break;
+        case Input::Wheel:
+            zoom_ = std::clamp(zoom_ * std::pow(kZoomStep, std::clamp(in.wheel, -3.0, 3.0)), kZoomMin, kZoomMax);
+            if (std::abs(zoom_ - 1) < 1e-6) zoom_ = 1; // vor und zurueck ergibt genau das alte Bild
+            break;
         case Input::KeyDown:
             switch (in.key) {
             // ANNAHME: Pfeiltasten waehlen die Knoepfe reihum wie im Menue.
             case Key::Left:
-            case Key::Up: select(hot_ < 0 ? 0 : (hot_ + kButtonCount - 1) % kButtonCount, app); break;
+            case Key::Up: select(hot_ < 0 ? 0 : (hot_ + buttonCount() - 1) % buttonCount(), app); break;
             case Key::Right:
-            case Key::Down: select(hot_ < 0 ? 0 : (hot_ + 1) % kButtonCount, app); break;
+            case Key::Down: select(hot_ < 0 ? 0 : (hot_ + 1) % buttonCount(), app); break;
             case Key::Enter:
             case Key::Space:
                 if (hot_ >= 0) choose(hot_, app);
                 break;
             case Key::Escape: app.pop(); break; // ANNAHME: wie BACK, zurueck zur Auswahl
+            case Key::Home: zoom_ = 1; break;
             case Key::PageUp: choose(Previous, app); break;
             case Key::PageDown: choose(Next, app); break;
             case Key::Char:
                 // Darstellung (Aufloesung, Himmel, Farben, Modelle): Menue GRAPHICS OPTIONS, Taste G.
-                if (in.ch == 'A') choose(Rotate, app); // wie im eigenen 3D-Betrachter
+                if (in.ch == 'R') choose(Rotate, app); // A steuert den Knueppel
+                if (in.ch == 'C' && hasCockpit()) choose(Cockpit, app);
+                if (in.ch == 'E' && hasEngine()) motion_.toggleEngine(); // Wunsch des Nutzers
+                if (hasEngine()) motion_.control(in.ch, true); // Steuerung wie im Cockpit (Wunsch des Nutzers)
                 break;
             default: break;
             }
+            break;
+        case Input::KeyUp:
+            if (in.key == Key::Char) motion_.control(in.ch, false);
             break;
         default: break;
         }
@@ -422,6 +448,8 @@ private:
         error_.clear();
         model_ = {};
         mesh_.reset();
+        textured_.reset();
+        motion_.reset();
         if (!known_) {
             error_ = "KEIN MODELL ZU " + toUpper(f.name);
             return;
@@ -433,15 +461,28 @@ private:
         if (options_.zones) zones_ = *options_.zones;
         try {
             model_ = loadModel(data_, known_->model);
-            mesh_ = remodel(known_->model, model_.model);
+            // Texturiertes Modell des Nutzers (modelle/<Name>.rbm), wenn es eines gibt. Es traegt feste
+            // Farben; mit eigener Lackierung (Famous Aces, --zonen) bleibt deshalb das verfeinerte Modell.
+            const auto file = modelDir_ / (std::string(known_->model) + ".rbm");
+            if (!modelDir_.empty() && !entry().zones && !options_.zones && std::filesystem::exists(file))
+                textured_ = fitToOriginal(parseRbm(readFile(file)), model_.model);
+            else mesh_ = remodel(known_->model, model_.model);
         } catch (const FormatError& e) {
             error_ = e.what();
         }
     }
 
+    bool hasEngine() const { return error_.empty() && detailed_ && textured_ && textured_->hasRotor(); }
+    bool hasCockpit() const { return error_.empty() && detailed_ && textured_ && textured_->eye; }
+    int buttonCount() const { return static_cast<int>(hasCockpit() ? kCockpitButtons.size() : kButtons.size()); }
+    const Btn& button(int i) const {
+        const auto n = static_cast<std::size_t>(i);
+        return hasCockpit() ? kCockpitButtons[n] : kButtons[n];
+    }
+
     int buttonAt(int x, int y) const {
-        for (int i = 0; i < static_cast<int>(kButtons.size()); ++i)
-            if (kButtons[static_cast<std::size_t>(i)].box.contains(x, y)) return i;
+        for (int i = 0; i < buttonCount(); ++i)
+            if (button(i).box.contains(x, y)) return i;
         return -1;
     }
 
@@ -459,7 +500,7 @@ private:
 
     void select(int i, App& app) {
         hot_ = i;
-        const Box& b = kButtons[static_cast<std::size_t>(i)].box;
+        const Box& b = button(i).box;
         mouseX_ = (b.x0 + b.x1) / 2;
         mouseY_ = (b.y0 + b.y1) / 2;
         mouseSeen_ = true;
@@ -474,24 +515,29 @@ private:
         if (i == Next) show((current_ + 1) % n);
         if (i == Continue) app.pop();
         if (i == Rotate) rotating_ = !rotating_;
+        if (i == Cockpit) openCockpit(app);
+    }
+
+    void openCockpit(App& app) {
+        rotating_ = false;
+        Palette dark = pal_;
+        darkenSky(dark);
+        GroundView v = camera();
+        const Landscape land = landscape_;
+        v.landscape = nullptr; // CockpitView setzt seine eigene Kopie ein
+        v.color = nullptr;
+        app.push(makeCockpitView(app, {*textured_, motion_, model_.model, colorMatch_, pal_, dark, v, land, !options_.noLandscape}));
+        // Bei der Rueckkehr gilt erst die naechste Mausbewegung, nicht die alte Lage.
+        hot_ = pressed_ = arrow_ = -1;
+        mouseSeen_ = false;
     }
 
     // fb: 320x200 oder ein Vielfaches davon (hohe Aufloesung).
     void drawScene(Framebuffer& fb, const TrueColor* tc) const {
         GroundView v = camera();
+        zoomIn(v);
         const int k = fb.width / 320;
-        // Himmel: Baender zu 4 Zeilen von Farbe 63 am Horizont aufwaerts bis 49, darueber 48 (ps_004).
-        const int horizon = static_cast<int>(std::lround(horizonRow(v)));
-        for (int y = 0; y <= kSceneBottom; ++y) {
-            std::uint8_t col;
-            if (y < horizon) col = static_cast<std::uint8_t>(std::max(48, 63 - (horizon - 1 - y) / 4));
-            // Boden am Horizont: 3 Zeilen Farbe 119, belegt in allen Hintergruenden (Horizont 72 bis 78)
-            // am linken Rand, wo keine Landschaft steht. ANNAHME: feste Zeilenzahl, kein Dunst nach
-            // Entfernung; darunter einfarbig 125. Die Landschaft wird darueber gezeichnet.
-            else if (y < horizon + kHorizonBand) col = 119;
-            else col = 125;
-            fb.fillRect(0, y * k, 320 * k, k, col);
-        }
+        paintBands(fb, static_cast<int>(std::lround(horizonRow(v))), kSceneBottom + 1);
         if (!error_.empty()) {
             drawText(fb, textFont_, error_, 160 - textWidth(textFont_, error_) / 2, 90, 248);
             return;
@@ -502,7 +548,7 @@ private:
             paintSkyAndGround(*tc, v, scene.height);
             v.color = tc;
         }
-        renderGroundScene(scene, model_.model, v);
+        renderGroundSceneParallel(scene, model_.model, v);
         std::copy(scene.px.begin(), scene.px.end(), fb.px.begin());
     }
 
@@ -545,6 +591,8 @@ private:
         v.sun = {v.sun.x * ca - v.sun.y * sa, v.sun.x * sa + v.sun.y * ca, v.sun.z};
         v.zoneColors = zones_;
         v.state[2] = options_.marking.value_or(entry().marking);
+        landscape_.focal = kLandscapeFocal; // zoomIn aendert beide
+        landscape_.originalCulling = true;
         landscape_.turn = heading_;
         landscape_.tilt = tilt_;
         if (options_.world) {
@@ -559,7 +607,24 @@ private:
         v.landscape = options_.noLandscape ? nullptr : &landscape_;
         if (options_.level) v.restOnTail = false;
         v.mesh = detailed_ && mesh_ ? &*mesh_ : nullptr;
+        if (detailed_ && textured_) {
+            v.textured = &*textured_;
+            v.index = &colorMatch_;
+        }
         return v;
+    }
+
+    // Vergroessert das ganze Bild um die Mitte des Flugzeugs. Die Lage der Kamera bleibt, also auch,
+    // was sich verdeckt; so passen Flugzeug, Schatten und Landschaft weiter zusammen.
+    void zoomIn(GroundView& v) const {
+        if (zoom_ == 1) return;
+        constexpr double middle = 0.2; // Hoehe der Flugzeugmitte in Modellradien
+        const double c = std::cos(v.pitch), s = std::sin(v.pitch), z = middle - v.height;
+        const double row = v.centerY - v.focal / v.pixelAspect * (v.distance * s + z * c) / (v.distance * c - z * s);
+        v.centerY = row + (v.centerY - row) * zoom_;
+        v.focal *= zoom_;
+        landscape_.focal *= zoom_;
+        landscape_.originalCulling = false; // sonst fehlten beim Verkleinern Hangars am Rand
     }
 
     void drawFrame(Framebuffer& fb) const {
@@ -581,8 +646,8 @@ private:
         for (int y = 0; y < text.height; ++y)
             for (int x = 0; x < text.width; ++x) fb.put(inner.x0 + x, inner.y0 + y, text.px[text.index(x, y)]);
 
-        for (int i = 0; i < static_cast<int>(kButtons.size()); ++i) {
-            const auto& b = kButtons[static_cast<std::size_t>(i)];
+        for (int i = 0; i < buttonCount(); ++i) {
+            const auto& b = button(i);
             // ANNAHME: eingeschaltetes ROTATE sieht aus wie ein gewaehlter Knopf.
             drawButton(fb, font_, b.box, b.text, i == hot_ || (i == Rotate && rotating_));
         }
@@ -596,12 +661,14 @@ private:
     std::vector<Image> parts_;
     std::vector<Fighter> fighters_;
     const GameData& data_;
+    const std::filesystem::path modelDir_;
     Image cursor_;
     AirplaneOptions options_;
     AirForce force_;
     Scene scene_;
     double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
     double& tilt_;    // Neigung durch den Nutzer, Bogenmass, positiv = Kamera hoeher
+    double& zoom_;    // Vergroesserung mit dem Mausrad
     const bool& high_;      // hohe Aufloesung, gehoert zur Sitzung (App::airplaneHighRes)
     const bool& originalSky_; // Himmelsfarben des Originals statt darkenSky (App::originalSky)
     const bool& trueColor_;   // Echtfarben (App::trueColor)
@@ -616,6 +683,9 @@ private:
     const Known* known_ = nullptr;
     LoadedModel model_;
     std::optional<Mesh> mesh_; // verfeinertes Modell, falls es eines gibt
+    std::optional<TexturedMesh> textured_; // texturiertes Modell, geht dem verfeinerten vor
+    AircraftMotion motion_;                // sein Motor und seine Steuerung
+    const ColorMatch colorMatch_{pal_};    // dazu die naechsten Farben der Palette
     std::string error_;
     std::vector<std::string> lines_;
     std::array<std::uint8_t, 6> zones_ = kDefaultZones;

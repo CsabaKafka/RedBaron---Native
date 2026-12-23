@@ -30,6 +30,7 @@ Config loadConfig(const std::filesystem::path& exeDir) {
         if (key == "VOLLBILD") c.fullscreen = value == "1";
     }
     c.graphicsFile = exeDir / "grafik.ini";
+    c.modelDir = exeDir / "modelle";
     return c;
 }
 

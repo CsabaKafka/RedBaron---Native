@@ -13,9 +13,13 @@
 
 #include "app/aceliveries.h"
 #include "app/commands.h"
+#include "app/motion.h"
 #include "app/ui.h"
 #include "formats/aces.h"
+#include "formats/model.h"
+#include "formats/world.h"
 #include "render/raster.h"
+#include "render/textured.h"
 
 using namespace rb;
 
@@ -346,7 +350,7 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     hold(b, 27, 159, 0.1);
     CHECK(shot(b) == first);
 
-    // ROTATE: Kamera kreist, bis der Knopf erneut gedrueckt wird; A schaltet ebenso.
+    // ROTATE: Kamera kreist, bis der Knopf erneut gedrueckt wird; R schaltet ebenso.
     const auto still = shot(b);
     click(b, 284, 157);
     CHECK(b.animating());
@@ -354,7 +358,9 @@ TEST_CASE("VIEW AIRPLANES: blaettern im Kreis, Knoepfe, Pfeilraute, zurueck") {
     b.input(mouse(Input::MouseLeave, 0, 0));
     const auto turned = shot(b);
     CHECK(turned != still);
-    b.input(key(Key::Char, 'A'));
+    b.input(key(Key::Char, 'A')); // Steuertaste, hier ohne Wirkung
+    CHECK(b.animating());
+    b.input(key(Key::Char, 'R'));
     CHECK_FALSE(b.animating());
     b.update(1.0);
     CHECK(shot(b) != turned); // ausgeschaltet: Knopf nicht mehr hervorgehoben, Bild steht
@@ -803,8 +809,7 @@ TEST_CASE("VIEW AIRPLANES: hohe Aufloesung aus GRAPHICS OPTIONS") {
     Canvas lo;
     a.draw(lo);
     REQUIRE(lo.fb.width == 320);
-    a.input(key(Key::Char, 'R')); // die frueheren Tasten R, H, F und M schalten nichts mehr
-    a.input(key(Key::Char, 'H'));
+    a.input(key(Key::Char, 'H')); // die frueheren Tasten H, F und M schalten nichts mehr
     a.input(key(Key::Char, 'F'));
     a.input(key(Key::Char, 'M'));
     CHECK(shot(a) == lo.fb.px);
@@ -1042,6 +1047,249 @@ TEST_CASE("VIEW AIRPLANES: verfeinerte Albatros D. III, GRAPHICS OPTIONS zeigt d
     Canvas c;
     a.draw(c);
     CHECK(c.fb.px == plain);
+}
+
+// Texturiertes Modell des Nutzers fuer den Fokker Eindecker (Wunsch des Nutzers): ersetzt in VIEW AIRPLANES das
+// verfeinerte Modell; OFF bei Detailed Models zeigt das Original, die Asse behalten ihre Lackierung.
+TEST_CASE("VIEW AIRPLANES: texturierter Fokker Eindecker") {
+    const std::filesystem::path models = RB_MODEL_DIR;
+    REQUIRE(std::filesystem::exists(models / "FOKE3.rbm"));
+    auto canvasOf = [&](const char* plane, bool detailed, bool trueColor, bool high, const std::filesystem::path& dir) {
+        App a(game());
+        a.modelDir = dir;
+        a.detailedModels = detailed;
+        a.trueColor = trueColor;
+        a.airplaneHighRes = high;
+        a.push(makeAirplaneViewer(a, plane));
+        a.applyChanges();
+        Canvas c;
+        a.draw(c);
+        return c;
+    };
+    auto differ = [](const Canvas& a, const Canvas& b) {
+        int n = 0;
+        for (std::size_t i = 0; i < a.fb.px.size(); ++i) n += a.fb.px[i] != b.fb.px[i];
+        return n;
+    };
+    for (const bool high : {false, true}) {
+        INFO("hoch " << high);
+        const auto fresh = canvasOf("Fokker Eindecker", true, true, high, models);
+        CHECK(differ(fresh, canvasOf("Fokker Eindecker", true, true, high, {})) > (high ? 20000 : 1200));
+        CHECK(differ(fresh, canvasOf("Fokker Eindecker", true, false, high, models)) == 0); // Farbnummern wie bei 256 Farben
+        CHECK(differ(canvasOf("Fokker Eindecker", false, true, high, models), canvasOf("Fokker Eindecker", false, true, high, {})) == 0);
+    }
+    // Andere Flugzeuge und ein Ordner ohne Modelle: unveraendert.
+    CHECK(differ(canvasOf("Albatros D. III", true, true, false, models), canvasOf("Albatros D. III", true, true, false, {})) == 0);
+    CHECK(differ(canvasOf("Fokker Eindecker", true, true, false, models / "leer"), canvasOf("Fokker Eindecker", true, true, false, {})) == 0);
+    // Udets Eindecker mit Streifen: eigene Lackierung, daher ohne Textur.
+    const auto aces = parseAces(game().load("ACE.DAT"), game().load("APLANE.DAT"));
+    for (std::size_t i = 0; i < aces.size(); ++i) {
+        INFO("Ass " << i);
+        auto ace = [&](const std::filesystem::path& dir) {
+            App a(game());
+            a.modelDir = dir;
+            a.push(makeAceViewer(a, i));
+            a.applyChanges();
+            return shot(a);
+        };
+        CHECK(ace(models) == ace({}));
+    }
+}
+
+// Cockpitsicht (Wunsch des Nutzers): Knopf COCKPIT oder Taste C, nur beim texturierten Modell mit Augpunkt.
+TEST_CASE("Cockpitsicht des Fokker Eindecker: oeffnen, umsehen, zurueck") {
+    App a(game());
+    a.modelDir = RB_MODEL_DIR;
+    a.push(makeAirplaneViewer(a, "Fokker Eindecker"));
+    a.applyChanges();
+    const auto outside = shot(a);
+    REQUIRE(a.depth() == 1);
+    click(a, 284, 167); // COCKPIT unter ROTATE
+    REQUIRE(a.depth() == 2);
+    CHECK_FALSE(a.animating());
+    Canvas c;
+    a.draw(c);
+    REQUIRE(c.fb.width == 320);
+    REQUIRE(c.rgb.size() == c.fb.px.size());
+    const auto front = shot(a);
+    CHECK(front != outside);
+    // Farbnummern in Echtfarben wie bei 256 Farben; hohe Aufloesung 1280x800.
+    a.trueColor = false;
+    Canvas p;
+    a.draw(p);
+    CHECK(p.fb.px == front);
+    CHECK(p.rgb.empty());
+    a.trueColor = true;
+    a.airplaneHighRes = true;
+    a.draw(c);
+    CHECK(c.fb.width == 1280);
+    CHECK(c.rgb.size() == 1280u * 800u);
+    a.airplaneHighRes = false;
+
+    // Umsehen: Tasten, ziehen mit der Maus, Rad; Pos1 stellt den Ausgangsblick wieder her.
+    a.input(key(Key::Left));
+    const auto left = shot(a);
+    CHECK(left != front);
+    a.input(key(Key::Right));
+    CHECK(shot(a) == front);
+    Input drag = mouse(Input::MouseMove, 100, 100);
+    drag.dx = 30;
+    drag.dy = 10;
+    a.input(drag); // ohne Taste nur der Mauszeiger
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == front);
+    a.input(mouse(Input::MouseDown, 100, 100));
+    a.input(drag);
+    a.input(mouse(Input::MouseUp, 100, 100));
+    REQUIRE(a.cockpitLook);
+    CHECK(a.cockpitLook->yaw > 0.1);
+    Input wheel;
+    wheel.type = Input::Wheel;
+    wheel.wheel = 1;
+    a.input(wheel);
+    CHECK(a.cockpitLook->focal > 160);
+    // Grenzen: kein Ueberschlag, Zoom begrenzt, in jeder Endlage ein Bild.
+    for (const Key k : {Key::Up, Key::Right, Key::Down, Key::PageUp, Key::Left, Key::PageDown}) {
+        for (int i = 0; i < 100; ++i) a.input(key(k));
+        CHECK(shot(a).size() == 320u * 200u);
+        CHECK(std::abs(a.cockpitLook->yaw) < 2.9);
+        CHECK(a.cockpitLook->pitch > -1.32);
+        CHECK(a.cockpitLook->pitch < 1.05);
+        CHECK(a.cockpitLook->focal >= 120);
+        CHECK(a.cockpitLook->focal <= 960);
+    }
+    a.input(key(Key::Home));
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == front);
+
+    // Esc, C und Rechtsklick fuehren zur unveraenderten Aussenansicht zurueck.
+    for (int way = 0; way < 3; ++way) {
+        INFO("Weg " << way);
+        if (way == 0) a.input(key(Key::Escape));
+        if (way == 1) a.input(key(Key::Char, 'C'));
+        if (way == 2) {
+            a.input(mouse(Input::MouseDown, 100, 100, 3));
+            a.input(mouse(Input::MouseUp, 100, 100, 3));
+        }
+        REQUIRE(a.depth() == 1);
+        a.input(mouse(Input::MouseLeave, 0, 0));
+        CHECK(shot(a) == outside);
+        a.input(key(Key::Char, 'C'));
+        REQUIRE(a.depth() == 2);
+        CHECK(shot(a) == front);
+    }
+    a.input(key(Key::Escape));
+
+    // Ohne Cockpit weder Knopf noch Taste: andere Flugzeuge, Originalmodelle, fehlende Modelldatei.
+    auto opens = [](App& b) {
+        const auto d = b.depth();
+        b.input(key(Key::Char, 'C'));
+        return b.depth() != d;
+    };
+    a.detailedModels = false;
+    CHECK_FALSE(opens(a));
+    a.detailedModels = true;
+    click(a, 160, 186); // NEXT
+    CHECK_FALSE(opens(a));
+    App none(game());
+    none.push(makeAirplaneViewer(none, "Fokker Eindecker"));
+    none.applyChanges();
+    CHECK_FALSE(opens(none));
+}
+
+// Blickrichtung und Standort: Horizont, Seiten und Zifferblaetter liegen, wo sie hingehoeren.
+TEST_CASE("Cockpitsicht: Kamera") {
+    const Model original = loadModel(game(), "FOKE3").model;
+    const RbmModel rbm = parseRbm(readFile(std::filesystem::path(RB_MODEL_DIR) / "FOKE3.rbm"));
+    TexturedMesh t = fitToOriginal(rbm, original);
+    REQUIRE(t.eye);
+    CHECK(t.eye->x == doctest::Approx(0));
+    CHECK(t.light.size() == t.pos.size());
+    Landscape o, land;
+    o.eyeX = 100, o.eyeY = 50, o.eyeZ = 130, o.yaw = 0.5, o.pivot = 600;
+    GroundView outside;
+    outside.landscape = &o;
+    outside.heading = -0.8;
+    outside.restOnTail = false; // waagrecht: Blickwinkel im Flugzeug = Winkel gegen den Horizont
+    const auto ahead = cockpitView(t, original, {0, 0, 160}, outside, land);
+    CHECK(horizonRow(ahead) == doctest::Approx(100));
+    CHECK(ahead.heading == doctest::Approx(0));
+    CHECK(land.yaw == doctest::Approx(0.5 - 0.8)); // Richtung der Nase
+    CHECK(land.eyeZ > 100); // Augenhoehe rund 2 m, 64 Einheiten je Meter
+    CHECK(land.eyeZ < 160);
+    CHECK(std::hypot(land.eyeX - (100 + 600 * std::cos(0.5)), land.eyeY - (50 + 600 * std::sin(0.5))) ==
+          doctest::Approx(std::abs(t.eye->y)));
+    const auto down = cockpitView(t, original, {0.4, -0.3, 160}, outside, land);
+    CHECK(down.pitch == doctest::Approx(0.3));
+    CHECK(down.heading == doctest::Approx(-0.4));
+    CHECK(land.yaw == doctest::Approx(0.5 - 0.8 + 0.4)); // nach links = gegen den Uhrzeigersinn
+    outside.restOnTail = true; // auf dem Sporn: Nase hoch, der Horizont wandert nach unten
+    CHECK(horizonRow(cockpitView(t, original, {0, 0, 160}, outside, land)) > 105);
+    // Kompass: Beim Blick nach rechts geht der Kopf 20 cm mit und kommt hoeher.
+    const auto lean = cockpitView(t, original, {-1.6, 0, 160}, outside, land);
+    CHECK((lean.eye->x - t.eye->x) / t.unitsPerMeter == doctest::Approx(0.2));
+    CHECK((lean.eye->z - t.eye->z) / t.unitsPerMeter == doctest::Approx(0.1));
+
+    // Auf mehrere Threads verteilt entsteht dasselbe Bild.
+    const Palette pal = parsePalette(game().load("FIGHTER.PAL"));
+    const ColorMatch match(pal);
+    const auto objects = parseModelCollection(game().load("PTPLANE.TBL"));
+    const auto world = parseWorld(game().load("PTPLANE.WLD"));
+    o.objects = &objects;
+    o.world = &world;
+    for (const double yaw : {0.0, -1.2, 2.0}) {
+        INFO("Blick " << yaw);
+        GroundView v = cockpitView(t, original, {yaw, -0.5, 200}, outside, land);
+        v.textured = &t;
+        v.index = &match;
+        Framebuffer a(640, 400), b(640, 400);
+        RgbImage ra, rb;
+        ra.resize(640, 400);
+        rb.resize(640, 400);
+        TrueColor ta, tb;
+        ta.pal = tb.pal = &pal;
+        ta.out = &ra;
+        tb.out = &rb;
+        v.color = &ta;
+        renderGroundScene(a, original, v);
+        v.color = &tb;
+        renderGroundSceneParallel(b, original, v);
+        CHECK(a.px == b.px);
+        CHECK(ra.px == rb.px);
+        CHECK(std::count(a.px.begin(), a.px.end(), 0) < 640 * 300); // nicht leer
+    }
+    t.eye.reset();
+    CHECK_THROWS_AS(cockpitView(t, original, {}, outside, land), FormatError);
+}
+
+// Entscheidung des Nutzers: an die Laenge des Spielmodells angepasst und nicht verzerrt.
+TEST_CASE("Texturierter Eindecker: Laenge und Lage wie im Original, Drehpunkte auf der Achse") {
+    const Model original = loadModel(game(), "FOKE3").model;
+    const RbmModel rbm = parseRbm(readFile(std::filesystem::path(RB_MODEL_DIR) / "FOKE3.rbm"));
+    const TexturedMesh t = fitToOriginal(rbm, original);
+    auto range = [&](double Vec3::*c) {
+        const auto [a, b] = std::minmax_element(t.pos.begin(), t.pos.end(), [&](auto& p, auto& q) { return p.*c < q.*c; });
+        return std::pair{(*a).*c, (*b).*c};
+    };
+    CHECK(range(&Vec3::y).first == doctest::Approx(-388));  // Hinterkante des Seitenruders
+    CHECK(range(&Vec3::y).second == doctest::Approx(73));   // Propeller
+    CHECK(range(&Vec3::z).first == doctest::Approx(-84));   // Raeder
+    CHECK(range(&Vec3::x).second - range(&Vec3::x).first == doctest::Approx(9.849 * t.unitsPerMeter).epsilon(0.001));
+    CHECK(range(&Vec3::x).second == doctest::Approx(-range(&Vec3::x).first).epsilon(0.001));
+    int found = 0;
+    for (const auto& p : rbm.parts)
+        if (p.name == "Propeller" || p.name == "Motor" || p.name == "Seitenleitwerk" || p.name == "Hoehenleitwerk") {
+            ++found;
+            CHECK(std::abs(p.pivot[0]) < 1e-4f);
+        }
+    CHECK(found == 4);
+    // Alle Flaechen zeigen nach aussen: Die Normalen der Ecken passen zum Umlaufsinn.
+    std::size_t inward = 0;
+    for (std::size_t i = 0; i < t.index.size(); i += 3) {
+        const Vec3 a = t.pos[t.index[i]], n = cross(t.pos[t.index[i + 1]] - a, t.pos[t.index[i + 2]] - a);
+        inward += dot(n, t.nrm[t.index[i]] + t.nrm[t.index[i + 1]] + t.nrm[t.index[i + 2]]) < 0;
+    }
+    CHECK(inward * 100 < t.index.size() / 3); // hoechstens 1 % (schmale Dreiecke an Rundungen)
 }
 
 // Abweichung auf Wunsch des Nutzers: dunklerer Himmel ueber die Palette. Die Farbnummern bleiben die
@@ -1339,4 +1587,377 @@ TEST_CASE("GRAPHICS OPTIONS: Einstellungen werden gespeichert und wieder gelesen
     CHECK(k.detailedModels);
     CHECK(k.originalSky);
     std::filesystem::remove_all(dir);
+}
+
+// Motor, Zeiger und Knueppel (Wunsch des Nutzers): Lage der beweglichen Teile am echten Modell.
+TEST_CASE("Texturierter Eindecker: Propeller, Zeiger, Kompassrose und alle Ruder bewegen sich") {
+    const RbmModel rbm = parseRbm(readFile(std::filesystem::path(RB_MODEL_DIR) / "FOKE3.rbm"));
+    TexturedMesh t = fitToOriginal(rbm, loadModel(game(), "FOKE3").model);
+    const auto rest = t.pos;
+    const auto restWires = t.wires;
+    REQUIRE(t.hasRotor());
+    auto part = [&](std::string_view name) {
+        std::vector<std::uint32_t> c;
+        for (const auto& g : rbm.groups)
+            if (rbm.parts[g.part].name == name) c.insert(c.end(), rbm.index.begin() + g.first, rbm.index.begin() + g.first + g.count);
+        REQUIRE(!c.empty());
+        return c;
+    };
+    auto farthest = [&](std::string_view name) {
+        double d = 0;
+        for (auto i : part(name)) d = std::max(d, std::sqrt(dot(t.pos[i] - rest[i], t.pos[i] - rest[i])));
+        return d;
+    };
+    MotionState s;
+    t.setMotion(s);
+    CHECK(std::equal(rest.begin(), rest.end(), t.pos.begin(), [](Vec3 a, Vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }));
+
+    // Viertel Drehung im Uhrzeigersinn vom Piloten aus: was oben war, ist jetzt rechts. Nur der Rotor dreht.
+    s.rotor = 3.14159265358979323846 / 2;
+    t.setMotion(s);
+    const double k = t.unitsPerMeter;
+    const auto prop = part("Propeller");
+    const auto top = *std::max_element(prop.begin(), prop.end(), [&](auto a, auto b) { return rest[a].z < rest[b].z; });
+    const double axis = rest[top].z - t.pos[top].x; // Hoehe der Drehachse
+    CHECK(t.pos[top].x > 0.5 * k);
+    CHECK(t.pos[top].y == doctest::Approx(rest[top].y));
+    CHECK(t.pos[top].z == doctest::Approx(axis - rest[top].x));
+    CHECK(farthest("Motor") > 0.3 * k);
+    for (const char* n : {"Rumpf", "Motorhaube", "Zeiger_Hoehe", "Zeiger_Manometer", "Kompassrose", "Hoehenleitwerk"}) CHECK(farthest(n) == 0);
+    // Die Kreisflaeche reicht bis an die Blattspitze und ist aussen durchscheinend.
+    double reach = 0, thin = 1;
+    for (const auto& f : t.swept) {
+        CHECK(f.alpha > 0);
+        CHECK(f.alpha <= 1);
+        thin = std::min(thin, f.alpha);
+        for (const auto& p : f.p) reach = std::max(reach, p.x);
+    }
+    CHECK(reach > 1.0 * k);
+    CHECK(reach < 1.4 * k);
+    CHECK(thin < 0.2);
+
+    // Zeiger drehen auf dem Blatt; der Rest bleibt stehen.
+    s = {};
+    s.pressure = 0.5;
+    t.setMotion(s);
+    CHECK(farthest("Zeiger_Manometer") > 0.01 * k);
+    CHECK(farthest("Zeiger_Hoehe") == 0);
+    CHECK(farthest("Propeller") == 0);
+
+    // Knueppel: Fluegel, Hoehenruder und Seile gehen mit; die Gegenrichtung geht andersherum.
+    auto wiresMoved = [&] {
+        int n = 0;
+        for (std::size_t i = 0; i < t.wires.size(); ++i)
+            n += dot(t.wires[i].a - restWires[i].a, t.wires[i].a - restWires[i].a) + dot(t.wires[i].b - restWires[i].b, t.wires[i].b - restWires[i].b) > 1e-6;
+        return n;
+    };
+    for (const double d : {1.0, -1.0}) {
+        s = {};
+        s.warp = d;
+        t.setMotion(s);
+        CHECK(farthest("Fluegel_links") > 0.05 * k);
+        CHECK(farthest("Knueppel") > 0.05 * k);
+        CHECK(farthest("Hoehenleitwerk") == 0);
+        CHECK(wiresMoved() >= 4);
+        s = {};
+        s.elevator = d;
+        t.setMotion(s);
+        CHECK(farthest("Fluegel_links") == 0);
+        CHECK(farthest("Knueppel") > 0.05 * k);
+        // Gezogen geht die Hinterkante des Hoehenruders nach oben.
+        const auto tail = part("Hoehenleitwerk");
+        const auto back = *std::min_element(tail.begin(), tail.end(), [&](auto a, auto b) { return rest[a].y < rest[b].y; });
+        CHECK((t.pos[back].z - rest[back].z) * d > 0.05 * k);
+        s = {};
+        s.rudder = d;
+        t.setMotion(s);
+        CHECK(farthest("Fluegel_links") == 0);
+        CHECK(farthest("Knueppel") == 0);
+        CHECK(farthest("Hoehenleitwerk") == 0);
+        CHECK(wiresMoved() >= 2);
+        // Rechts: Hinterkante des Seitenruders nach rechts, rechter Fuss nach vorn.
+        const auto fin = part("Seitenleitwerk");
+        const auto edge = *std::min_element(fin.begin(), fin.end(), [&](auto a, auto b) { return rest[a].y < rest[b].y; });
+        CHECK((t.pos[edge].x - rest[edge].x) * d > 0.1 * k);
+        const auto bar = part("Fusshebel");
+        const auto foot = *std::max_element(bar.begin(), bar.end(), [&](auto a, auto b) { return rest[a].x < rest[b].x; });
+        CHECK((t.pos[foot].y - rest[foot].y) * d > 0.03 * k);
+    }
+
+    // Kompassrose: Viertel Drehung im Uhrzeigersinn von oben, was vorn war, ist rechts. Im verwundenen
+    // Fluegel bleibt sie eine ebene Scheibe an ihrem Platz.
+    const auto rose = part("Kompassrose");
+    auto middle = [&](const std::vector<Vec3>& p) {
+        Vec3 m{};
+        for (auto i : rose) m = m + p[i] * (1.0 / static_cast<double>(rose.size()));
+        return m;
+    };
+    const auto ahead = *std::max_element(rose.begin(), rose.end(), [&](auto a, auto b) { return rest[a].y < rest[b].y; });
+    const double radius = rest[ahead].y - middle(rest).y;
+    CHECK(radius == doctest::Approx(0.08 * k).epsilon(0.03));
+    s = {};
+    s.compass = 3.14159265358979323846 / 2;
+    t.setMotion(s);
+    CHECK(t.pos[ahead].x - middle(rest).x == doctest::Approx(radius).epsilon(0.02));
+    CHECK(farthest("Kompass") == 0);
+    CHECK(farthest("Zeiger_Hoehe") == 0);
+    for (const double d : {1.0, -1.0}) {
+        s = {};
+        s.warp = d;
+        t.setMotion(s);
+        const auto level = t.pos;
+        s.compass = 2.1;
+        t.setMotion(s);
+        const Vec3 m0 = middle(level), m1 = middle(t.pos);
+        CHECK(std::sqrt(dot(m1 - m0, m1 - m0)) < 0.0005 * k);
+        // Abstand von der Ebene der ungedrehten Rose: hoechstens ihre Dicke von 2 mm, wie ungedreht
+        Vec3 n{};
+        for (std::size_t i = 0; i + 2 < rose.size(); ++i) {
+            Vec3 c = cross(level[rose[i]] - m0, level[rose[i + 1]] - m0);
+            n = n + (c.z < 0 ? c * -1.0 : c);
+        }
+        n = normalized(n);
+        double off = 0;
+        for (auto i : rose) off = std::max(off, std::abs(dot(t.pos[i] - m0, n)));
+        CHECK(off < 0.0022 * k);
+    }
+}
+
+TEST_CASE("Motor: Hochlaufen, Auslaufen, Druck, Knueppel, Seitenruder, Kompassrose, Klang") {
+    AircraftMotion m;
+    CHECK_FALSE(m.moving());
+    CHECK(m.state() == MotionState{});
+    m.toggleEngine();
+    CHECK(m.moving());
+    auto run = [&](double s) { for (int i = 0; i < std::lround(s * 60); ++i) m.update(1 / 60.0); };
+    run(0.05);
+    CHECK(m.state().blur == 0); // erst einzelne Blaetter
+    run(6);
+    CHECK(m.speed() == doctest::Approx(125.66).epsilon(0.01));
+    CHECK(m.state().blur == 1);
+    CHECK(m.state().pressure == doctest::Approx(0.56).epsilon(0.05));
+    CHECK(m.state().altitude < 0.005);
+    CHECK(m.state().altitude >= 0);
+    m.toggleEngine();
+    run(2);
+    CHECK(m.speed() > 0); // laeuft aus
+    run(40);
+    CHECK(m.speed() == 0);
+    CHECK(m.state().blur == 0);
+    CHECK(m.state().pressure == 0);
+    CHECK_FALSE(m.moving());
+    // Knueppel: begrenzte Geschwindigkeit, voller Ausschlag, Rueckkehr nach dem Loslassen.
+    CHECK(m.control('D', true));
+    CHECK(m.control('W', true));
+    CHECK_FALSE(m.control('E', true));
+    m.update(0.1);
+    CHECK(m.state().warp > 0.2);
+    CHECK(m.state().warp < 0.5);
+    run(1);
+    CHECK(m.state().warp == 1);
+    CHECK(m.state().elevator == -1);
+    CHECK_FALSE(m.moving());
+    m.control('A', true); // beide Richtungen zugleich heben sich auf
+    run(1);
+    CHECK(m.state().warp == 0);
+    m.control('A', false);
+    m.control('D', false);
+    m.control('W', false);
+    CHECK(m.moving());
+    run(1);
+    CHECK(m.state().warp == 0);
+    CHECK(m.state().elevator == 0);
+    CHECK_FALSE(m.moving());
+    // Seitenruder: X rechts, Y links. Ohne Motor bleibt die Kompassrose in Ruhe.
+    for (const auto& [key, side] : {std::pair{'X', 1.0}, std::pair{'Y', -1.0}}) {
+        m.control(key, true);
+        run(1);
+        CHECK(m.state().rudder == side);
+        CHECK(m.state().compass == 0);
+        m.control(key, false);
+        run(1);
+        CHECK(m.state().rudder == 0);
+    }
+    CHECK_FALSE(m.moving());
+    // Mit laufendem Motor stoesst das Anlassen die Rose an, und das Seitenruder dreht sie: Flugzeug nach
+    // rechts, Rose nach links. Nach dem Loslassen pendelt sie zurueck.
+    CHECK_FALSE(m.tone(false).running);
+    m.toggleEngine();
+    double kick = 0;
+    for (int i = 0; i < 120; ++i) m.update(1 / 60.0), kick = std::max(kick, std::abs(m.state().compass));
+    CHECK(kick > 0.05);
+    CHECK(kick < 0.6);
+    run(15);
+    CHECK(std::abs(m.state().compass) < 0.02);
+    CHECK(m.tone(true).running);
+    CHECK(m.tone(true).outside);
+    CHECK(m.tone(false).revs == doctest::Approx(1).epsilon(0.001));
+    m.control('X', true);
+    run(15);
+    CHECK(m.state().compass == doctest::Approx(-0.21).epsilon(0.05));
+    m.control('X', false);
+    run(15);
+    CHECK(std::abs(m.state().compass) < 0.02);
+    m.toggleEngine();
+    CHECK_FALSE(m.tone(false).running);
+    CHECK(m.tone(false).revs > 0.9); // laeuft hoerbar aus
+    run(40);
+    CHECK_FALSE(m.moving());
+    MotionState stopped;
+    stopped.rotor = m.state().rotor; // der Propeller bleibt stehen, wo er auslaeuft
+    CHECK(m.state() == stopped);
+}
+
+TEST_CASE("Taste E und Steuertasten in VIEW AIRPLANES und im Cockpit") {
+    App a(game());
+    a.modelDir = RB_MODEL_DIR;
+    a.push(makeAirplaneViewer(a, "Fokker Eindecker"));
+    a.applyChanges();
+    a.airplaneCamera.heading = 2.9; // von vorn, der Propeller ist gut zu sehen
+    const auto still = shot(a);
+    auto run = [&](double s) { for (int i = 0; i < std::lround(s * 60); ++i) a.update(1 / 60.0); };
+    auto up = [](char ch) {
+        Input i = key(Key::Char, ch);
+        i.type = Input::KeyUp;
+        return i;
+    };
+    // Farbnummern mit und ohne Echtfarben gleich, auch in der durchscheinenden Kreisflaeche.
+    auto sameColors = [&] {
+        const auto color = shot(a);
+        a.trueColor = false;
+        CHECK(shot(a) == color);
+        a.trueColor = true;
+    };
+    CHECK_FALSE(a.animating());
+    // Steuerung in der Aussenansicht; A dreht die Kamera nicht mehr, das macht R.
+    for (const char ch : {'W', 'A', 'S', 'D', 'Y', 'X'}) {
+        INFO(ch);
+        a.input(key(Key::Char, ch));
+        CHECK(a.animating());
+        run(1);
+        CHECK_FALSE(a.animating());
+        CHECK(shot(a) != still);
+        a.input(up(ch));
+        run(1);
+        CHECK_FALSE(a.animating());
+        CHECK(shot(a) == still);
+    }
+    a.input(key(Key::Char, 'R'));
+    CHECK(a.animating());
+    a.input(key(Key::Char, 'R'));
+    CHECK_FALSE(a.animating());
+    CHECK_FALSE(a.engineTone().running);
+    a.input(key(Key::Char, 'E'));
+    CHECK(a.animating());
+    CHECK(a.engineTone().running);
+    CHECK(a.engineTone().outside);
+    run(0.1);
+    CHECK(shot(a) != still);
+    run(0.15);
+    sameColors(); // Uebergang
+    run(4);
+    CHECK(shot(a) != still);
+    sameColors();
+    // Der Motor laeuft im Cockpit weiter, dort schaltet ihn E aus; nach dem Auslaufen steht das Bild.
+    a.input(key(Key::Char, 'C'));
+    REQUIRE(a.depth() == 2);
+    CHECK(a.animating());
+    CHECK(a.engineTone().running);
+    CHECK_FALSE(a.engineTone().outside);
+    a.input(key(Key::Char, 'G')); // unter dem Menue steht alles, auch der Klang
+    CHECK_FALSE(a.engineTone().running);
+    a.input(key(Key::Char, 'G'));
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(a.engineTone().running);
+    sameColors();
+    const auto before = shot(a);
+    run(0.1);
+    CHECK(shot(a) != before); // Zeiger zittern
+    a.input(key(Key::Char, 'E'));
+    run(40);
+    CHECK_FALSE(a.animating());
+    // Knueppel folgt der gehaltenen Taste und federt zurueck.
+    const auto front = shot(a);
+    for (const char ch : {'W', 'A', 'S', 'D'}) {
+        INFO(ch);
+        a.input(key(Key::Char, ch));
+        CHECK(a.animating());
+        run(1);
+        CHECK_FALSE(a.animating());
+        CHECK(shot(a) != front);
+        a.input(up(ch));
+        CHECK(a.animating());
+        run(1);
+        CHECK_FALSE(a.animating());
+        CHECK(shot(a) == front);
+    }
+    // Loslassen unter einem Menue oder nach dem Verlassen: Es bleibt keine Taste haengen.
+    a.input(key(Key::Char, 'D'));
+    run(1);
+    a.input(key(Key::Char, 'G'));
+    REQUIRE(a.depth() == 3);
+    a.input(up('D'));
+    a.input(key(Key::Char, 'G'));
+    REQUIRE(a.depth() == 2);
+    run(1);
+    a.input(mouse(Input::MouseLeave, 0, 0));
+    CHECK(shot(a) == front);
+    a.input(key(Key::Char, 'S'));
+    run(1);
+    a.input(key(Key::Escape));
+    REQUIRE(a.depth() == 1);
+    run(1);
+    CHECK_FALSE(a.animating());
+    const auto pulled = shot(a); // S ist noch gedrueckt und wirkt aussen weiter
+    a.input(up('S'));
+    CHECK(a.animating());
+    run(1);
+    CHECK_FALSE(a.animating());
+    CHECK(shot(a) != pulled);
+
+    // Blaettern stellt den Motor ab; andere Flugzeuge und die Originalmodelle haben keinen.
+    a.input(key(Key::Char, 'E'));
+    run(1);
+    a.input(key(Key::PageDown));
+    CHECK_FALSE(a.animating());
+    CHECK_FALSE(a.engineTone().running);
+    a.input(key(Key::Char, 'E'));
+    a.input(key(Key::Char, 'D'));
+    CHECK_FALSE(a.animating());
+    a.input(up('D'));
+    a.input(key(Key::PageUp));
+    CHECK(shot(a) == still);
+    a.detailedModels = false;
+    a.input(key(Key::Char, 'E'));
+    CHECK_FALSE(a.animating());
+}
+
+// Zoom der Aussenansicht (Wunsch des Nutzers): alle Flugzeuge, Vergroesserung um das Flugzeug.
+TEST_CASE("Mausrad in VIEW AIRPLANES: vergroessern, Grenzen, zurueck") {
+    App a(game());
+    a.modelDir = RB_MODEL_DIR;
+    Input wheel;
+    wheel.type = Input::Wheel;
+    for (const char* name : {"Fokker Eindecker", "Spad 7"}) {
+        INFO(name);
+        a.push(makeAirplaneViewer(a, name));
+        a.applyChanges();
+        const auto normal = shot(a);
+        wheel.wheel = 1;
+        a.input(wheel);
+        CHECK(a.airplaneCamera.zoom == doctest::Approx(1.15));
+        CHECK(shot(a) != normal);
+        wheel.wheel = -1;
+        a.input(wheel);
+        CHECK(a.airplaneCamera.zoom == 1);
+        CHECK(shot(a) == normal);
+        for (const double way : {1.0, -1.0}) {
+            wheel.wheel = way;
+            for (int i = 0; i < 40; ++i) a.input(wheel);
+            CHECK(a.airplaneCamera.zoom == (way > 0 ? 6 : 0.6));
+            CHECK(shot(a).size() == 320u * 200u);
+        }
+        a.input(key(Key::Home));
+        CHECK(shot(a) == normal);
+    }
 }

@@ -1,9 +1,13 @@
 #include "app/commands.h"
 
 #include <charconv>
+#include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <span>
 
 #include "app/config.h"
+#include "app/motion.h"
 #include "app/ui.h"
 #include "formats/png.h"
 #include "render/mesh.h"
@@ -20,11 +24,16 @@ const char* const kUsage =
     "  --render-model <Name> <Datei.png>     Modell zeichnen, dazu optional:\n"
     "      --detail <n>  --yaw <Grad>  --pitch <Grad>  --abstand <Radien>\n"
     "      --volume | --lose  --draht  --propeller <n>  --schaden <n>  --abzeichen <n>\n"
-    "  --render-screen <menue|einzel|grafik|bilder|modelle|flugzeugwahl|flugzeuge|asse|ass> <Datei.png> [Name]\n"
+    "  --render-screen <menue|einzel|grafik|bilder|modelle|flugzeugwahl|flugzeuge|cockpit|asse|ass> <Datei.png> [Name]\n"
     "      asse: [Name] = Listenplatz der Auswahl; ass: [Name] = Nummer in ACE.DAT\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken (mehrfach erlaubt)\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
-    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n                     --original-modelle  Flugzeugmodelle des Originals statt der verfeinerten\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n                     --waagrecht  waagrecht statt auf dem Sporn (Abgleich mit Dreiseitenansichten)\n";
+    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n                     --original-modelle  Flugzeugmodelle des Originals statt der verfeinerten\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n                     --waagrecht  waagrecht statt auf dem Sporn (Abgleich mit Dreiseitenansichten)\n"
+    "                     --zoom <0,6..6>  wie mit dem Mausrad\n"
+    "      --taste <Zeichen> <Sekunden>  Taste druecken, halten und so lange laufen lassen (mehrfach erlaubt)\n"
+    "      cockpit: Blick aus dem Cockpit, [Name] = Flugzeug (Vorgabe Fokker Eindecker); dazu die Optionen von\n"
+    "               flugzeuge und --blick <Grad nach links> <Grad nach oben> <Vergroesserung>\n"
+    "  --render-motor <innen|aussen> <Datei.wav>   Motorklang: an, nach 5 Sekunden aus, 10 Sekunden lang\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
     auto a = fs::weakly_canonical(fs::absolute(p));
@@ -80,7 +89,7 @@ int exportImages(const fs::path& dir, const GameData& g, const std::function<voi
 } // namespace
 
 int runCommand(const std::vector<std::string>& a, const GameData& g,
-               const std::function<void(const std::string&)>& print) {
+               const std::function<void(const std::string&)>& print, const fs::path& modelDir) {
     if (a.size() == 2 && a[0] == "--export-images") return exportImages(outputPath(a[1], g), g, print);
 
     if (a.size() == 2 && a[0] == "--dump-model") { // Modell als Text, zur Untersuchung
@@ -162,14 +171,43 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         return 0;
     }
 
+    if (a.size() >= 3 && a[0] == "--render-motor") {
+        // Motor an, nach 5 Sekunden aus, 10 Sekunden lang als WAV (16 Bit, einkanalig).
+        if (a[1] != "innen" && a[1] != "aussen") throw FormatError("--render-motor: innen oder aussen");
+        const auto out = outputPath(a[2], g);
+        EngineSound sound(g);
+        AircraftMotion motion;
+        std::vector<std::int16_t> pcm(10 * EngineSound::kRate);
+        const std::size_t step = EngineSound::kRate / 60;
+        motion.toggleEngine();
+        for (std::size_t i = 0, n = 0; i < pcm.size(); i += step, ++n) {
+            if (n == 5 * 60) motion.toggleEngine();
+            motion.update(1 / 60.0);
+            sound.set(motion.tone(a[1] == "aussen"));
+            sound.render(std::span(pcm).subspan(i, std::min(step, pcm.size() - i)));
+        }
+        const auto bytes = static_cast<std::uint32_t>(pcm.size() * 2), rate = static_cast<std::uint32_t>(EngineSound::kRate);
+        std::ofstream f(out, std::ios::binary);
+        auto put = [&f](std::uint32_t v, int n) {
+            for (int i = 0; i < n; ++i) f.put(static_cast<char>(v >> 8 * i));
+        };
+        f << "RIFF", put(36 + bytes, 4), f << "WAVEfmt ", put(16, 4), put(1, 2), put(1, 2), put(rate, 4), put(rate * 2, 4);
+        put(2, 2), put(16, 2), f << "data", put(bytes, 4);
+        for (const auto v : pcm) put(static_cast<std::uint16_t>(v), 2);
+        if (!f.flush()) throw FormatError("Datei nicht schreibbar: " + pathText(out));
+        return 0;
+    }
+
     if (a.size() >= 3 && a[0] == "--render-screen") {
         const auto out = outputPath(a[2], g);
         App app(g);
+        app.modelDir = modelDir;
         std::string first;
         Input mouse;
         mouse.type = Input::MouseMove;
         bool moved = false;
         int clicks = 0;
+        std::vector<std::pair<char, double>> keys;
         AirplaneOptions planes;
         for (std::size_t i = 3; i < a.size(); ++i) {
             if (a[i] == "--maus" && i + 2 < a.size()) {
@@ -214,6 +252,22 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 if (d < -360 || d > 360) throw FormatError("--drehung: Grad außerhalb -360..360");
                 app.airplaneCamera.heading = d * 3.14159265358979323846 / 180;
                 ++i;
+            } else if (a[i] == "--zoom" && i + 1 < a.size()) {
+                const double z = number(a[++i]);
+                if (z < 0.6 || z > 6) throw FormatError("--zoom: erlaubt ist 0.6..6");
+                app.airplaneCamera.zoom = z;
+            } else if (a[i] == "--taste" && i + 2 < a.size()) {
+                const double s = number(a[i + 2]);
+                if (a[i + 1].size() != 1 || s < 0 || s > 60) throw FormatError("--taste: ein Zeichen und 0..60 Sekunden");
+                keys.push_back({toUpper(a[i + 1])[0], s});
+                i += 2;
+            } else if (a[i] == "--blick" && i + 3 < a.size()) {
+                const double yaw = number(a[i + 1]), pitch = number(a[i + 2]), zoom = number(a[i + 3]);
+                if (std::abs(yaw) > 165 || pitch < -75 || pitch > 60 || zoom < 0.75 || zoom > 6)
+                    throw FormatError("--blick: erlaubt sind -165..165, -75..60 und 0,75..6");
+                constexpr double deg = 3.14159265358979323846 / 180;
+                app.cockpitLook = CockpitLook{yaw * deg, pitch * deg, 160 * zoom};
+                i += 3;
             } else if (a[i] == "--original-modelle") {
                 app.detailedModels = false;
             } else if (a[i] == "--256-farben") {
@@ -254,6 +308,18 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
             planes.first = first;
             app.push(makeAirplaneViewer(app, planes));
         }
+        else if (a[1] == "cockpit") {
+            planes.first = first.empty() ? "Fokker Eindecker" : first;
+            app.push(makeAirplaneViewer(app, planes));
+            app.applyChanges();
+            Input open;
+            open.type = Input::KeyDown;
+            open.key = Key::Char;
+            open.ch = 'C';
+            const auto depth = app.depth();
+            app.input(open);
+            if (app.depth() == depth) throw FormatError("Dieses Flugzeug hat kein Cockpit: " + planes.first);
+        }
         else throw FormatError("Unbekannter Bildschirm: " + a[1]);
         app.applyChanges();
         if (moved) app.input(mouse);
@@ -265,7 +331,14 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
             if (app.running()) app.input(mouse);
             app.applyChanges();
         }
-        if (!app.running()) throw FormatError("Der Klick hat das Programm beendet");
+        for (const auto& [ch, seconds] : keys) {
+            Input press;
+            press.key = Key::Char;
+            press.ch = ch;
+            app.input(press);
+            for (int n = static_cast<int>(std::lround(seconds * 60)); n > 0; --n) app.update(1 / 60.0);
+        }
+        if (!app.running()) throw FormatError("Die Eingaben haben das Programm beendet");
         Canvas c;
         app.draw(c);
         if (c.rgb.size() == c.fb.px.size()) writePngRgb(out, c.fb.width, c.fb.height, c.rgb);

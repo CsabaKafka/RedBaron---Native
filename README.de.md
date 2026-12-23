@@ -85,8 +85,39 @@ Programmende stehen, wie im Original.
 | PREVIOUS / NEXT, Bild auf/ab | voriges / nächstes Flugzeug (im Kreis) |
 | BACK, Esc, Rechtsklick | zurück zur Auswahl der Seite (im Original heißt der Knopf CONTINUE und führt ins Hauptmenü) |
 | Pfeilraute | gedrückt halten: Kamera gleitet um das Flugzeug (links/rechts) oder nach oben/unten (im Original je Klick ein Schritt und Zoom, auf Wunsch geändert) |
-| ROTATE, Taste A | Kamera kreist von selbst um das Flugzeug, erneut drücken hält an |
+| ROTATE, Taste R | Kamera kreist von selbst um das Flugzeug, erneut drücken hält an (früher Taste A, die jetzt steuert) |
+| COCKPIT, Taste C | Blick vom Pilotensitz, nur beim Fokker Eindecker mit dem neuen Modell |
+| Taste E | Motor an und aus, mit Ton; nur beim Fokker Eindecker mit dem neuen Modell |
+| W / S, A / D | Knüppel drücken / ziehen, nach links / rechts, solange gehalten; nur beim Fokker Eindecker mit dem neuen Modell |
+| Y / X | Seitenruder links / rechts, ebenso |
+| Mausrad | heranzoomen, zurück (0,6- bis 6-fach, bei allen Flugzeugen) |
+| Pos1 | normale Größe |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
+
+Motor (Ergänzung auf Wunsch): Nach Taste E läuft der Umlaufmotor mit dem Propeller in rund 3 Sekunden hoch; schnell
+drehend erscheinen beide als durchscheinende Scheibe. Er läuft beim Wechsel zwischen Außenansicht und Cockpit weiter und geht
+beim Blättern aus. Das Flugzeug bleibt stehen.
+
+Motorklang: der des Originals, zur Laufzeit aus den Spieldaten erzeugt wie auf der AdLib-Karte. Er wird mit der Drehzahl
+höher und läuft nach dem Abstellen aus. Wie im Original klingt er innen anders als außen. Unter GRAPHICS OPTIONS
+und bei minimiertem Fenster ist er still. Ohne Tongerät läuft das Programm stumm.
+
+Cockpitsicht (Ergänzung auf Wunsch, noch kein Fliegen): Der Blick vom Platz des Piloten füllt das
+ganze Bild, das Flugzeug steht dabei am selben Platz in der Landschaft. Manometer, Höhenmesser und der Kompass in der
+rechten Flügelwurzel tragen Zifferblätter. Mit laufendem Motor steigt der
+Kraftstoffdruck am Manometer und die Zeiger zittern leicht; der Höhenmesser steht am Boden auf null, die Kompassrose schwingt beim Anlassen und dreht sich, wenn bei laufendem Motor das Seitenruder ausschlägt. Beim Blick zur Seite lehnt sich
+der Pilot hinüber, so ist auch der Kompass zu sehen (nach rechts und unten schauen). Die Zahlen liest man am
+besten mit High Resolution, bei 320x200 erst herangezoomt.
+
+| Eingabe | Wirkung |
+|---|---|
+| E | Motor an und aus |
+| W / S, A / D | Knüppel drücken / ziehen, nach links / rechts, solange gehalten; Tragflächen, Höhenruder und Seile gehen mit |
+| Y / X | Seitenruder und Pedale links / rechts, solange gehalten |
+| Maus ziehen, Pfeiltasten | umsehen |
+| Mausrad, Bild auf/ab | heranzoomen, zurück |
+| Pos1 | Ausgangsblick |
+| C, Esc, Rechtsklick | zurück zur Außenansicht |
 
 Echtfarben (Abweichung auf Wunsch, True Color): Die Szene wird zusätzlich in 16,7 Mio. Farben gerechnet.
 Flächen werden je nach Sonnenstand heller oder dunkler, der Himmel ist ein stufenloser Verlauf,
@@ -104,7 +135,13 @@ behält seine Drähte aus dem Original). Die Streben sind stromlinienförmige Ro
 Umrisse, Farben und Lackierung bleiben, Kreuze und Abzeichen liegen auf der neuen Oberfläche. In
 Echtfarben werden die runden Flächen weich schattiert.
 
-Der Fokker Eindecker ist nach einer Dreiseitenansicht geformt. Maße und Lage kommen aus dem Spiel, die
+Der Fokker Eindecker (E. III) zeigt in VIEW AIRPLANES ein eigenes, in Blender gebautes Modell mit Textur:
+Bespannung mit Rippen, Kreuze auf Tragflächen, Rumpf und Seitenruder, Umlaufmotor, MG und Verspannung. Es liegt
+als `modelle/FOKE3.rbm` neben der EXE, ist so lang wie das Modell des Spiels und nicht verzerrt; die Spannweite
+ist deshalb rund 22 % kleiner als im Original. Mit 256 Farben mischt ein Punktraster die fehlenden
+Beigetöne. Fehlt die Datei, und bei Famous Aces (eigene Lackierung je Ass), erscheint das folgende Modell.
+
+Der verfeinerte Fokker Eindecker ist nach einer Dreiseitenansicht geformt. Maße und Lage kommen aus dem Spiel, die
 Formen aus der Zeichnung. Die Motorhaube und der vordere Rumpf sind rund und unten flach (Schnitt A-A),
 dahinter geht der Rumpf in einen Kasten über. Die Tragfläche ist dünn und gewölbt (Profil D-D). Das
 Leitwerk ist flach, Seitenruder und Höhenruder haben runde Umrisse. Der Propeller sitzt wie im Spiel ein
@@ -193,6 +230,11 @@ redbaron.exe --render-screen flugzeuge bild.png "Albatros D. II" --waagrecht   (
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --original-himmel   (blasser Himmel des Originals)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --256-farben        (Farbnummern statt Echtfarben)
 redbaron.exe --render-screen flugzeuge bild.png "Albatros D. III" --original-modelle
+redbaron.exe --render-screen cockpit bild.png --hoch                             (Blick aus dem Cockpit)
+redbaron.exe --render-screen cockpit bild.png --hoch --blick -85 -50 2           (85 Grad nach rechts, 50 nach unten, 2-fach: Kompass)
+redbaron.exe --render-screen cockpit bild.png --hoch --taste E 4 --taste D 1     (Motor 4 Sekunden an, dann Knüppel rechts)
+redbaron.exe --render-screen flugzeuge bild.png "Fokker Eindecker" --zoom 2.5     (wie mit dem Mausrad)
+redbaron.exe --render-motor innen motor.wav          (Motorklang, 10 Sekunden; innen oder aussen)
 redbaron.exe --dump-model ALBA_D3                    (Modell als Text: Bauteile, Punkte, Flächen)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --welt 633.5 319.8 136.2 -2.3827 132.3 678.7
                  (Landschaftskamera: Auge x y z, Blickrichtung, Brennweite, Abstand zum Drehpunkt)

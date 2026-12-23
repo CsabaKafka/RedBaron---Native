@@ -205,3 +205,40 @@ Gleichstände der Screenshots.
 
 **Lackierung der Ass-Flugzeuge**: nicht in diesen Dateien. Quelle noch unbekannt; vorerst aus den
 Screenshots ps_028 bis ps_074 gemessen (`src/app/aceliveries.h`). Ebenso die Horizontzeile je Ass.
+
+## SNG und SXCODE2.OVL (Klänge für AdLib)
+
+Beide sind Behälter `SSM:` mit gepackten Teilen (Verfahren, Größe, Daten wie bei den Chunks).
+
+**SIMSNDS.SNG** **[geprüft]**: 30 Teile `SNG:`, je ein Klang, dazu `INF:` (60 Byte, Bedeutung offen). Klang entpackt: `84 00`,
+dann je Gerät eine Nummer (0 = AdLib, 0x0C = MT-32, 0x12 = PS/1, 0x13 = PC-Lautsprecher) und Spuren zu 6 Byte (u8 0,
+u8 Kennung, u16 Anfang, u16 Länge), beendet mit `FF`; am Ende der Liste noch ein `FF`. Der Anfang zählt ab Byte 2.
+Spur: u8 Kanal, u8 Stimmen, danach Ereignisse wie in MIDI mit Wartezeit davor (`F8` = lange Pause), laufender Status, Ende `FC`.
+Klang 2 = Motor aus dem Cockpit (Klangfarbe 4, Note 24, Anschlag 64), Klang 3 = Motor von außen (Klangfarbe 5, Note 24,
+Anschlag 127), beide als Dauerton ohne Loslassen.
+
+**SXCODE2.OVL** **[geprüft, soweit benutzt]**: Tontreiber und Klangfarben je Gerät. `ADL:` = Treiber für AdLib (Kennung `06 adldrv` ab
+0x09); Tabelle der Frequenzzahlen ab 0x22A (u16, 48 je Oktave, also Viertel-Halbtöne), Pegeltabelle ab 0x624 (64 Byte).
+`003:` = Klangfarben: 19 Byte Kopf ab `89`, 48 Klangfarben, `AB CD`, weitere 48. Klangfarbe (28 Byte): zweimal 13 Byte (Modulator,
+Träger): KSL, Vielfaches, Rückkopplung, Anstieg, Haltepegel, Halten, Abfall, Ausklang, Dämpfung, Tremolo, Vibrato, KSR,
+Phasensteuerung (0 = addieren); dann zwei Wellenformen.
+
+Lautstärke: Pegel = ((Tabelle[Kanal/2]+1) · (Tabelle[Anschlag/2]+1) >> 6) − 1; Dämpfung des Trägers = 63 − Pegel · (63 − Dämpfung) / 63.
+Tonhöhe: Schritt = 4 · Note + (Bend − 8192) / 171, Oktave = Schritt / 48 − 1.
+
+## RBM (eigenes Format, keine Originaldaten)
+Texturierte Flugzeugmodelle in `modelle/<TBL-Name>.rbm`, erzeugt aus den Blender-Modellen des Nutzers
+(für FOKE3: `export_redbaron.py` im Ordner des Fokker-Modells). Leser: `formats/rbm.*`. Meter, x rechts, y zur
+Nase, z oben. Alles liegt ohne Lücken hintereinander, die Dateigröße muss genau zum Kopf passen.
+
+| Inhalt | Aufbau |
+|---|---|
+| Kopf | char[4] „RBM1“, u32 Anzahl Teile, Werkstoffe, Gruppen, Drähte, Ecken, Eckennummern, u32 Breite und Höhe der Textur (Zweierpotenz bis 8192), u32 Anzahl Stellungen, u32 Summe ihrer Ecken, u32 Summe ihrer Drähte |
+| Teil | char[24] Name, f32[3] Drehpunkt (Propeller, Räder, Ruder), f32[3] Drehachse (Länge 1, Rechtsschraube; 0 = fest), f32 Ausschlag im Bogenmaß (Zeiger: vom ersten bis zum letzten Skalenwert; 0 = dreht rundum). Das Teil `Pilotenauge` hat keine Flächen, sein Drehpunkt ist der Augpunkt der Cockpitsicht |
+| Werkstoff | u8 R, G, B (sRGB), u8 Kennbyte: Bit 0 = Farbe aus der Textur |
+| Gruppe | u32 Teil, u32 Werkstoff, u32 erste Eckennummer, u32 Anzahl (beide durch 3 teilbar) |
+| Draht | u32 Teil, u32 Werkstoff, f32[3] Anfang, f32[3] Ende, u32 Verschattung (0 bis 255, wie bei den Ecken) |
+| Ecken | erst alle Lagen f32[3], dann alle Normalen s16[3] (/32767), dann alle UV u16[2] (/65535, v nach oben), dann alle Verschattungen u8 (Anteil des freien Himmels, 255 = im Freien; bisher nur im Innenraum gerechnet) |
+| Eckennummern | u32, je drei ein Dreieck, von außen gesehen gegen den Uhrzeigersinn |
+| Stellungen | Endlagen der Steuerung. Erst alle Köpfe: char[24] Name (`Verwindung+`, `Verwindung-`, `Hoehenruder+`, `Hoehenruder-`, `Seitenruder+`, `Seitenruder-`; + = Rolle rechts, gezogen, Seitenruder rechts), u32 Anzahl Ecken, u32 Anzahl Drähte. Dann alle Ecken: u32 Ecke, f32[3] Weg gegen die Ruhelage. Dann alle Drähte: u32 Draht, f32[3] Weg des Anfangs, f32[3] Weg des Endes |
+| Textur | 256 × u8 R, G, B, danach Breite × Höhe u8 Farbnummern, oberste Zeile zuerst |

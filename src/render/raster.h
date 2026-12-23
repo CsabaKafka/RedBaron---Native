@@ -2,6 +2,7 @@
 // zusaetzlich Echtfarben (TrueColor).
 #pragma once
 #include <array>
+#include <optional>
 #include <vector>
 
 #include "formats/image.h"
@@ -22,6 +23,9 @@ inline double dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline Vec3 cross(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 Vec3 normalized(Vec3 a); // Laenge 1, Nullvektor bleibt
 struct Mesh;
+struct TexturedMesh;
+class Texture;
+class ColorMatch;
 
 // Echtfarben (Abweichung auf Wunsch des Nutzers, siehe docs/OFFEN.md): Neben den Farbnummern
 // entsteht ein Bild in RGB. Flaechen werden nach dem Lichteinfall heller oder dunkler, die Landschaft
@@ -61,7 +65,11 @@ class Raster {
 public:
     // pixelAspect: Hoehe eines Pixels geteilt durch seine Breite (1,2 im Original).
     // Projektionsmitte (cx, cy) in Pixeln; ohne Angabe die Bildmitte.
-    Raster(Framebuffer& fb, double focal, double pixelAspect = 1.2, double cx = -1, double cy = -1);
+    // Gezeichnet werden nur die Zeilen rowFrom bis rowTo - 1.
+    Raster(Framebuffer& fb, double focal, double pixelAspect = 1.2, double cx = -1, double cy = -1, int rowFrom = 0,
+           int rowTo = 1 << 30);
+    // Liegt das Dreieck sicher ganz ausserhalb der gezeichneten Zeilen oder hinter dem Auge?
+    bool misses(Vec3 a, Vec3 b, Vec3 c) const;
 
     // Neues Bauteil: Hoheitszeichen werden nur auf Flaechen desselben Bauteils angehoben.
     double decalBias = 0;
@@ -80,6 +88,17 @@ public:
     // Echtfarben einschalten. light: Richtung zur Sonne in Kamerakoordinaten (Laenge 1);
     // haze: Dunst nach Tiefe (0 = keiner).
     void setTrueColor(const TrueColor* tc, Vec3 light, double haze);
+    // Dreieck mit Textur oder Farbe und weicher Helligkeit je Ecke, fuer die texturierten Modelle.
+    // Geschlossene Koerper, deshalb ohne Tiefenversatz. index: Farbnummer zu jedem RGB-Wert.
+    struct Corner {
+        Vec3 p;
+        double u = 0, v = 0;
+        double b = 1; // Helligkeit
+    };
+    // alpha < 1: durchscheinend, ueberdeckt spaeter Gezeichnetes nicht (daher zuletzt zeichnen); mit
+    // Palettenfarben als Punktraster.
+    void triangle(const std::array<Corner, 3>& t, const Texture* tex, Rgb color, const ColorMatch& index, double alpha = 1);
+    void line(Vec3 a, Vec3 b, Rgb color, const ColorMatch& index, int thickness);
     // Schatten: In Echtfarben wird der Grund je Pixel einmal abgedunkelt.
     bool shadowMode = false;
 
@@ -89,6 +108,7 @@ private:
         double b = 1;   // Helligkeit (Echtfarben)
     };
     P2 project(Vec3 v, double b = 1) const;
+    void lineBody(Vec3 a, Vec3 b, std::uint8_t color, double bias, int thickness);
     void plot(int x, int y, double w, std::uint8_t c, double bias, double b);
 
     Framebuffer& fb_;
@@ -97,6 +117,8 @@ private:
     std::vector<Vec3> owners_{Vec3{}};  // zum Betrachter zeigende Normale je Flaeche
     std::size_t partStart_ = 1;
     double fx_, fy_, cx_, cy_;
+    int row0_, row1_;   // gezeichnete Zeilen; die Puffer fassen nur sie
+    std::size_t first_; // Bildpunkt, bei dem die Puffer beginnen
     const TrueColor* tc_ = nullptr;
     Vec3 light_;
     double haze_ = 0;
@@ -132,6 +154,9 @@ struct Landscape {
     double pivot = 0;    // Abstand vom Auge zum Drehpunkt in Blickrichtung (ROTATE)
     double turn = 0;     // Drehung durch den Nutzer, Bogenmass (wie GroundView::heading)
     double tilt = 0;     // Neigung durch den Nutzer, Bogenmass, positiv = nach unten
+    // Wegfall-Regel des Originals (siehe drawLandscape). In der Cockpitsicht steht das Auge mitten in der
+    // Landschaft, dort verschwaenden damit nahe Objekte beim Umsehen.
+    bool originalCulling = true;
 };
 
 struct GroundView {
@@ -144,6 +169,7 @@ struct GroundView {
     double side = 0;              // Kamera seitlich verschoben, in Modellradien
     double height = 0.5;          // Augenhoehe ueber dem Boden, in Modellradien
     double pitch = 0.1;           // Blick nach unten, Bogenmass
+    std::optional<Vec3> eye;      // Cockpitsicht: Augpunkt im Modell statt distance, side und height
     double focal = 320;           // Brennweite in Pixeln des Rasters 320x200
     double centerX = 160, centerY = 100; // Projektionsmitte im Raster 320x200
     Vec3 sun{-0.4, -0.5, -1};     // Lichtrichtung (nach unten), Welt fest, Flugzeug dreht sich
@@ -156,11 +182,32 @@ struct GroundView {
     // Verfeinertes Modell (render/mesh.h): ersetzt beim Zeichnen und beim Schatten die Detailstufe;
     // Bodenhoehe und Neigung kommen weiter aus dem Originalmodell.
     const Mesh* mesh = nullptr;
+    // Texturiertes Modell (render/textured.h): geht mesh vor und steht auf den eigenen Raedern und dem
+    // eigenen Sporn. index gehoert dazu und passt zur Palette der Szene.
+    const TexturedMesh* textured = nullptr;
+    const ColorMatch* index = nullptr;
+    int rowFrom = 0, rowTo = 1 << 30; // nur diese Zeilen der Ausgabe zeichnen (siehe renderGroundSceneParallel)
 };
 
+// Cockpitsicht (Wunsch des Nutzers): Blick vom Platz des Piloten, im Flugzeug gemessen. yaw positiv = nach
+// links, pitch positiv = nach oben (Bogenmass), focal in Pixeln des Rasters 320x200.
+struct CockpitLook {
+    double yaw = 0, pitch = 0, focal = 160;
+};
+// Szene dazu. outside: Aussenansicht, in der dasselbe Flugzeug steht (Drehung, Licht, Landschaft); land nimmt
+// die Kamera der Landschaft auf und muss so lange bestehen wie das Ergebnis. Der Kopf bleibt aufrecht: Beim
+// Blick zur Seite liegt der Horizont waagerecht, das auf dem Sporn stehende Flugzeug schraeg.
+// ANNAHME: 1 Modelleinheit = 1 Einheit der Landschaft (Kameraabstand und -hoehe von Flugzeug und
+// Landschaft passen in der Aussenansicht auf 7 % zusammen); das Flugzeug steht am Drehpunkt der Landschaft.
+GroundView cockpitView(const TexturedMesh& t, const Model& m, const CockpitLook& look, const GroundView& outside, Landscape& land);
+
+// Himmel in Baendern zu 4 Zeilen und einfarbiger Boden, Farbnummern des Originals (rows Zeilen im Raster 320x200).
+void paintBands(Framebuffer& fb, int horizon, int rows);
 // Zeile des Horizonts im Raster 320x200 (unendlich ferne Punkte des Bodens).
 double horizonRow(const GroundView& v);
 void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v);
+// Dasselbe Bild, in waagerechten Streifen auf mehrere Threads verteilt (Cockpitsicht: das ganze Bild ist nah).
+void renderGroundSceneParallel(Framebuffer& fb, const Model& m, const GroundView& v);
 // Echtfarben: Himmel als stufenloser Verlauf durch die Farben 63 (Horizont) bis 48, Boden nach
 // Entfernung von 125 zu 119 und in den Dunst. Zeilen 0 bis rows-1 von tc.out.
 void paintSkyAndGround(const TrueColor& tc, const GroundView& v, int rows);
