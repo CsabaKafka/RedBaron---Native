@@ -215,7 +215,8 @@ dann je Gerät eine Nummer (0 = AdLib, 0x0C = MT-32, 0x12 = PS/1, 0x13 = PC-Laut
 u8 Kennung, u16 Anfang, u16 Länge), beendet mit `FF`; am Ende der Liste noch ein `FF`. Der Anfang zählt ab Byte 2.
 Spur: u8 Kanal, u8 Stimmen, danach Ereignisse wie in MIDI mit Wartezeit davor (`F8` = lange Pause), laufender Status, Ende `FC`.
 Klang 2 = Motor aus dem Cockpit (Klangfarbe 4, Note 24, Anschlag 64), Klang 3 = Motor von außen (Klangfarbe 5, Note 24,
-Anschlag 127), beide als Dauerton ohne Loslassen.
+Anschlag 127), beide als Dauerton ohne Loslassen. Klang 1 = Schuss des eigenen MG (Klangfarbe 3, Note 14, Anschlag 127, nach
+6 Takten losgelassen; ANNAHME: 60 Takte je Sekunde).
 
 **SXCODE2.OVL** **[geprüft, soweit benutzt]**: Tontreiber und Klangfarben je Gerät. `ADL:` = Treiber für AdLib (Kennung `06 adldrv` ab
 0x09); Tabelle der Frequenzzahlen ab 0x22A (u16, 48 je Oktave, also Viertel-Halbtöne), Pegeltabelle ab 0x624 (64 Byte).
@@ -236,7 +237,7 @@ Nase, z oben. Alles liegt ohne Lücken hintereinander, die Dateigröße muss gen
 | Inhalt | Aufbau |
 |---|---|
 | Kopf | char[4] „RBM1“, u32 Anzahl Teile, Werkstoffe, Gruppen, Drähte, Ecken, Eckennummern, u32 Breite und Höhe der Textur (Zweierpotenz bis 8192), u32 Anzahl Stellungen, u32 Summe ihrer Ecken, u32 Summe ihrer Drähte |
-| Teil | char[24] Name, f32[3] Drehpunkt (Propeller, Räder, Ruder), f32[3] Drehachse (Länge 1, Rechtsschraube; 0 = fest), f32 Ausschlag im Bogenmaß (Zeiger: vom ersten bis zum letzten Skalenwert; 0 = dreht rundum). Das Teil `Pilotenauge` hat keine Flächen, sein Drehpunkt ist der Augpunkt der Cockpitsicht |
+| Teil | char[24] Name, f32[3] Drehpunkt (Propeller, Räder, Ruder), f32[3] Drehachse (Länge 1, Rechtsschraube; 0 = fest), f32 Ausschlag im Bogenmaß (Zeiger: vom ersten bis zum letzten Skalenwert; 0 = dreht rundum). Das Teil `Pilotenauge` hat keine Flächen, sein Drehpunkt ist der Augpunkt der Cockpitsicht. Teile namens `MG` oder `MG_…` (je Waffe eins) zeigen an ihrem vordersten Rand das Mündungsfeuer |
 | Werkstoff | u8 R, G, B (sRGB), u8 Kennbyte: Bit 0 = Farbe aus der Textur |
 | Gruppe | u32 Teil, u32 Werkstoff, u32 erste Eckennummer, u32 Anzahl (beide durch 3 teilbar) |
 | Draht | u32 Teil, u32 Werkstoff, f32[3] Anfang, f32[3] Ende, u32 Verschattung (0 bis 255, wie bei den Ecken) |

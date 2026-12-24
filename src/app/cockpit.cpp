@@ -74,6 +74,7 @@ public:
             case Key::PageDown: zoom(1 / kZoomStep); break;
             case Key::Home: look_ = kStart; break;
             case Key::Escape: app.pop(); break;
+            case Key::Space: s_.motion.control(' ', true); break; // MG wie im Original (Handbuch S. C-10)
             case Key::Char:
                 if (in.ch == 'C') app.pop();
                 if (in.ch == 'E') s_.motion.toggleEngine();
@@ -84,6 +85,7 @@ public:
             break;
         case Input::KeyUp:
             if (in.key == Key::Char) s_.motion.control(in.ch, false);
+            if (in.key == Key::Space) s_.motion.control(' ', false);
             break;
         }
         app.cockpitLook = look_; // bleibt fuer die Sitzung, wie die Kamera der Aussenansicht

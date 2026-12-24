@@ -31,7 +31,8 @@ Daneben liegt `redbaron.ini`:
 | `vollbild` | `1` startet im Vollbild |
 | `totzone` | Joystick: Weg um die Mitte ohne Wirkung in Prozent, 0 bis 50 (Vorgabe 5) |
 | `kennlinie` | Joystick: 0 = gerade, 100 = um die Mitte am feinsten (Vorgabe 40) |
-| `rollen_umkehren`, `hoehe_umkehren`, `seite_umkehren` | `1` kehrt die Richtung um |
+| `rollen_umkehren`, `hoehe_umkehren`, `seite_umkehren`, `gas_umkehren` | `1` kehrt die Richtung um |
+| `knopf_mg`, `knopf_blip` | Joystick: Knopf für das MG (Vorgabe 37) und zum Unterbrechen der Zündung (39), gezählt ab 1 wie in Windows; 0 = keiner |
 
 Fehlende Einträge gelten mit ihrer Vorgabe. Eine vorhandene `redbaron.ini` ändert das Programm nie.
 
@@ -95,16 +96,23 @@ Programmende stehen, wie im Original.
 | Taste E | Motor an und aus, mit Ton; nur beim Fokker Eindecker mit dem neuen Modell |
 | W / S, A / D | Knüppel drücken / ziehen, nach links / rechts, solange gehalten; nur beim Fokker Eindecker mit dem neuen Modell |
 | Y / X | Seitenruder links / rechts, ebenso |
+| 1 bis 9, 0 | Gas: 1 = Standgas, 9 und 0 = Vollgas; Stufen des Originals |
 | Mausrad | heranzoomen, zurück (0,6- bis 6-fach, bei allen Flugzeugen) |
 | Pos1 | normale Größe |
-| Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
+| Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter löst aus, die Leertaste auch, solange sie nicht das MG abfeuert |
+| Leertaste | MG abfeuern, solange gehalten; nur beim Fokker Eindecker mit dem neuen Modell |
 
 Joystick (Ergänzung auf Wunsch): Stick und Pedale steuern in Außen- und Cockpitsicht stufenlos, ein kleiner Ausschlag
-bewegt die Ruder nur ein wenig. Eingerichtet sind der WinCtrl URSA MINOR (Knüppel, Drehgriff als Seitenruder) und die
+bewegt die Ruder nur ein wenig. Eingerichtet sind der WinCtrl URSA MINOR (Knüppel, Drehgriff als Seitenruder, Schubregler) und die
 Thrustmaster-Pedale T-Rudder; beim Seitenruder gilt der größere Ausschlag von beiden. Andere Joysticks steuern nur den Knüppel. Die Geräte
 lassen sich während des Spiels an- und abstecken. Eine gehaltene Taste geht vor.
+Beim Gas gilt, was zuletzt bewegt wurde, Zifferntaste oder Schubregler. Nach dem Anlassen läuft der Motor immer im Standgas, auch wenn der Regler
+weiter vorn steht; er übernimmt, sobald man ihn bewegt.
+Knopf 39 (Blip) unterbricht die Zündung, solange er gedrückt ist: Der Motor verstummt und verliert Drehzahl, losgelassen kommt er wieder.
+Nach rund 3 Sekunden bleibt er am Boden ganz stehen; dann mit E neu anlassen. Knopf 37 feuert das MG, 400 Schuss je Minute mit dem Klang des
+Originals und Mündungsfeuer. Geschosse, Munitionsvorrat und Ladehemmungen kommen erst mit dem Fliegen.
 
-Motor (Ergänzung auf Wunsch): Nach Taste E läuft der Umlaufmotor mit dem Propeller in rund 3 Sekunden hoch; schnell
+Motor (Ergänzung auf Wunsch): Nach Taste E läuft der Umlaufmotor mit dem Propeller im Standgas (550 U/min), mit Vollgas bei 1200 U/min; schnell
 drehend erscheinen beide als durchscheinende Scheibe. Er läuft beim Wechsel zwischen Außenansicht und Cockpit weiter und geht
 beim Blättern aus. Das Flugzeug bleibt stehen.
 
@@ -124,6 +132,8 @@ besten mit High Resolution, bei 320x200 erst herangezoomt.
 | E | Motor an und aus |
 | W / S, A / D | Knüppel drücken / ziehen, nach links / rechts, solange gehalten; Tragflächen, Höhenruder und Seile gehen mit |
 | Y / X | Seitenruder und Pedale links / rechts, solange gehalten |
+| 1 bis 9, 0 | Gas: 1 = Standgas, 9 und 0 = Vollgas |
+| Leertaste | MG abfeuern, solange gehalten |
 | Maus ziehen, Pfeiltasten | umsehen |
 | Mausrad, Bild auf/ab | heranzoomen, zurück |
 | Pos1 | Ausgangsblick |
@@ -245,6 +255,8 @@ redbaron.exe --render-screen cockpit bild.png --hoch --blick -85 -50 2          
 redbaron.exe --render-screen cockpit bild.png --hoch --taste E 4 --taste D 1     (Motor 4 Sekunden an, dann Knüppel rechts)
 redbaron.exe --render-screen flugzeuge bild.png "Fokker Eindecker" --zoom 2.5     (wie mit dem Mausrad)
 redbaron.exe --render-motor innen motor.wav          (Motorklang, 10 Sekunden; innen oder aussen)
+redbaron.exe --render-motor innen motor.wav --knoepfe     (dazu MG und Blip)
+redbaron.exe --render-screen cockpit bild.png --hoch --taste E 4 --mg 0.01     (Mündungsfeuer)
 redbaron.exe --dump-model ALBA_D3                    (Modell als Text: Bauteile, Punkte, Flächen)
 redbaron.exe --render-screen flugzeuge bild.png "Spad 7" --welt 633.5 319.8 136.2 -2.3827 132.3 678.7
                  (Landschaftskamera: Auge x y z, Blickrichtung, Brennweite, Abstand zum Drehpunkt)

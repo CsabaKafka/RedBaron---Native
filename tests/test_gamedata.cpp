@@ -971,8 +971,10 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
     CHECK((in.program == 4 && in.note == 24 && in.velocity == 0x40 && in.volume == 127));
     CHECK((out.program == 5 && out.note == 24 && out.velocity == 0x7F && out.volume == 127));
     CHECK_THROWS_AS(parseHeldNote(sounds[0]), FormatError); // Note wird wieder losgelassen
+    const HeldNote gun = parseNote(sounds[1]); // Schuss des MG
+    CHECK((gun.program == 3 && gun.note == 14 && gun.velocity == 127 && gun.volume == 127 && gun.ticks == 6));
     // Diese Felder bildet audio/opl2.h nicht nach.
-    for (int p : {4, 5})
+    for (int p : {3, 4, 5})
         for (const auto& o : bank.patches[static_cast<std::size_t>(p)].op) CHECK((!o.tremolo && !o.vibrato && !o.keyScaleLevel));
     // Referenz: Schreibzugriffe des Originaltreibers auf die Karte, in einem 8086-Emulator mitgeschrieben.
     const OplChannel a = adlibNote(bank, in, 12250), b = adlibNote(bank, out, 12250);
@@ -981,6 +983,10 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
     CHECK(a.rC0 == 0x0E);
     CHECK(b.op[0] == OplChannel::Op{0x20, 0x0C, 0xF0, 0x00, 1});
     CHECK(b.op[1] == OplChannel::Op{0x21, 0x07, 0xF3, 0x09, 3});
+    const OplChannel g = adlibNote(bank, gun, 8192);
+    CHECK(g.op[0] == OplChannel::Op{0x07, 0x00, 0xF9, 0xFF, 0});
+    CHECK(g.op[1] == OplChannel::Op{0x04, 0x00, 0xF6, 0xFF, 0});
+    CHECK((g.rC0 == 0x0E && g.rA0 == 0x81 && g.rB0 == 0x21));
     constexpr struct { int bend, a0, b0; } kPitch[] = {{100, 0x5C, 0x21},   {4000, 0xE5, 0x21},  {8192, 0x57, 0x25},
                                                        {12250, 0xDE, 0x25}, {15000, 0x5A, 0x26}, {16000, 0x90, 0x26}};
     for (const auto& p : kPitch) {
@@ -1002,7 +1008,7 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
         int peak = 0;
         for (int v : x) sum += double(v) * v, mean += v, peak = std::max(peak, std::abs(v));
         CHECK(peak < 32000);
-        CHECK(std::abs(mean / samples) < 60);
+        if (samples >= 50000) CHECK(std::abs(mean / samples) < 60); // in kurzen Stuecken schwingt der Hochpass noch ein
         return std::sqrt(sum / samples);
     };
     CHECK(rms(5000) == 0);
@@ -1015,4 +1021,35 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
     s.set({});
     rms(50000);
     CHECK(rms(5000) < 2);
+    // Unterbrochene Zuendung: still trotz Drehzahl, danach wieder da.
+    s.set({true, 1, false});
+    CHECK(rms(20000) > 1500);
+    s.set({true, 0.8, false, true});
+    rms(5000);
+    CHECK(rms(5000) < 100);
+    s.set({true, 0.7, false});
+    CHECK(rms(20000) > 1500);
+    s.set({});
+    rms(20000); // ausklingen lassen
+    // MG: ein Schuss klingt kurz; ohne neuen Schuss bleibt es still, auch nach einem Bildschirm ohne Flugzeug.
+    auto shots = [](std::uint32_t n) {
+        EngineTone t;
+        t.shots = n;
+        return t;
+    };
+    s.set(shots(1));
+    CHECK(rms(3000) > 1500);
+    rms(5000);
+    CHECK(rms(5000) < 100);
+    s.set({});
+    s.set(shots(1));
+    CHECK(rms(5000) < 20);
+    s.set(shots(0)); // neues Flugzeug zaehlt von vorn
+    s.set(shots(1));
+    CHECK(rms(3000) > 1500);
+    rms(10000);
+    s.set(shots(50)); // nach einem Haenger klingen hoechstens zwei nach
+    CHECK(rms(3000) > 1500);
+    rms(12000);
+    CHECK(rms(5000) < 100);
 }

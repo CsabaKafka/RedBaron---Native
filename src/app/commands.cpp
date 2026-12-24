@@ -32,9 +32,11 @@ const char* const kUsage =
     "                     --zoom <0,6..6>  wie mit dem Mausrad\n"
     "      --taste <Zeichen> <Sekunden>  Taste druecken, halten und so lange laufen lassen (mehrfach erlaubt)\n"
     "      --stick <rechts> <gezogen> <Seitenruder>  Joystickachsen -1..1, vor Totzone und Kennlinie\n"
+    "      --blip <Sekunden>  --mg <Sekunden>  danach Zuendung unterbrechen, dann das MG so lange abfeuern\n"
     "      cockpit: Blick aus dem Cockpit, [Name] = Flugzeug (Vorgabe Fokker Eindecker); dazu die Optionen von\n"
     "               flugzeuge und --blick <Grad nach links> <Grad nach oben> <Vergroesserung>\n"
-    "  --render-motor <innen|aussen> <Datei.wav>   Motorklang: an, nach 5 Sekunden aus, 10 Sekunden lang\n";
+    "  --render-motor <innen|aussen> <Datei.wav> [--knoepfe]   Motorklang: Standgas, nach 3 Sekunden Vollgas, nach 7 aus, 10 Sekunden lang;\n"
+    "      --knoepfe: dazu MG bei 1 bis 2, 6 bis 7 und 9 Sekunden, Zuendung unterbrochen bei 4,5 bis 5 und 5,3 bis 5,6\n";
 
 bool isInside(const fs::path& p, const fs::path& dir) {
     auto a = fs::weakly_canonical(fs::absolute(p));
@@ -173,8 +175,10 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
     }
 
     if (a.size() >= 3 && a[0] == "--render-motor") {
-        // Motor an, nach 5 Sekunden aus, 10 Sekunden lang als WAV (16 Bit, einkanalig).
+        // Motor im Standgas, nach 3 Sekunden Vollgas, nach 7 aus, 10 Sekunden lang als WAV (16 Bit, einkanalig).
         if (a[1] != "innen" && a[1] != "aussen") throw FormatError("--render-motor: innen oder aussen");
+        const bool buttons = a.size() == 4 && a[3] == "--knoepfe";
+        if (a.size() > 3 && !buttons) throw FormatError("Unbekannte Option: " + a[3]);
         const auto out = outputPath(a[2], g);
         EngineSound sound(g);
         AircraftMotion motion;
@@ -182,7 +186,15 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         const std::size_t step = EngineSound::kRate / 60;
         motion.toggleEngine();
         for (std::size_t i = 0, n = 0; i < pcm.size(); i += step, ++n) {
-            if (n == 5 * 60) motion.toggleEngine();
+            if (n == 3 * 60) motion.control('9', true);
+            if (n == 7 * 60) motion.toggleEngine();
+            if (buttons) {
+                const double s = static_cast<double>(n) / 60;
+                StickState b;
+                b.gun = (s >= 1 && s < 2) || (s >= 6 && s < 7) || n == 9 * 60;
+                b.blip = (s >= 4.5 && s < 5) || (s >= 5.3 && s < 5.6);
+                motion.steer(b);
+            }
             motion.update(1 / 60.0);
             sound.set(motion.tone(a[1] == "aussen"));
             sound.render(std::span(pcm).subspan(i, std::min(step, pcm.size() - i)));
@@ -210,6 +222,7 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         int clicks = 0;
         std::vector<std::pair<char, double>> keys;
         StickState stick;
+        double blip = 0, gun = 0; // Sekunden
         AirplaneOptions planes;
         for (std::size_t i = 3; i < a.size(); ++i) {
             if (a[i] == "--maus" && i + 2 < a.size()) {
@@ -272,6 +285,11 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 }
                 stick = {v[0], v[1], v[2]};
                 i += 3;
+            } else if ((a[i] == "--blip" || a[i] == "--mg") && i + 1 < a.size()) {
+                const double s = number(a[i + 1]);
+                if (!(s > 0 && s <= 60)) throw FormatError(a[i] + ": mehr als 0 bis 60 Sekunden");
+                (a[i] == "--mg" ? gun : blip) = s;
+                ++i;
             } else if (a[i] == "--blick" && i + 3 < a.size()) {
                 const double yaw = number(a[i + 1]), pitch = number(a[i + 2]), zoom = number(a[i + 3]);
                 if (std::abs(yaw) > 165 || pitch < -75 || pitch > 60 || zoom < 0.75 || zoom > 6)
@@ -355,6 +373,15 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
             app.input(press);
             for (int n = static_cast<int>(std::lround(seconds * 60)); n > 0; --n) app.update(1 / 60.0);
         }
+        auto hold = [&](bool StickState::*button, double seconds) {
+            if (seconds <= 0) return;
+            StickState s = stick;
+            s.*button = true;
+            app.steer(s);
+            for (long n = std::max(1L, std::lround(seconds * 60)); n > 0; --n) app.update(1 / 60.0);
+        };
+        hold(&StickState::blip, blip);
+        hold(&StickState::gun, gun);
         if (!app.running()) throw FormatError("Die Eingaben haben das Programm beendet");
         Canvas c;
         app.draw(c);

@@ -1833,19 +1833,19 @@ TEST_CASE("Joystick: Kennlinie, Zuordnung der Geraete, Einstellungen") {
     }
     CHECK(stickCurve(0.5, {0, 0, false, false, false}) == doctest::Approx(0.5 / 0.99)); // gerade
 
-    const JoystickDevice ursa{0x4098, 0xBC2A, {0.5, -1, 0.3, 1, 1, 1}}; // Ministick und Schieber zaehlen nicht
+    const JoystickDevice ursa{0x4098, 0xBC2A, {0.5, -1, 0.3, 1, 1, 1}}; // Ministick zaehlt nicht, Schieber: Standgas
     const JoystickDevice pedals{0x044F, 0xB679, {1, 1, -1}};           // Zehenbremsen zaehlen nicht
     const JoystickDevice other{1, 2, {-1, 1, 1, 1}};
     CHECK(readSticks({}, s) == StickState{});
     StickState r = readSticks(std::array{ursa}, s);
-    CHECK(r == StickState{stickCurve(0.5, s), -1, stickCurve(0.3, s)});
+    CHECK(r == StickState{stickCurve(0.5, s), -1, stickCurve(0.3, s), 0.0});
     r = readSticks(std::array{pedals, other, ursa}, s); // Pedale staerker als der Drehgriff
-    CHECK(r == StickState{stickCurve(0.5, s), -1, -1});
+    CHECK(r == StickState{stickCurve(0.5, s), -1, -1, 0.0});
     CHECK(readSticks(std::array{other, pedals}, s) == StickState{-1, 1, -1});
     CHECK(readSticks(std::array{JoystickDevice{1, 2, {}}}, s) == StickState{});
     JoystickSettings inverted;
     inverted.invertRoll = inverted.invertPitch = inverted.invertYaw = true;
-    CHECK(readSticks(std::array{ursa}, inverted) == StickState{-stickCurve(0.5, s), 1, -stickCurve(0.3, s)});
+    CHECK(readSticks(std::array{ursa}, inverted) == StickState{-stickCurve(0.5, s), 1, -stickCurve(0.3, s), 0.0});
 
     const auto dir = std::filesystem::temp_directory_path() / "rb_joystick_test";
     std::filesystem::create_directories(dir);
@@ -1902,7 +1902,8 @@ TEST_CASE("Motor: Hochlaufen, Auslaufen, Druck, Knueppel, Seitenruder, Kompassro
     auto run = [&](double s) { for (int i = 0; i < std::lround(s * 60); ++i) m.update(1 / 60.0); };
     run(0.05);
     CHECK(m.state().blur == 0); // erst einzelne Blaetter
-    run(6);
+    m.control('9', true);
+    run(8);
     CHECK(m.speed() == doctest::Approx(125.66).epsilon(0.01));
     CHECK(m.state().blur == 1);
     CHECK(m.state().pressure == doctest::Approx(0.56).epsilon(0.05));
@@ -1953,6 +1954,8 @@ TEST_CASE("Motor: Hochlaufen, Auslaufen, Druck, Knueppel, Seitenruder, Kompassro
     // rechts, Rose nach links. Nach dem Loslassen pendelt sie zurueck.
     CHECK_FALSE(m.tone(false).running);
     m.toggleEngine();
+    CHECK(m.throttle() == 0); // das Vollgas von vorhin gilt nicht mehr
+    m.control('9', true);
     double kick = 0;
     for (int i = 0; i < 120; ++i) m.update(1 / 60.0), kick = std::max(kick, std::abs(m.state().compass));
     CHECK(kick > 0.05);
@@ -1976,6 +1979,260 @@ TEST_CASE("Motor: Hochlaufen, Auslaufen, Druck, Knueppel, Seitenruder, Kompassro
     MotionState stopped;
     stopped.rotor = m.state().rotor; // der Propeller bleibt stehen, wo er auslaeuft
     CHECK(m.state() == stopped);
+}
+
+TEST_CASE("Gas: Standgas nach dem Anlassen, Zifferntasten des Originals, Schubregler") {
+    constexpr double rpm = 6.283185307179586 / 60;
+    AircraftMotion m;
+    auto run = [&](double s) { for (int i = 0; i < std::lround(s * 60); ++i) m.update(1 / 60.0); };
+    m.toggleEngine();
+    run(12);
+    CHECK(m.speed() / rpm == doctest::Approx(550).epsilon(0.001));
+    CHECK(m.tone(true).running);
+    CHECK(m.tone(true).revs < 0.001);
+    CHECK(m.state().pressure == doctest::Approx(0.56).epsilon(0.05));
+    // Tasten 1 bis 9 und 0: Gas laut RB.EXE; Tonhoehe 4000 + 11000 * (3/4 Gas) wie im Original am Boden.
+    const std::pair<char, int> steps[] = {{'1', 0},   {'2', 43},  {'3', 86},  {'4', 128}, {'5', 160},
+                                          {'6', 180}, {'7', 200}, {'8', 232}, {'9', 256}, {'0', 256}};
+    for (const auto& [key, gas] : steps) {
+        INFO(key);
+        CHECK(m.control(key, true));
+        CHECK(m.control(key, false)); // Loslassen aendert nichts
+        run(15);
+        CHECK(m.throttle() == gas / 256.0);
+        CHECK(m.speed() / rpm == doctest::Approx(550 + 650 * gas / 256.0).epsilon(0.001));
+        CHECK(std::abs(EngineSound::bend(m.tone(false).revs) - (4000 + gas * 12 * 11000 / 4096)) < 8);
+    }
+    // Schubregler: Steht er beim Anlassen auf Vollgas, bleibt es beim Standgas, bis er sich bewegt.
+    StickState s;
+    s.throttle = 1;
+    m.toggleEngine();
+    m.toggleEngine();
+    m.steer(s);
+    CHECK(m.throttle() == 0);
+    s.throttle = 0.99; // zittert nur
+    m.steer(s);
+    CHECK(m.throttle() == 0);
+    s.throttle = 0.9;
+    m.steer(s);
+    CHECK(m.throttle() == 0.9);
+    s.throttle = 0.895; // danach folgt das Gas stufenlos
+    m.steer(s);
+    CHECK(m.throttle() == 0.895);
+    m.control('3', true); // die Taste gilt, bis der Regler sich wieder bewegt
+    m.steer(s);
+    CHECK(m.throttle() == 86 / 256.0);
+    s.throttle = 0.5;
+    m.steer(s);
+    CHECK(m.throttle() == 0.5);
+    s.throttle.reset(); // abgesteckt: Gas bleibt
+    m.steer(s);
+    CHECK(m.throttle() == 0.5);
+
+    // Regler des URSA MINOR ist die sechste Achse; +1 = Standgas. Die Pedale haben keinen.
+    auto lever = [](double axis, bool invert = false) {
+        JoystickSettings set;
+        set.invertThrottle = invert;
+        return readSticks(std::array{JoystickDevice{0x044F, 0xB679, {0, 0, 0}},
+                                     JoystickDevice{0x4098, 0xBC2A, {0, 0, 0, 0, 0, axis}}}, set).throttle;
+    };
+    CHECK(lever(1) == 0.0);
+    CHECK(lever(-1) == 1.0);
+    CHECK(lever(0).value() == doctest::Approx(0.5));
+    CHECK(lever(1, true) == 1.0);
+    CHECK_FALSE(readSticks(std::array{JoystickDevice{0x044F, 0xB679, {0, 0, 0}}}, {}).throttle);
+}
+
+TEST_CASE("Joystick: Knoepfe fuer MG und Blip") {
+    JoystickDevice ursa{0x4098, 0xBC2A, {0, 0, 0, 0, 0, 1}, std::vector<bool>(128)};
+    const JoystickDevice other{1, 2, {0, 0}, std::vector<bool>(128, true)};
+    auto read = [&](const JoystickSettings& s = {}) { return readSticks(std::array{ursa, other}, s); }; // other zaehlt nicht
+    CHECK_FALSE(read().gun);
+    CHECK_FALSE(read().blip);
+    ursa.buttons[36] = true; // Knopf 37
+    CHECK(read().gun);
+    CHECK_FALSE(read().blip);
+    ursa.buttons[36] = false, ursa.buttons[38] = true; // Knopf 39
+    CHECK_FALSE(read().gun);
+    CHECK(read().blip);
+    JoystickSettings s;
+    s.gunButton = 39, s.blipButton = 0; // 0 = keiner
+    CHECK(read(s).gun);
+    CHECK_FALSE(read(s).blip);
+    s.gunButton = 129; // gibt es nicht
+    CHECK_FALSE(read(s).gun);
+    CHECK_FALSE(readSticks(std::array{JoystickDevice{0x4098, 0xBC2A, {}, {}}}, {}).gun);
+
+    const auto dir = std::filesystem::temp_directory_path() / "rb_knopf_test";
+    std::filesystem::create_directories(dir);
+    auto load = [&](const char* text) {
+        std::ofstream(dir / "redbaron.ini", std::ios::binary) << text;
+        return loadConfig(dir).joystick;
+    };
+    JoystickSettings c = load("totzone = 5\n");
+    CHECK(c.gunButton == 37);
+    CHECK(c.blipButton == 39);
+    c = load("knopf_mg = 1\r\nknopf_blip = 0\r\n");
+    CHECK(c.gunButton == 1);
+    CHECK(c.blipButton == 0);
+    c = load("knopf_mg = 129\nknopf_blip = x\n"); // unbrauchbar: Vorgabe
+    CHECK(c.gunButton == 37);
+    CHECK(c.blipButton == 39);
+    std::filesystem::remove(dir / "redbaron.ini");
+    std::filesystem::remove(dir);
+}
+
+TEST_CASE("Blip: Zuendung unterbrochen, Motor faengt sich oder bleibt stehen") {
+    AircraftMotion m;
+    auto run = [&](double s) { for (int i = 0; i < std::lround(s * 60); ++i) m.update(1 / 60.0); };
+    StickState pressed;
+    pressed.blip = true;
+    m.steer(pressed); // ohne Motor ohne Wirkung
+    CHECK_FALSE(m.moving());
+    m.toggleEngine(); // mit unterbrochener Zuendung springt er nicht an
+    run(0.1);
+    CHECK_FALSE(m.engineOn());
+    CHECK(m.speed() == 0);
+    m.steer({});
+    m.toggleEngine();
+    m.control('9', true);
+    run(10);
+    const double full = m.speed();
+    m.steer(pressed);
+    CHECK(m.tone(false).cut); // sofort still
+    run(1);
+    CHECK(m.engineOn());
+    CHECK(m.speed() < 0.6 * full);
+    CHECK(m.speed() > 0.3 * full);
+    m.steer({});
+    CHECK_FALSE(m.tone(false).cut);
+    CHECK(m.throttle() == 1);
+    run(6);
+    CHECK(m.speed() == doctest::Approx(full).epsilon(0.002)); // wieder auf dem eingestellten Gas
+    m.steer(pressed);
+    run(5);
+    CHECK(m.speed() == 0);
+    CHECK_FALSE(m.engineOn());
+    m.steer({});
+    run(30);
+    CHECK_FALSE(m.moving());
+    // Waehrend der Unterbrechung abgestellt: bleibt nach dem Loslassen still.
+    m.toggleEngine();
+    m.control('9', true);
+    run(5);
+    m.steer(pressed);
+    m.toggleEngine();
+    m.steer({});
+    run(0.1);
+    CHECK(m.tone(false).cut);
+    m.toggleEngine();
+    CHECK_FALSE(m.tone(false).cut);
+}
+
+TEST_CASE("MG: Schussfolge, Muendungsfeuer") {
+    AircraftMotion m;
+    auto run = [&](double s) { for (int i = 0; i < std::lround(s * 60); ++i) m.update(1 / 60.0); };
+    StickState fire;
+    fire.gun = true;
+    m.steer(fire);
+    CHECK(m.moving()); // weckt das Bild
+    CHECK(m.shots() == 0);
+    m.update(1 / 60.0);
+    CHECK(m.shots() == 1); // ohne Verzoegerung
+    CHECK(m.state().flash == 1);
+    CHECK(m.state().shot == 1);
+    run(3);
+    CHECK(m.shots() == 21); // 400 je Minute
+    CHECK(m.tone(false).shots == 21u);
+    CHECK_FALSE(m.tone(false).running); // schiesst auch bei stehendem Motor
+    m.steer({});
+    run(1);
+    CHECK(m.shots() == 21);
+    CHECK_FALSE(m.moving());
+    CHECK(m.state() == MotionState{});
+    // Leertaste: Auch gedrueckt und losgelassen zwischen zwei Bildern gibt genau einen Schuss. Schnelles Tippen
+    // schiesst nicht schneller.
+    m.control(' ', true);
+    m.control(' ', false);
+    run(0.5);
+    CHECK(m.shots() == 22);
+    for (int i = 0; i < 60; ++i) {
+        m.steer(i % 2 ? fire : StickState{});
+        m.update(1 / 60.0);
+    }
+    CHECK(m.shots() >= 28);
+    CHECK(m.shots() <= 29);
+    m.steer({});
+    m.reset();
+    CHECK(m.shots() == 0);
+    CHECK_FALSE(m.moving());
+}
+
+TEST_CASE("MG in VIEW AIRPLANES und im Cockpit") {
+    App a(game());
+    a.modelDir = RB_MODEL_DIR;
+    a.push(makeAirplaneViewer(a, "Fokker Eindecker"));
+    a.applyChanges();
+    auto run = [&](double s) { for (int i = 0; i < std::lround(s * 60); ++i) a.update(1 / 60.0); };
+    StickState fire;
+    fire.gun = true;
+    auto check = [&](auto press, auto release) { // Feuer blitzt auf, mit und ohne Echtfarben gleich, und erlischt
+        const auto still = shot(a);
+        const auto depth = a.depth();
+        CHECK_FALSE(a.animating());
+        press();
+        CHECK(a.animating());
+        a.update(1 / 60.0);
+        const auto first = shot(a);
+        CHECK(first != still);
+        a.trueColor = false;
+        CHECK(shot(a) == first);
+        a.trueColor = true;
+        run(0.15);
+        CHECK(shot(a) != first); // der naechste Schuss sieht anders aus
+        CHECK(a.depth() == depth);
+        CHECK(a.engineTone().shots.value() >= 2);
+        release();
+        run(1);
+        CHECK_FALSE(a.animating());
+        CHECK(shot(a) == still);
+    };
+    auto byStick = [&] { check([&] { a.steer(fire); }, [&] { a.steer({}); }); };
+    a.airplaneCamera.heading = 2.9; // von vorn, 320x200
+    a.airplaneCamera.zoom = 3;
+    byStick();
+    auto up = key(Key::Space);
+    up.type = Input::KeyUp;
+    // Der angeschlossene, ruhige Stick stellt das Feuer der Taste nicht ab.
+    auto byKey = [&] { check([&] { a.input(key(Key::Space)), a.steer({}); }, [&] { a.input(up); }); };
+    byKey();
+    a.input(key(Key::Char, 'C'));
+    REQUIRE(a.depth() == 2);
+    byStick();
+    byKey();
+    // Leertaste im Cockpit gehalten, draussen losgelassen: Das Feuer endet.
+    a.input(key(Key::Space));
+    a.input(key(Key::Char, 'C'));
+    a.applyChanges();
+    REQUIRE(a.depth() == 1);
+    CHECK(a.animating());
+    a.input(up);
+    run(1);
+    CHECK_FALSE(a.animating());
+    // Andere Flugzeuge haben noch keine beweglichen Teile.
+    a.input(key(Key::PageDown));
+    a.steer(fire);
+    CHECK_FALSE(a.animating());
+    CHECK_FALSE(a.engineTone().shots);
+    a.input(key(Key::PageUp));
+    // Beim Eindecker feuert die Leertaste auch dann, wenn ein Knopf gewaehlt ist; Enter loest ihn aus.
+    a.input(mouse(Input::MouseMove, 275, 184)); // BACK
+    a.input(key(Key::Space));
+    CHECK(a.depth() == 1);
+    CHECK(a.animating());
+    a.input(up);
+    a.input(key(Key::Enter));
+    CHECK_FALSE(a.running());
 }
 
 TEST_CASE("Taste E und Steuertasten in VIEW AIRPLANES und im Cockpit") {

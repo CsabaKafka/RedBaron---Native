@@ -368,8 +368,13 @@ public:
             case Key::Up: select(hot_ < 0 ? 0 : (hot_ + buttonCount() - 1) % buttonCount(), app); break;
             case Key::Right:
             case Key::Down: select(hot_ < 0 ? 0 : (hot_ + 1) % buttonCount(), app); break;
-            case Key::Enter:
             case Key::Space:
+                if (hasEngine()) { // MG wie im Cockpit (Wunsch des Nutzers); Knoepfe loest dann nur Enter aus
+                    motion_.control(' ', true);
+                    break;
+                }
+                [[fallthrough]];
+            case Key::Enter:
                 if (hot_ >= 0) choose(hot_, app);
                 break;
             case Key::Escape: app.pop(); break; // ANNAHME: wie BACK, zurueck zur Auswahl
@@ -388,6 +393,7 @@ public:
             break;
         case Input::KeyUp:
             if (in.key == Key::Char) motion_.control(in.ch, false);
+            if (in.key == Key::Space) motion_.control(' ', false);
             break;
         default: break;
         }

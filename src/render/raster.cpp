@@ -649,7 +649,21 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
             r.triangle({a0, a1, b1}, nullptr, w.color, *v.index);
             r.triangle({a0, b1, b0}, nullptr, w.color, *v.index);
         }
-        // Durchscheinendes zuletzt: Rotor im Uebergang und seine Kreisflaeche.
+        // Durchscheinendes zuletzt: Rotor im Uebergang und seine Kreisflaeche. Das Muendungsfeuer liegt dahinter,
+        // von vorn gesehen kommt es also zuerst.
+        auto drawFlash = [&] {
+            for (const auto& f : tex->flash) {
+                std::array<Raster::Corner, 3> t;
+                for (std::size_t i = 0; i < 3; ++i) t[i].p = view(worldV(f.p[i])), t[i].b = 1;
+                r.triangle(t, nullptr, f.color, *v.index, f.alpha);
+            }
+        };
+        bool fromFront = false;
+        if (!tex->flash.empty()) {
+            const Vec3 at = tex->flash[0].p[0];
+            fromFront = view(worldV(at + tex->flash[0].normal)).y < view(worldV(at)).y;
+        }
+        if (fromFront) drawFlash();
         if (blur > 0) {
             for (const auto& g : tex->groups)
                 if (g.rotor) drawGroup(g, 1 - blur);
@@ -663,6 +677,7 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
                 r.triangle(t, nullptr, f.color, *v.index, blur * f.alpha);
             }
         }
+        if (!fromFront) drawFlash();
         return;
     }
 

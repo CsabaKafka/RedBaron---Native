@@ -181,9 +181,10 @@ struct Joysticks {
         SDL_UpdateJoysticks();
         std::vector<JoystickDevice> devices;
         for (auto* j : open) {
-            JoystickDevice d{SDL_GetJoystickVendor(j), SDL_GetJoystickProduct(j), {}};
+            JoystickDevice d{SDL_GetJoystickVendor(j), SDL_GetJoystickProduct(j), {}, {}};
             for (int i = 0; i < SDL_GetNumJoystickAxes(j); ++i)
                 d.axes.push_back(std::max(-1.0, SDL_GetJoystickAxis(j, i) / 32767.0));
+            for (int i = 0; i < SDL_GetNumJoystickButtons(j); ++i) d.buttons.push_back(SDL_GetJoystickButton(j, i));
             devices.push_back(std::move(d));
         }
         return readSticks(devices, s);

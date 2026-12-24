@@ -17,11 +17,17 @@ static std::string trim(const std::string& s) {
     return s.substr(a, s.find_last_not_of(" \t\r\"") - a + 1);
 }
 
-// Ganze Prozent von 0 bis max; sonst bleibt die Vorgabe.
-static void percent(const std::string& s, int max, double& to) {
+// Ganze Zahl von 0 bis max; sonst bleibt die Vorgabe.
+static void whole(const std::string& s, int max, int& to) {
     int v = 0;
     const auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
-    if (ec == std::errc{} && end == s.data() + s.size() && v >= 0 && v <= max) to = v / 100.0;
+    if (ec == std::errc{} && end == s.data() + s.size() && v >= 0 && v <= max) to = v;
+}
+
+static void percent(const std::string& s, int max, double& to) {
+    int v = -1;
+    whole(s, max, v);
+    if (v >= 0) to = v / 100.0;
 }
 
 Config loadConfig(const std::filesystem::path& exeDir) {
@@ -41,6 +47,9 @@ Config loadConfig(const std::filesystem::path& exeDir) {
         if (key == "ROLLEN_UMKEHREN") c.joystick.invertRoll = value == "1";
         if (key == "HOEHE_UMKEHREN") c.joystick.invertPitch = value == "1";
         if (key == "SEITE_UMKEHREN") c.joystick.invertYaw = value == "1";
+        if (key == "GAS_UMKEHREN") c.joystick.invertThrottle = value == "1";
+        if (key == "KNOPF_MG") whole(value, 128, c.joystick.gunButton);
+        if (key == "KNOPF_BLIP") whole(value, 128, c.joystick.blipButton);
     }
     c.graphicsFile = exeDir / "grafik.ini";
     c.modelDir = exeDir / "modelle";

@@ -28,10 +28,12 @@ AdlibBank parseAdlibBank(ByteView overlay);
 // Alle Klaenge einer SNG-Datei, entpackt.
 std::vector<Bytes> parseSounds(ByteView sng);
 
-// Dauerton eines Klangs: die letzte Note der ersten AdLib-Spur, die nicht wieder losgelassen wird.
+// Letzte Note der ersten AdLib-Spur eines Klangs.
 struct HeldNote {
     std::uint8_t program = 0, volume = 127, note = 0, velocity = 0;
+    int ticks = 0; // Dauer bis zum Loslassen in Takten der Datei, 0 = Dauerton
 };
-HeldNote parseHeldNote(ByteView sound);
+HeldNote parseNote(ByteView sound);
+HeldNote parseHeldNote(ByteView sound); // nur Dauertoene, sonst FormatError
 
 } // namespace rb

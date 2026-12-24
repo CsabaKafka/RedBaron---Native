@@ -61,7 +61,7 @@ std::vector<Bytes> parseSounds(ByteView sng) {
     return out;
 }
 
-HeldNote parseHeldNote(ByteView sound) {
+HeldNote parseNote(ByteView sound) {
     Reader head(sound, "Klang");
     if (head.u8() != 0x84) throw FormatError("Klang: Kennung fehlt");
     head.u8();
@@ -74,19 +74,27 @@ HeldNote parseHeldNote(ByteView sound) {
             Reader r(slice(sound, start + 2, size, "Klang, Spur"), "Klang, Spur");
             r.bytes(2); // Kanal, Stimmen
             HeldNote note;
-            int status = 0;
+            int status = 0, now = 0, struck = 0;
+            // Ende der Note; eine neue schlaegt vorher wieder an.
+            auto release = [&] { note.ticks = std::max(1, now - struck); };
             while (r.remaining() > 0) {
-                if (r.u8() == 0xF8) continue; // lange Pause; die Zeiten zaehlen fuer den Dauerton nicht
+                const int wait = r.u8();
+                if (wait == 0xF8) { // ANNAHME: 240 Takte wie im verwandten Format von Sierra
+                    now += 240;
+                    continue;
+                }
+                now += wait;
                 int d = r.u8();
                 if (d == 0xFC) break;
                 if (d >= 0x80) status = d, d = r.u8();
                 switch (status >> 4) {
                 case 0x8:
                     r.u8();
-                    if (d == note.note) note.velocity = 0;
+                    if (d == note.note && note.velocity && !note.ticks) release();
                     break;
                 case 0x9:
-                    if (const auto v = r.u8(); v || d == note.note) note.note = static_cast<std::uint8_t>(d), note.velocity = v;
+                    if (const auto v = r.u8()) note.note = static_cast<std::uint8_t>(d), note.velocity = v, note.ticks = 0, struck = now;
+                    else if (d == note.note && note.velocity && !note.ticks) release(); // Anschlag 0 = loslassen
                     break;
                 case 0xB:
                     if (const auto v = r.u8(); d == 7) note.volume = v;
@@ -96,10 +104,16 @@ HeldNote parseHeldNote(ByteView sound) {
                 default: throw FormatError("Klang: unbekanntes Ereignis " + std::to_string(status));
                 }
             }
-            if (note.velocity == 0) throw FormatError("Klang: kein Dauerton");
+            if (note.velocity == 0) throw FormatError("Klang: keine Note");
             return note;
         }
     throw FormatError("Klang: keine AdLib-Spur");
+}
+
+HeldNote parseHeldNote(ByteView sound) {
+    const HeldNote n = parseNote(sound);
+    if (n.ticks) throw FormatError("Klang: kein Dauerton");
+    return n;
 }
 
 } // namespace rb

@@ -501,6 +501,11 @@ TEST_CASE("Klang: Dauerton, defekte Dateien") {
     CHECK((n.program == 7 && n.volume == 100 && n.note == 33 && n.velocity == 80));
     const Bytes good = make(held);
     CHECK_THROWS_AS(parseHeldNote(make({1, 1, 0, 0x91, 30, 90, 1, 0x81, 30, 0, 0, 0xFC})), FormatError); // losgelassen
+    const HeldNote off = parseNote(make({1, 1, 0, 0x91, 30, 90, 1, 0x81, 30, 0, 0, 0xFC}));
+    CHECK((off.note == 30 && off.velocity == 90 && off.ticks == 1));
+    CHECK(parseNote(make({1, 1, 9, 0x91, 30, 90, 0xF8, 5, 30, 0, 7, 30, 0, 0, 0xFC})).ticks == 245); // Anschlag 0, nur das erste Mal
+    CHECK(parseNote(make(held)).ticks == 0);
+    CHECK_THROWS_AS(parseNote(make({1, 1, 0, 0xFC})), FormatError); // keine Note
     CHECK_THROWS_AS(parseHeldNote(make({1, 1, 0, 5, 5})), FormatError);                                  // ohne Status
     CHECK_THROWS_AS(parseHeldNote(make(held, 60)), FormatError);
     for (std::size_t k = 0; k + 2 < good.size(); ++k) CHECK_THROWS_AS(parseHeldNote(ByteView(good).first(k)), FormatError);

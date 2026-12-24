@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <tuple>
 
 namespace rb {
 
@@ -120,6 +121,15 @@ TexturedMesh fitToOriginal(const RbmModel& m, const Model& original) {
     for (std::size_t i = 0; i < m.parts.size(); ++i) {
         const auto& p = m.parts[i];
         if (p.name == "Pilotenauge") t.eye = place(p.pivot);
+        if ((p.name == "MG" || p.name.starts_with("MG_")) && !partCorners[i].empty()) {
+            float front = m.pos[partCorners[i][0]][1];
+            for (auto k : partCorners[i]) front = std::max(front, m.pos[k][1]);
+            double n = 0;
+            RbmModel::Point sum{};
+            for (auto k : partCorners[i])
+                if (m.pos[k][1] > front - 0.001f) sum[0] += m.pos[k][0], sum[2] += m.pos[k][2], n += 1; // der Rand des Laufs
+            t.muzzles.push_back(place({static_cast<float>(sum[0] / n), front, static_cast<float>(sum[2] / n)}));
+        }
         if (p.axis == RbmModel::Point{}) continue;
         auto& c = partCorners[i];
         std::sort(c.begin(), c.end());
@@ -166,6 +176,7 @@ void TexturedMesh::setMotion(const MotionState& s) {
     pos = rest_;
     nrm = restNrm_;
     wires = restWires_;
+    buildFlash(s.flash, s.shot);
     rotorBlur = swept.empty() ? 0 : std::clamp(s.blur, 0.0, 1.0);
     // ANNAHME: zwischen Ruhelage und Endstellung geradlinig, die Normalen bleiben (Ausschlaege bis 25 Grad).
     const double warp = std::clamp(s.warp, -1.0, 1.0), elevator = std::clamp(s.elevator, -1.0, 1.0),
@@ -194,6 +205,34 @@ void TexturedMesh::setMotion(const MotionState& s) {
         for (auto i : t.corners) {
             pos[i] = pivot + turn(pos[i] - pivot);
             nrm[i] = turn(nrm[i]);
+        }
+    }
+}
+
+// Kurze Flamme vor jeder Muendung: aussen orange mit ungleichen Zacken, innen ein heller Kern. Groesse und Farben sind
+// ANNAHMEN nach Augenschein; so gross, dass der Pilot es am MG vorbei sieht.
+void TexturedMesh::buildFlash(double strength, std::uint32_t shot) {
+    flash.clear();
+    if (strength <= 0) return;
+    constexpr int kSpikes = 5;
+    std::uint32_t seed = shot * 2654435761u + 1;
+    auto random = [&] { return (seed = seed * 1664525u + 1013904223u) >> 16 & 1023; };
+    for (const Vec3& m : muzzles) {
+        const double size = (0.6 + 0.4 * strength) * unitsPerMeter, turn = random() / 1023.0 * 6.283185307179586;
+        for (const auto& [length, radius, color, alpha] : {std::tuple{0.40, 0.20, Rgb{255, 160, 50}, 0.5},
+                                                           std::tuple{0.26, 0.11, Rgb{255, 240, 190}, 0.8}}) {
+            std::array<Vec3, 2 * kSpikes> ring;
+            for (std::size_t i = 0; i < ring.size(); ++i) {
+                const double w = turn + 3.14159265358979323846 * static_cast<double>(i) / kSpikes;
+                const double r = radius * size * (i % 2 ? 0.45 : 0.8 + 0.4 * random() / 1023.0);
+                ring[i] = m + Vec3{std::cos(w) * r, 0.4 * length * size, std::sin(w) * r};
+            }
+            const Vec3 tip = m + Vec3{0, length * size, 0};
+            for (std::size_t i = 0; i < ring.size(); ++i) {
+                const Vec3 a = ring[i], b = ring[(i + 1) % ring.size()];
+                flash.push_back({{m, a, b}, {0, 1, 0}, color, alpha * strength});
+                flash.push_back({{tip, a, b}, {0, 1, 0}, color, alpha * strength});
+            }
         }
     }
 }

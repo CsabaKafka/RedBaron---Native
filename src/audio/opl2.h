@@ -1,5 +1,5 @@
 // Eine Stimme des Klangbausteins YM3812 (OPL2) der AdLib-Karte, nach dem veroeffentlichten Verhalten des
-// Bausteins selbst geschrieben. Nur was der Motorklang braucht: ohne Tremolo, Vibrato und die
+// Bausteins selbst geschrieben. Nur was Motor und MG brauchen: ohne Tremolo, Vibrato und die
 // tonhoehenabhaengige Daempfung (KSL); test_gamedata prueft, dass die Klangfarben sie nicht verlangen.
 #pragma once
 #include <array>

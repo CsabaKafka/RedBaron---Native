@@ -43,6 +43,8 @@ struct MotionState {
     double compass = 0;   // Kompassrose, Bogenmass, von oben gesehen im Uhrzeigersinn
     double pressure = 0;  // Manometer, Anteil der Skala (kann leicht zittern)
     double altitude = 0;  // Hoehenmesser, Anteil der Skala
+    double flash = 0;     // Muendungsfeuer des MG, 1 = eben abgefeuert, 0 = keins
+    std::uint32_t shot = 0; // Nummer des Schusses; gibt dem Feuer jedes Mal eine andere Form
     bool operator==(const MotionState&) const = default;
 };
 
@@ -75,6 +77,9 @@ struct TexturedMesh {
     std::vector<SweptFace> swept; // hintere Flaechen zuerst
     double rotorBlur = 0;         // siehe MotionState::blur
 
+    std::vector<Vec3> muzzles;    // Muendungen: vorderstes Ende der Teile "MG" oder "MG_...", je MG ein Teil
+    std::vector<SweptFace> flash; // Muendungsfeuer in dieser Stellung, leuchtet selbst; leer = keins
+
     bool hasRotor() const { return !swept.empty(); }
     // Bringt pos, nrm und wires in die Stellung s. Immer aus der Ruhelage gerechnet.
     void setMotion(const MotionState& s);
@@ -106,6 +111,7 @@ private:
         std::vector<WireEnds> wires;
     };
     void buildSwept();
+    void buildFlash(double strength, std::uint32_t shot);
     void applyPose(const Pose& p, double amount);
 
     std::vector<Vec3> rest_, restNrm_;
