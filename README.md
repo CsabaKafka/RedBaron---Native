@@ -33,7 +33,7 @@ This project contains **no game data**. At runtime it reads the original files f
 - Reads the original containers `VOLUME.RMF` and `VOLUME.001` to `.007`, as well as loose files
 - Decodes the Dynamix formats for palettes, full-screen images, sprites, fonts and 3D models
 - Main menu, VIEW AIRPLANES and Famous Aces, compared pixel by pixel with screenshots of the original
-- Our own Fokker E.III with cockpit, moving controls, engine and machine gun, and a wooden hangar, both built in Blender
+- Our own Fokker E.III with cockpit, moving controls, engine and machine gun, a wooden hangar, tent hangars, a watch tower and a flagpole, all built in Blender
 - Joystick, throttle and rudder pedals
 - Image viewer for all of the game's graphics
 - Rotatable 3D viewer for all aircraft and the Zeppelin, with levels of detail and paint schemes
@@ -79,8 +79,8 @@ tools           Helper programs
 models          Our own models as the game loads them (.rbm)
 model-sources   Blender scripts and measurements for these models
                   aircraft/    Fokker E.III
-                  buildings/   wooden hangar
-                  nature/      planned: trees, flag, ground
+                  buildings/   wooden hangar, tent hangar, watch tower, flagpole
+                  nature/      planned: trees, ground
 docs            Manual, format descriptions, open questions
 ```
 

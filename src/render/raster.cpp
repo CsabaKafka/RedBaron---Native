@@ -244,9 +244,9 @@ void Raster::triangle(const std::array<Corner, 3>& in, const Texture* tex, Rgb c
     }
 }
 
-void Raster::line(Vec3 a, Vec3 b, Rgb color, const ColorMatch& index, int thickness) {
+void Raster::line(Vec3 a, Vec3 b, Rgb color, const ColorMatch& index, int thickness, double bias) {
     faceBase_ = color;
-    lineBody(a, b, index(color), 0, thickness);
+    lineBody(a, b, index(color), bias, thickness);
 }
 
 void Raster::line(Vec3 a, Vec3 b, std::uint8_t color, double bias, int thickness) {
@@ -405,6 +405,21 @@ static void drawScenery(Raster& r, const TexturedMesh& t, const ColorMatch& inde
             const std::array<Raster::Corner, 3> q{c[t.index[i]], c[t.index[i + 1]], c[t.index[i + 2]]};
             if (dot(cross(q[1].p - q[0].p, q[2].p - q[0].p), q[0].p) >= 0) continue; // back side
             r.triangle(q, g.textured ? &t.texture : nullptr, g.color, index);
+            // Our choice: bars narrower than a pixel (legs and braces of the tower from afar) stay visible as a line
+            // along the longest edge, as the original draws them as lines; otherwise they fall apart into dots.
+            if (!r.isSliver({q[0].p, q[1].p, q[2].p})) continue;
+            std::size_t e = 0;
+            double longest = -1;
+            for (std::size_t k = 0; k < 3; ++k) {
+                const Vec3 d = q[(k + 1) % 3].p - q[k].p;
+                if (dot(d, d) > longest) longest = dot(d, d), e = k;
+            }
+            const double b = (q[0].b + q[1].b + q[2].b) / 3;
+            // color of the bar: texture at the center, at a level of about 8 texels per meter (1024 for 16 m)
+            const Rgb bar = g.textured ? t.texture.sample((q[0].u + q[1].u + q[2].u) / 3, (q[0].v + q[1].v + q[2].v) / 3,
+                                                          std::max(0, t.texture.levels() - 8))
+                                       : g.color;
+            r.line(q[e].p, q[(e + 1) % 3].p, scaled(bar, b), index, 1, 0.1 * kSceneryUnitsPerMeter);
         }
 }
 
@@ -462,7 +477,11 @@ static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView&
             };
             auto turnO = [&](const auto& p) { return dir(p.x * ca - p.y * sa, p.x * sa + p.y * ca, p.z); };
             if (L.textured && L.index && o.type < L.textured->size() && !(*L.textured)[o.type].pos.empty()) {
-                drawScenery(pass == 0 ? flat : r, (*L.textured)[o.type], *L.index, cam, place, turnO);
+                // our models are already in world units (64 per meter): without the scale of the original object
+                auto placeWorld = [&](const auto& p) {
+                    return dir(o.x + p.x * ca - p.y * sa - ex, o.y + p.x * sa + p.y * ca - ey, o.z + p.z - ez);
+                };
+                drawScenery(pass == 0 ? flat : r, (*L.textured)[o.type], *L.index, cam, placeWorld, turnO);
                 continue;
             }
             Style os;

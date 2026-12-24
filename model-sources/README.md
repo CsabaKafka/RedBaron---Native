@@ -7,7 +7,10 @@ the models; the finished `.rbm` files the game loads are in [../models](../model
 |---|---|---|---|
 | Fokker E.III | [aircraft/fokker-e3](aircraft/fokker-e3) | in the game, with cockpit and moving parts | `FOKE3` |
 | Wooden hangar | [buildings/wooden-hangar](buildings/wooden-hangar) | in the game, German and Allied version | object 5 in `PTPLANE.TBL` |
-| Trees, flag, ground | [nature](nature) | planned | |
+| Tent hangar | [buildings/tent-hangar](buildings/tent-hangar) | in the game, German version | object 6 in `PTPLANE.TBL` |
+| Watch tower | [buildings/watch-tower](buildings/watch-tower) | in the game, both sides | object 10 in `PTPLANE.TBL` |
+| Flagpole | [buildings/flagpole](buildings/flagpole) | in the game, German and British version | object 8 in `PTPLANE.TBL` |
+| Trees, ground | [nature](nature) | planned | |
 
 ![Fokker E.III](aircraft/fokker-e3/preview/persp_front.jpg)
 ![Wooden hangar](buildings/wooden-hangar/preview/persp_front.jpg)

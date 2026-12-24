@@ -53,7 +53,7 @@ earlier versions is read, otherwise the defaults apply.
 | True Color | true color with light, haze and soft shadow instead of 256 colors (default on) |
 | Realistic Sky | darker sky, like a real one, instead of the pale colors of the original (default on) |
 | Detailed Models | reworked airplanes (so far Albatros D. II, D. III, Fokker Eindecker and Halberstadt D. II) instead of the original models (default on) |
-| Detailed Scenery | reworked buildings (so far the long wooden hangar) instead of those of the original (default on) |
+| Detailed Scenery | reworked buildings (the long wooden hangar, the watch tower, the flag and, on the German side, the four tent hangars) instead of those of the original (default on) |
 | CONTINUE, G, Esc, right click | back to the previous screen |
 
 ON and OFF set the option, the name button toggles it. Arrow keys up/down select the row, left selects ON, right OFF,

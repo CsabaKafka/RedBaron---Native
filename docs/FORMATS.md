@@ -214,8 +214,9 @@ Volume: level = ((table[channel/2]+1) · (table[velocity/2]+1) >> 6) − 1; atte
 
 ## RBM (our own format, no original data)
 Textured models made from our Blender models in `model-sources/`: airplanes in `models/<TBL name>.rbm`, objects of the
-landscape in `models/PTPLANE-<object number>-<side>.rbm` (side as in switch 0: 0 German, 1 Allied; origin and axes
-like the original object, 64 units per meter in the game). The files are written by `export_redbaron.py` in the
+landscape in `models/PTPLANE-<object number>-<side>.rbm` (side as in switch 0: 0 German, 1 Allied), or
+`models/PTPLANE-<object number>.rbm` for both sides if there is no file for the side (origin and axes like the
+original object, 64 units per meter in the game, without the scale of the original object). The files are written by `export_redbaron.py` in the
 folder of each model and read by `formats/rbm.*`. Meters, x right, y toward the nose, z up. Everything lies one after
 the other without gaps, and the file size has to match the header exactly.
 

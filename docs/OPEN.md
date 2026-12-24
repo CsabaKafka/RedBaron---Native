@@ -268,8 +268,30 @@ Code: `render/textured.*`, `render/raster.cpp`, `formats/rbm.*`; sources in `mod
   stand open; roof overhang; apron. The Allied roundel runs across the ridge; in the original only its front half lies on
   the roof. Brightness as for the plain-colored objects next to it; the darkness inside is part of the texture. As in the
   original the building casts no shadow on the ground.
-- Further objects can be replaced with files after the same naming pattern. Object 6 (the four nearby hangars), flag, tower
-  and trees are still those of the original.
+- **Tent hangar:** object 6 (the four nearby hangars) shows `models/PTPLANE-6-0.rbm` on the German side, a German
+  aircraft tent from `model-sources/buildings/tent-hangar`; the Allied side keeps the tent of the original. Footprint
+  and direction of the opening from the original; different: roof 35° steep after
+  a photo of 1918, ridge 6.62 m instead of 4.38 m, opening 4.20 m high so an Albatros D.III fits, natural canvas instead of
+  green and gray. ASSUMPTION: timber frame, panel width, shade of the canvas, guy ropes and curtains (no regulation or
+  dimensioned drawing found; sources in its MEASUREMENTS.md). The darkness inside comes from the share of open sky per
+  corner, as for the beams of the wooden hangar. The Allied tent (group 1) is still open.
+- **Watch tower:** object 10 shows `models/PTPLANE-10.rbm` on both sides (one file without a side, as the original
+  tower is the same for both), a timber tower from `model-sources/buildings/watch-tower`. Legs at the ground, cabin size,
+  platform height, top and position from the original; the model is drawn in world units, without the scale 1 of object
+  10. Different: a middle frame with a landing at 4.70 m (two X braces per face instead of one, after a photo of
+  Boistrancourt, 1918), two windows per side, two ladders and a trap door, a board roof with overhang. ASSUMPTION:
+  timber sizes, windows, ladders and the dark color of the frame (sources in its MEASUREMENTS.md).
+- **Flagpole:** object 8 shows `models/PTPLANE-8-0.rbm` (German) and `PTPLANE-8-1.rbm` (British), a wooden pole
+  with a waving flag from `model-sources/buildings/flagpole`. Height of the pole, height of the flag at the pole, the
+  sag of its upper edge and the position from the original. Different: the German flag is the plain black, white and
+  red flag of the Empire without the Iron Cross of the original (that war flag dates from 1922 to 1935), the cloth 2:3
+  (British 3:5) instead of 3:4, waving folds, a mound of turf (German grassy, British sandy) 1.80 m high instead of the
+  pointed pyramid, a ball on top. ASSUMPTION: mound, pole of wood and its fittings, colors of the cloth (no photo of a
+  flagpole on an airfield of 1914–1918 used; sources in its MEASUREMENTS.md).
+- **Thin bars from afar (our choice):** a triangle of our scenery models that is narrower than a pixel is also drawn as a
+  line along its longest edge, in the color of the texture there; otherwise the legs and braces of the tower fall apart
+  into dots, where the original draws lines. Applies to the ropes of the tent and to the pole of the flag as well.
+- Further objects can be replaced with files after the same naming pattern. The trees are still those of the original.
 
 ## Cockpit view (our addition)
 Code: `app/cockpit.*`, `render/raster.cpp`

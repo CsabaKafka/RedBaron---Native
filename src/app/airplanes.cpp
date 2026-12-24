@@ -259,11 +259,17 @@ public:
         landscape_.objects = &landObjects_;
         landscape_.world = &landWorld_;
         landscape_.side = force_ == AirForce::Central ? 0 : 1;
-        // Textured models of our own: models/PTPLANE-<object>-<side>.rbm, where they exist.
+        // Textured models of our own, where they exist: models/PTPLANE-<object>-<side>.rbm for one side, otherwise
+        // models/PTPLANE-<object>.rbm for both (objects that look the same on both sides, such as the tower).
         landTextured_.resize(landObjects_.size());
         for (std::size_t i = 0; i < landObjects_.size() && !modelDir_.empty(); ++i) {
-            const auto file = modelDir_ / ("PTPLANE-" + std::to_string(i) + "-" + std::to_string(landscape_.side) + ".rbm");
-            if (std::filesystem::exists(file)) landTextured_[i] = sceneryMesh(parseRbm(readFile(file)));
+            const std::string stem = "PTPLANE-" + std::to_string(i);
+            for (const auto& name : {stem + "-" + std::to_string(landscape_.side) + ".rbm", stem + ".rbm"}) {
+                const auto file = modelDir_ / name;
+                if (!std::filesystem::exists(file)) continue;
+                landTextured_[i] = sceneryMesh(parseRbm(readFile(file)));
+                break;
+            }
         }
         // Camera of the landscape, fitted to the background plates (most frequent pixel value per position) of ps_028
         // to ps_096: flagpole and flag, six treetops, the hilltop and 21 points on the edges of the ground areas are

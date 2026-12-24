@@ -1643,6 +1643,241 @@ TEST_CASE("Landscape: wooden hangar has the dimensions of the original (object 5
     }
 }
 
+// Our tent hangar (Blender) for object 6 of the landscape, German side only: footprint and opening as in the original,
+// roof deliberately higher.
+TEST_CASE("Landscape: tent hangar has the footprint of the original (object 6 in PTPLANE)") {
+    const auto objects = parseModelCollection(game().load("PTPLANE.TBL"));
+    int ox = 0, oy = 0, oz = 0, front = 0; // extent of the German tent (group 0); front = x of the opening
+    for (const Part& part : objects.at(6).details.back().parts)
+        for (const Face& f : part.faces) {
+            if (f.group != 0) continue;
+            for (auto i : f.indices) {
+                ox = std::max(ox, std::abs(int(part.points[i].x)));
+                oy = std::max(oy, std::abs(int(part.points[i].y)));
+                oz = std::max(oz, int(part.points[i].z));
+            }
+            if (f.color1 == 64) front = part.points[f.indices[0]].x; // dark opening
+        }
+    CHECK(ox == 498);
+    CHECK(oy == 460);
+    CHECK(oz == 280);
+    CHECK(front == -498);
+    CHECK_FALSE(std::filesystem::exists(std::filesystem::path(RB_MODEL_DIR) / "PTPLANE-6-1.rbm")); // Allied: original
+    const RbmModel rbm = parseRbm(readFile(std::filesystem::path(RB_MODEL_DIR) / "PTPLANE-6-0.rbm"));
+    const TexturedMesh t = sceneryMesh(rbm);
+    REQUIRE(t.pos.size() == t.light.size());
+    CHECK(t.index.size() / 3 <= 3000); // limit for the frame time
+    auto box = [&](std::string_view part) {
+        Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
+        for (const auto& g : rbm.groups)
+            for (std::size_t i = g.first; rbm.parts[g.part].name.starts_with(part) && i < g.first + g.count; ++i) {
+                const Vec3 p = t.pos[t.index[i]];
+                lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+                hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+            }
+        return std::pair{lo, hi};
+    };
+    const auto [c0, c1] = box("Canvas");
+    CHECK(-c0.x == doctest::Approx(ox).epsilon(0.002));
+    CHECK(c1.x == doctest::Approx(ox).epsilon(0.002));
+    CHECK(-c0.y == doctest::Approx(oy).epsilon(0.002));
+    CHECK(c1.y == doctest::Approx(oy).epsilon(0.002));
+    CHECK(std::abs(c0.z) < 0.5); // the inner side of the leaning walls reaches 2.5 mm below the ground
+    CHECK(c1.z > oz + 100); // steep roof: ridge 6.62 m instead of 4.38 m
+    const auto [g0, g1] = box("Curtains"); // gathered curtains stand in front of the opening
+    CHECK(g1.x < front);
+    // inside darker than outside: the corners of the canvas get their share of open sky
+    float darkest = 1, brightest = 0;
+    for (float l : t.light) darkest = std::min(darkest, l), brightest = std::max(brightest, l);
+    CHECK(darkest < 0.6f);
+    CHECK(brightest > 0.95f);
+}
+
+// Our watch tower (Blender) for object 10 of the landscape, one file for both sides: legs, cabin and top as in the
+// original. Object 10 has scale 1, our model is in world units already.
+TEST_CASE("Landscape: watch tower has the dimensions of the original (object 10 in PTPLANE)") {
+    const auto objects = parseModelCollection(game().load("PTPLANE.TBL"));
+    const Model& m = objects.at(10);
+    const int s = 1 << m.shift;
+    CHECK(s == 2);
+    int x0 = 0, x1 = 0, top = 0, c0 = 1 << 20, c1 = -(1 << 20), floor = 1 << 20; // c: cabin (faces, not lines)
+    for (const Part& part : m.details.back().parts)
+        for (const Face& f : part.faces)
+            for (auto i : f.indices) {
+                const auto& p = part.points[i];
+                x0 = std::min(x0, int(p.x));
+                x1 = std::max(x1, int(p.x));
+                top = std::max(top, int(p.z));
+                if (f.indices.size() < 3) continue;
+                c0 = std::min(c0, int(p.x));
+                c1 = std::max(c1, int(p.x));
+                floor = std::min(floor, int(p.z));
+            }
+    CHECK(x0 == -140);
+    CHECK(x1 == 120);
+    CHECK(top == 420);
+    CHECK(c0 == -80);
+    CHECK(c1 == 60);
+    CHECK(floor == 300);
+    const auto dir = std::filesystem::path(RB_MODEL_DIR);
+    CHECK_FALSE(std::filesystem::exists(dir / "PTPLANE-10-0.rbm")); // the same file for both sides
+    CHECK_FALSE(std::filesystem::exists(dir / "PTPLANE-10-1.rbm"));
+    const RbmModel rbm = parseRbm(readFile(dir / "PTPLANE-10.rbm"));
+    const TexturedMesh t = sceneryMesh(rbm);
+    REQUIRE(t.pos.size() == t.light.size());
+    CHECK(t.index.size() / 3 <= 3000); // limit for the frame time
+    auto box = [&](std::string_view part) {
+        Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
+        for (const auto& g : rbm.groups)
+            for (std::size_t i = g.first; rbm.parts[g.part].name == part && i < g.first + g.count; ++i) {
+                const Vec3 p = t.pos[t.index[i]];
+                lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+                hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+            }
+        return std::pair{lo, hi};
+    };
+    const auto [w0, w1] = box("Cabin"); // with the window sills, 3.8 units outside
+    for (double v : {w0.x, w0.y}) CHECK(std::abs(v - c0 * s) < 5);
+    for (double v : {w1.x, w1.y}) CHECK(std::abs(v - c1 * s) < 5);
+    CHECK(w0.z < floor * s); // the box of the cabin covers the beams below the floor
+    CHECK(w0.z > floor * s - 20);
+    CHECK(box("Roof").second.z == doctest::Approx(top * s).epsilon(0.001));
+    const auto [f0, f1] = box("Frame"); // legs from the corners of the original, frames stick out a little
+    for (double v : {f0.x, f0.y}) CHECK(std::abs(v - x0 * s) < 30);
+    for (double v : {f1.x, f1.y}) CHECK(std::abs(v - x1 * s) < 30);
+    CHECK(f0.z < 0);
+}
+
+// One file for both sides: the tower is ours on the German and on the Allied side; legs and braces stay visible as
+// lines from afar.
+TEST_CASE("VIEW AIRPLANES: the watch tower is ours on both sides") {
+    auto canvasOf = [](const char* plane, bool scenery) {
+        App a(game());
+        a.modelDir = RB_MODEL_DIR;
+        a.detailedScenery = scenery;
+        a.airplaneCamera.heading = 150 * 3.14159265358979323846 / 180; // tower to the left of the airplane
+        a.push(makeAirplaneViewer(a, plane));
+        a.applyChanges();
+        Canvas c;
+        a.draw(c);
+        return c;
+    };
+    for (const char* plane : {"Albatros D. III", "Spad 7"}) {
+        INFO(plane);
+        const Canvas on = canvasOf(plane, true), off = canvasOf(plane, false);
+        int tower = 0, frame = 0;
+        for (int y = 62; y < 84; ++y)
+            for (int x = 80; x < 105; ++x) {
+                const auto i = on.fb.index(x, y);
+                tower += on.fb.px[i] != off.fb.px[i];
+                const std::uint32_t c = on.rgb[i];
+                // dark timber between the cabin and the horizon (sky and ground are brighter)
+                frame += y >= 71 && y < 78 && ((c >> 16) & 255) < 110 && ((c >> 8) & 255) < 110 && (c & 255) < 110;
+            }
+        CHECK(tower > 100);
+        CHECK(frame > 50); // without the lines about 30: the legs fall apart into dots
+    }
+}
+
+// Our flagpole (Blender) for object 8 of the landscape, one file per side: pole, flag at the pole and fly as in the
+// original; a mound instead of the pyramid.
+TEST_CASE("Landscape: flagpole has the dimensions of the original (object 8 in PTPLANE)") {
+    const auto objects = parseModelCollection(game().load("PTPLANE.TBL"));
+    const Model& m = objects.at(8);
+    CHECK(m.shift == 0);
+    int top = 0, fly = 0, base = 0, apex = 0; // pole and flag; pyramid (faces of three corners with color 133)
+    for (const Part& part : m.details.back().parts)
+        for (const Face& f : part.faces)
+            for (auto i : f.indices) {
+                const auto& p = part.points[i];
+                top = std::max(top, int(p.z));
+                fly = std::max(fly, int(p.x));
+                if (f.color1 != 133) continue;
+                base = std::max(base, std::abs(int(p.x)));
+                apex = std::max(apex, int(p.z));
+            }
+    CHECK(top == 750);
+    CHECK(fly == 160);
+    CHECK(base == 100);
+    CHECK(apex == 200);
+    const auto dir = std::filesystem::path(RB_MODEL_DIR);
+    CHECK_FALSE(std::filesystem::exists(dir / "PTPLANE-8.rbm")); // different flags: one file per side
+    for (int side : {0, 1}) {
+        INFO("side " << side);
+        const RbmModel rbm = parseRbm(readFile(dir / ("PTPLANE-8-" + std::to_string(side) + ".rbm")));
+        const TexturedMesh t = sceneryMesh(rbm);
+        REQUIRE(t.pos.size() == t.light.size());
+        CHECK(t.index.size() / 3 <= 3000); // limit for the frame time
+        auto points = [&](std::string_view part) {
+            std::vector<Vec3> v;
+            for (const auto& g : rbm.groups)
+                for (std::size_t i = g.first; rbm.parts[g.part].name == part && i < g.first + g.count; ++i)
+                    v.push_back(t.pos[t.index[i]]);
+            return v;
+        };
+        auto box = [&](std::string_view part) {
+            Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
+            for (const Vec3& p : points(part)) {
+                lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+                hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+            }
+            return std::pair{lo, hi};
+        };
+        const auto [p0, p1] = box("Pole"); // with the ball on top, 0.13 m above the pole of the original
+        CHECK(p1.z > top);
+        CHECK(p1.z < top + 11);
+        for (double v : {p0.x, p0.y, p1.x, p1.y}) CHECK(std::abs(v) < 20); // the collar at the foot
+        const auto [f0, f1] = box("Flag"); // just below the ball, flies toward +x like the original
+        CHECK(f1.z < top);
+        CHECK(f1.z > top - 10);
+        CHECK(f0.x > 0);
+        CHECK(std::abs(f1.x - fly) < 20); // squarer in the original (3:4), ours 2:3 and 3:5
+        double h0 = 1e9, h1 = -1e9; // height at the pole: German as in the original
+        for (const Vec3& p : points("Flag"))
+            if (p.x < f0.x + 1) h0 = std::min(h0, p.z), h1 = std::max(h1, p.z);
+        CHECK(h1 - h0 == doctest::Approx(side == 0 ? 120 : 108).epsilon(0.01));
+        const auto [m0, m1] = box("Mound"); // a little wider and lower than the pyramid
+        CHECK(std::abs(m1.x - base) < 10);
+        CHECK(std::abs(-m0.y - base) < 10);
+        CHECK(m1.z < apex);
+        CHECK(m0.z == doctest::Approx(0));
+    }
+}
+
+// One file per side: black, white and red on the German side, the Union Jack on the Allied side.
+TEST_CASE("VIEW AIRPLANES: the flag is ours on both sides") {
+    auto canvasOf = [](const char* plane, bool scenery) {
+        App a(game());
+        a.modelDir = RB_MODEL_DIR;
+        a.detailedScenery = scenery;
+        a.airplaneCamera.heading = 270 * 3.14159265358979323846 / 180; // flag to the right of the airplane
+        a.push(makeAirplaneViewer(a, plane));
+        a.applyChanges();
+        Canvas c;
+        a.draw(c);
+        return c;
+    };
+    for (const char* plane : {"Albatros D. III", "Spad 7"}) {
+        INFO(plane);
+        const bool german = plane[0] == 'A';
+        const Canvas on = canvasOf(plane, true), off = canvasOf(plane, false);
+        int flag = 0, red = 0, dark = 0, blue = 0;
+        for (int y = 52; y < 86; ++y)
+            for (int x = 262; x < 288; ++x) {
+                const auto i = on.fb.index(x, y);
+                flag += on.fb.px[i] != off.fb.px[i];
+                const int r = (on.rgb[i] >> 16) & 255, g = (on.rgb[i] >> 8) & 255, b = on.rgb[i] & 255;
+                red += r > 110 && g < 80 && b < 80;
+                dark += r < 70 && g < 70 && b < 70;
+                blue += b > r + 25 && b > g + 10 && r < 100;
+            }
+        CHECK(flag > 50);
+        CHECK(red > 6);
+        if (german) CHECK(dark > 4);
+        else CHECK(blue > 3);
+    }
+}
+
 TEST_CASE("VIEW AIRPLANES: wooden hangar, GRAPHICS OPTIONS shows the scenery of the original") {
     auto canvasOf = [](const char* plane, bool scenery, bool trueColor, bool models) {
         App a(game());
@@ -1658,17 +1893,23 @@ TEST_CASE("VIEW AIRPLANES: wooden hangar, GRAPHICS OPTIONS shows the scenery of 
     };
     for (const char* plane : {"Albatros D. III", "Spad 7"}) { // both sides, airplanes without RBM
         INFO(plane);
+        const bool german = plane[0] == 'A';
         const Canvas on = canvasOf(plane, true, true, true), off = canvasOf(plane, false, true, true);
         CHECK(off.fb.px == canvasOf(plane, true, true, false).fb.px); // without files: original
         CHECK(off.rgb == canvasOf(plane, true, true, false).rgb);
         CHECK(on.fb.px == canvasOf(plane, true, false, true).fb.px); // 256 colors: the same color numbers
-        int inside = 0, outside = 0;
+        int inside = 0, tents = 0, outside = 0;
         for (int y = 0; y < 200; ++y)
             for (int x = 0; x < 320; ++x) {
                 const bool hangar = x >= 196 && x < 285 && y > 60 && y < 86;
-                (hangar ? inside : outside) += on.fb.px[on.fb.index(x, y)] != off.fb.px[off.fb.index(x, y)];
+                const bool tent = x >= 40 && x < 140 && y > 60 && y < 90; // the tent hangars (object 6) on the left
+                const bool flag = x >= 155 && x < 170 && y > 55 && y < 80; // the Allied flag (object 8), far away
+                if (flag) continue;
+                (hangar ? inside : tent ? tents : outside) += on.fb.px[on.fb.index(x, y)] != off.fb.px[off.fb.index(x, y)];
             }
         CHECK(inside > 300);
+        if (german) CHECK(tents > 300);
+        else CHECK(tents == 0); // only the German tent is ours
         CHECK(outside == 0);
     }
     App a(game());

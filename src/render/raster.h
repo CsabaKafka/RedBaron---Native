@@ -95,7 +95,8 @@ public:
     // alpha < 1: translucent, does not cover what is drawn later (so draw it last); as a dot pattern with palette
     // colors.
     void triangle(const std::array<Corner, 3>& t, const Texture* tex, Rgb color, const ColorMatch& index, double alpha = 1);
-    void line(Vec3 a, Vec3 b, Rgb color, const ColorMatch& index, int thickness);
+    // bias as for the palette version: the line may lie this far behind what is drawn and still cover it
+    void line(Vec3 a, Vec3 b, Rgb color, const ColorMatch& index, int thickness, double bias = 0);
     // Shadow: in true color the ground is darkened once per pixel.
     bool shadowMode = false;
 

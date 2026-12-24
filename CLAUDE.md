@@ -51,7 +51,9 @@ Numbering of the stages as in `README.md`.
 - **Stage 4** in progress: cockpit of the Fokker E. III (`app/cockpit.*`), engine, needles, stick, rudder, throttle, blip
   and gun (`app/motion.*`), joystick and pedals (`app/joystick.*`), sound (`formats/sound.*`, `audio/*`). Features are
   built for all airplanes, the Fokker is the first one to use them. Flying shall later feel like the original.
-- **Stage 5** in progress: wooden hangar (`models/PTPLANE-5-*.rbm`). Next: other hangars, trees, flag, ground.
+- **Stage 5** in progress: wooden hangar (`models/PTPLANE-5-*.rbm`), German tent hangar (`models/PTPLANE-6-0.rbm`, the
+  Allied side keeps the original tent), watch tower for both sides (`models/PTPLANE-10.rbm`), flagpole
+  (`models/PTPLANE-8-*.rbm`). Next: trees, ground.
 - Stages 6 to 9: terrain, flying, air combat with AI and damage, career with missions and Mission Builder.
 
 Checking images: `redbaron.exe --export-images` / `--render-model` / `--render-screen` into a folder outside the
