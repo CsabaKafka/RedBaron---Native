@@ -1,7 +1,7 @@
-"""Fasst PNGs aus --export-images oder --render-model zu Kontaktboegen zusammen (nur Pruefhilfe).
+"""Combines PNGs from --export-images or --render-model into contact sheets (inspection aid only).
 
-Aufruf: python kontaktbogen.py <Ziel.png> <Breite> <Hoehe> <Verkleinerung> <Datei.png> ...
-Versteht nur die 8-Bit-Paletten-PNGs dieses Programms.
+Usage: python contact_sheet.py <target.png> <width> <height> <reduction> <file.png> ...
+Only understands the 8-bit palette PNGs of this program.
 """
 import struct
 import sys
@@ -52,7 +52,7 @@ def main():
         x += w2 + 4
         row = max(row, h2)
     write(out, W, H, buf)
-    print("fertig", "nicht dargestellt:", lost)
+    print("done, not shown:", lost)
 
 
 main()

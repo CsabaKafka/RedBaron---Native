@@ -1,57 +1,58 @@
 # Red Baron Native
 
-Private, originalgetreue Neuimplementierung von Red Baron (Dynamix, 1990) als natives
-Windows-11-Programm ohne DOSBox. Liest die Originaldateien zur Laufzeit aus der GOG-Installation.
+Private, faithful reimplementation of Red Baron (Dynamix, 1990) as a native Windows 11 program without DOSBox. Reads
+the original files from the GOG installation at runtime.
 
-## Regeln
-- Spieldaten: `F:\Red Baron - Neu`. **NUR LESEN**, dort nie etwas ändern oder anlegen.
-- Keine Originaldaten und keine daraus exportierten Bilder ins Repository.
-- Keinen Code aus ScummVM oder anderen Projekten übernehmen. Grundlage ist `docs/FORMATE.md`.
-- Nichts erfinden: Unbelegtes im Code und in `docs/OFFEN.md` als `ANNAHME` markieren.
-- Dateien mit Bereichsprüfung lesen (`formats/bytes.h`). Defekte Daten → `FormatError`, kein Absturz.
-- Prüfwerte in `tests/test_gamedata.cpp` sind vorgegeben: bei Abweichung den Code korrigieren.
-- Exportierte Bilder selbst ansehen, bevor etwas als fertig gilt.
-- Immer nur die beauftragte Stufe umsetzen. Mit dem Nutzer Deutsch sprechen.
+## Rules
+- Everything in this repository is in English (American spelling): code, comments, messages, documents, commit
+  messages. We talk to each other in German.
+- Documents describe the project as our own. Reasons for a change are "our choice", "our addition" or "deliberate
+  change from the original"; facts observed in the original are "confirmed by playing the original".
+- Game data: `F:\Red Baron - Neu`. **READ ONLY**, never change or create anything there.
+- No original data and no images exported from it in the repository.
+- Do not take over code from ScummVM or other projects. The basis is `docs/FORMATS.md`.
+- Invent nothing: mark what is not confirmed as `ASSUMPTION` in the code and in `docs/OPEN.md`.
+- Read files with range checks (`formats/bytes.h`). Broken data → `FormatError`, no crash.
+- The check values in `tests/test_gamedata.cpp` are fixed: if they differ, correct the code.
+- Look at exported images before calling something finished.
+- One stage at a time. Stages 6 to 9 only start once we have decided to.
+- `.blend` files stay out of the repository; the scripts in `model-sources/` create them.
+- `referenz/` (screenshots and drawings), `redbaron.ini`, `graphics.ini` and `grafik.ini` next to the EXE are personal
+  files: never change or commit them. The comparison tests skip themselves without `referenz/`.
 
-## Bauen und testen
-CMake liegt unter `C:\Program Files\CMake\bin`.
+## Building and testing
+CMake is in `C:\Program Files\CMake\bin`.
 ```
 cmake --preset default
 cmake --build --preset release
 ctest --preset release
 ```
 
-## Struktur
-- `src/formats` Dateiformate, ohne SDL
-- `src/render` Framebuffer, Text, Rasterizer, Menüelemente, ohne SDL
-- `src/app` Bildschirme (ohne SDL), Kommandozeile, `main.cpp` mit SDL3
-- `tests` doctest: `synthetisch` ohne, `originaldaten` mit Spieldaten
-- `tools` Hilfsskripte zum Prüfen
+## Structure
+- `src/formats` file formats, without SDL
+- `src/render` framebuffer, text, rasterizer, menu elements, refined and textured models, without SDL
+- `src/audio` sound synthesis (AdLib), without SDL
+- `src/app` screens (without SDL), command line, `main.cpp` with SDL3
+- `tests` doctest: `synthetic` without, `gamedata` with game data, `ui` screens and comparison with screenshots
+- `tools` helper scripts for inspection
+- `models` finished models (`.rbm`), copied next to the EXE by the build
+- `model-sources` Blender scripts for them: `aircraft/`, `buildings/`, `nature/`, shared code in `common/`
+- `docs` `MANUAL.md` (operation), `FORMATS.md` (file formats), `OPEN.md` (assumptions, open questions)
 
-## Stand
-Stufe 1 fertig (17.12.2026): Formatleser, Bildbetrachter, Flugzeugbetrachter, Kommandozeile, Tests.
-18.12.2026: Hauptmenü und FLY SINGLE MISSION nach den DOSBox-Screenshots in `referenz/` pixelgenau
-nachgebaut (`render/menustyle.*`, `app/menu.cpp`), Bildbetrachter auf F2. VIEW AIRPLANES nach
-`ps_004` (`app/airplanes.cpp`, `formats/fighters.*`, Bodenszene in `render/raster.cpp`), eigener
-3D-Betrachter auf F3. VIEW AIRPLANES hat auf Wunsch des Nutzers einen Knopf ROTATE (Textfeld dafür
-schmaler). Davor der Auswahldialog VIEW WHOSE AIRPLANES? (ps_015, PS.PAL); Horizont und Anfangsdrehung
-gehören zur Seite, nicht zum Flugzeug. Famous Aces: Liste `app/aces.cpp` (ps_017–022, pixelgenau),
-Formate `formats/aces.*`, Ass-Flugzeuge über `makeAceViewer` (ps_023–074), Lackierung und
-Horizont je Ass gemessen in `app/aceliveries.h`. Der Nutzer liefert je Flugzeug Screenshots (Fokker Eindecker als erstes, 9 Bilder) (`referenz/`, Name steht im Titel);
-daraus Lackierung, Schattierung, Kamera und Wirkung der Pfeilraute ableiten. 18./19.12.: auf Wunsch
-hohe Auflösung, Echtfarben, dunklerer Himmel, Landschaft aus PTPLANE.TBL/.WLD und verfeinerte Modelle
-der deutschen Flugzeuge (`render/mesh.cpp`). 21.12.: Menü GRAPHICS OPTIONS (`app/graphics.cpp`, Taste G
-überall) schaltet diese Darstellung statt der früheren Tasten R/H/F/M. Verfeinert gezeigt werden auf Wunsch
-vorerst nur Albatros D. II und D. III (`kDetailedModels`); die übrigen kommen einzeln nacheinander hinzu,
-für den Dr. I ist ein Kastenrumpf nach dem Original vorbereitet (`kBoxFuselage`). 21.12.: Fokker Eindecker nach
-der Dreiseitenansicht des Nutzers verfeinert (`kVorlagen` in `render/mesh.cpp`: Maße aus dem Spiel, Formen aus der
-Zeichnung; Vorlagen in `referenz/flugzeuge/<MODELL>/`). 22.12.: ebenso die Halberstadt D. II (`kHalbD2Schnitte`, Motor, Auspuff, MG), danach die Albatros D. II (`kAlbaD2...`) und D. III (`kAlbaD3...`). 23.12.: Fokker Eindecker in VIEW AIRPLANES
-als texturiertes Blender-Modell des Nutzers (`modelle/FOKE3.rbm`, `formats/rbm.*`, `render/textured.*`; Quelle und Export im
-Ordner des Fokker-Modells unter `Documents/Claude Code Projekte`), Flugverhalten soll später dem Original entsprechen. Dazu auf Wunsch eine Cockpitsicht (`app/cockpit.*`,
-Knopf COCKPIT oder Taste C; Motor mit Taste E, Knüppel W/A/S/D, Seitenruder Y/X, Zeiger, Kompassrose: `app/motion.*`, innen und außen; Motorklang des Originals: `formats/sound.*`, `audio/*`, Ausgabe in `app/main.cpp`; Zoom außen mit dem Mausrad; 24.12.: Joystick und Pedale stufenlos, für alle Flugzeuge gemeinsam: `app/joystick.*`; Gas mit 1 bis 9, 0 und Schubregler, Standgas nach dem Anlassen; Blip-Knopf und MG mit Klang und Mündungsfeuer, ohne Geschosse). Grafikeinstellungen in `grafik.ini` neben der EXE. `referenz/` gehört dem
-Nutzer und kommt nicht ins Repository; die Vergleichstests überspringen sich ohne sie. Stufe 2 (Menü für Grafik und Einstellungen, erste Version) vom Nutzer als fertig erklärt; Nummerierung wie in README.md. Stufe 3: 3D-Flugzeugmodelle verbessern und neu gestalten (läuft, die verfeinerten Modelle nach den Zeichnungen). Einteilung ab Stufe 4 vom Nutzer am 24.12.2026 neu festgelegt:
-Stufe 4 Cockpits für alle flugfähigen Flugzeuge (läuft, zuerst die Fokker E. III), Stufe 5 Gebäude und Natur (Bäume usw.) verbessern und neu gestalten (begonnen mit dem Holzhangar),
-Stufe 6 Gelände, Stufe 7 Fliegen, Stufe 8 Luftkampf, KI und Schäden, Stufe 9 Karriere, Missionen, Missionsrekorder und Mission Builder. Die Stufen 6 bis 9 jeweils erst auf ausdrücklichen Auftrag beginnen.
+## Status
+Numbering of the stages as in `README.md`.
+- **Stage 1** done: format readers, image viewer (F2), 3D viewer (F3), command line, tests, main menu and FLY SINGLE
+  MISSION (`render/menustyle.*`, `app/menu.cpp`), VIEW AIRPLANES (`app/airplanes.cpp`, `formats/fighters.*`), Famous
+  Aces (`app/aces.cpp`, `formats/aces.*`, liveries in `app/aceliveries.h`), landscape from PTPLANE.TBL/.WLD.
+- **Stage 2** done: GRAPHICS OPTIONS (`app/graphics.cpp`, G key everywhere), saved in `graphics.ini`.
+- **Stage 3** in progress: refined models after three-view drawings (`kTemplates` in `render/mesh.cpp`, shown are
+  `kDetailedModels`: Albatros D. II, D. III, Fokker Eindecker, Halberstadt D. II), box fuselage for the Dr. I prepared
+  (`kBoxFuselage`). Textured Fokker Eindecker from Blender (`models/FOKE3.rbm`, `formats/rbm.*`, `render/textured.*`).
+- **Stage 4** in progress: cockpit of the Fokker E. III (`app/cockpit.*`), engine, needles, stick, rudder, throttle, blip
+  and gun (`app/motion.*`), joystick and pedals (`app/joystick.*`), sound (`formats/sound.*`, `audio/*`). Features are
+  built for all airplanes, the Fokker is the first one to use them. Flying shall later feel like the original.
+- **Stage 5** in progress: wooden hangar (`models/PTPLANE-5-*.rbm`). Next: other hangars, trees, flag, ground.
+- Stages 6 to 9: terrain, flying, air combat with AI and damage, career with missions and Mission Builder.
 
-Bilder prüfen: `redbaron.exe --export-images` / `--render-model` / `--render-screen` in einen
-Ordner außerhalb des Repositorys, dann `tools/kontaktbogen.py`.
+Checking images: `redbaron.exe --export-images` / `--render-model` / `--render-screen` into a folder outside the
+repository, then `tools/contact_sheet.py`.

@@ -14,26 +14,26 @@ std::string pathText(const fs::path& p) {
 
 Bytes readFile(const fs::path& p) {
     std::ifstream f(p, std::ios::binary | std::ios::ate);
-    if (!f) throw FormatError("Datei nicht lesbar: " + pathText(p));
+    if (!f) throw FormatError("Cannot read file: " + pathText(p));
     const auto n = static_cast<std::streamoff>(f.tellg());
     Bytes b(static_cast<std::size_t>(n));
     f.seekg(0);
     if (n > 0 && !f.read(reinterpret_cast<char*>(b.data()), n))
-        throw FormatError("Datei nicht vollständig lesbar: " + pathText(p));
+        throw FormatError("Cannot read the whole file: " + pathText(p));
     return b;
 }
 
 GameData::GameData(const fs::path& folder) : folder_(folder) {
     std::error_code ec;
     if (!fs::is_directory(folder_, ec))
-        throw FormatError("Spieleordner nicht gefunden: " + pathText(folder_));
+        throw FormatError("Game folder not found: " + pathText(folder_));
 
     for (const auto& e : fs::directory_iterator(folder_))
         if (e.is_regular_file(ec)) loose_[toUpper(pathText(e.path().filename()))] = e.path();
 
     const auto rmfPath = loose_.find("VOLUME.RMF");
     if (rmfPath == loose_.end())
-        throw FormatError("VOLUME.RMF fehlt im Spieleordner: " + pathText(folder_));
+        throw FormatError("VOLUME.RMF is missing in the game folder: " + pathText(folder_));
     const Bytes rmf = readFile(rmfPath->second);
     Reader r(rmf, "VOLUME.RMF");
     r.skip(4);
@@ -44,21 +44,21 @@ GameData::GameData(const fs::path& folder) : folder_(folder) {
         info.entries = r.u16();
         volumes_.push_back(info);
         contents_.emplace_back();
-        // VOLUME.008 hat 0 Eintraege und existiert nicht: normal.
+        // VOLUME.008 has 0 entries and does not exist: normal.
         if (info.entries == 0) continue;
 
         const auto it = loose_.find(info.name);
-        if (it == loose_.end()) throw FormatError("Volume fehlt: " + info.name);
+        if (it == loose_.end()) throw FormatError("Volume missing: " + info.name);
         contents_.back() = readFile(it->second);
         const Bytes& vol = contents_.back();
         for (std::size_t i = 0; i < info.entries; ++i) {
-            r.skip(4); // Hash, wird nicht gebraucht
+            r.skip(4); // hash, not needed
             const std::size_t offset = r.u32();
             Reader h(slice(vol, offset, 17, info.name.c_str()), info.name.c_str());
             const auto name = toUpper(h.fixedName(13));
             const std::size_t size = h.u32();
             (void)slice(vol, offset + 17, size, (info.name + "/" + name).c_str());
-            // Doppelte Namen (SIMSNDS.SNG, PROMOTE.SNG) sind inhaltsgleich: erster gilt.
+            // Duplicate names (SIMSNDS.SNG, PROMOTE.SNG) have identical content: the first one counts.
             index_.emplace(name, Entry{contents_.size() - 1, offset + 17, size});
             ++entryCount_;
         }
@@ -77,7 +77,7 @@ bool GameData::has(const std::string& n, Source s) const {
 }
 
 Source GameData::resolve(const std::string& n, Source s) const {
-    if (!has(n, s)) throw FormatError("Datei nicht gefunden: " + n);
+    if (!has(n, s)) throw FormatError("File not found: " + n);
     if (s != Source::Auto) return s;
     return isLoose(n) ? Source::Loose : Source::Volume;
 }

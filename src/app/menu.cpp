@@ -1,7 +1,6 @@
-// Hauptmenue und Untermenue FLY SINGLE MISSION nach den DOSBox-Screenshots in referenz/.
-// Hintergrund (MAINMENU.SCR), Palette, Schriften und Zierteile (PARTS.BMP, ESNTL.BMP) kommen aus
-// den Spieldaten. Lage und Farben von Tafel, Knoepfen und Leisten sind aus den Screenshots
-// vermessen (ANNAHME, docs/OFFEN.md); test_ui.cpp vergleicht pixelgenau, wenn referenz/ da ist.
+// Main menu and submenu FLY SINGLE MISSION after our DOSBox screenshots. Background (MAINMENU.SCR), palette, fonts and
+// ornaments (PARTS.BMP, ESNTL.BMP) come from the game data. Position and colors of panel, buttons and bars are measured
+// in the screenshots (ASSUMPTION, docs/OPEN.md); test_ui.cpp compares pixel by pixel if the screenshots are available.
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -14,27 +13,27 @@
 namespace rb {
 namespace {
 
-constexpr const char* kLater = "KOMMT IN EINER SPÄTEREN STUFE";
+constexpr const char* kLater = "COMING IN A LATER STAGE";
 
 struct Button {
     Box box;
     std::string text;
-    std::function<void(App&)> action; // leer = spaetere Stufe
+    std::function<void(App&)> action; // empty = later stage
 };
 
 struct Ornament {
-    int part, x, y; // Bild in PARTS.BMP, linke obere Ecke
+    int part, x, y; // image in PARTS.BMP, top left corner
     bool mirror = false;
 };
 
 struct Layout {
     Box panel;
     std::string title;
-    int titleX = 0, titleTop = 0;            // Text des Titelschilds bei (titleX, titleTop + 2)
+    int titleX = 0, titleTop = 0;            // text of the title plate at (titleX, titleTop + 2)
     std::vector<std::array<int, 3>> grooves; // x0, x1, y
     std::vector<Ornament> ornaments;
     std::vector<Button> buttons;
-    std::function<void(App&)> back; // Esc und rechte Maustaste; leer = nichts tun
+    std::function<void(App&)> back; // Esc and right mouse button; empty = do nothing
 };
 
 class Menu : public Screen {
@@ -44,12 +43,12 @@ public:
           background_(parseScr(app.data.load("MAINMENU.SCR"))), pal_(parsePalette(app.data.load("MAINMENU.PAL"))),
           parts_(parseBmp(app.data.load("PARTS.BMP"))) {
         if (background_.width != 320 || background_.height != 200)
-            throw FormatError("MAINMENU.SCR: unerwartete Größe");
+            throw FormatError("MAINMENU.SCR: unexpected size");
         for (const auto& o : layout_.ornaments)
             if (o.part < 0 || o.part >= static_cast<int>(parts_.size()))
-                throw FormatError("PARTS.BMP: Bild " + std::to_string(o.part) + " fehlt");
+                throw FormatError("PARTS.BMP: image " + std::to_string(o.part) + " is missing");
         const auto essentials = parseBmp(app.data.load("ESNTL.BMP"));
-        if (essentials.empty()) throw FormatError("ESNTL.BMP: kein Mauszeiger enthalten");
+        if (essentials.empty()) throw FormatError("ESNTL.BMP: contains no mouse pointer");
         cursor_ = essentials.front();
     }
 
@@ -66,19 +65,18 @@ public:
             hot_ = -1;
             return;
         }
-        if (message_) { // Hinweis mit beliebiger Taste oder Klick schliessen
+        if (message_) { // close the notice with any key or click
             if (in.type == Input::KeyDown || in.type == Input::MouseDown) {
                 message_ = false;
-                pressed_ = -1; // das Loslassen dieses Klicks loest nichts aus
+                pressed_ = -1; // releasing this click triggers nothing
                 pressedRight_ = false;
             }
             if (in.type != Input::MouseMove) return;
         }
         if (in.type == Input::MouseMove || in.type == Input::MouseDown || in.type == Input::MouseUp) {
-            // Bewusste Abweichung (Wunsch des Nutzers): Das Original hebt beim Darueberfahren nichts hervor.
+            // Deliberate deviation (our choice): the original highlights nothing when hovering.
             hot_ = buttonAt(mouseX_, mouseY_);
-            // Wie im Original loest erst das Loslassen aus. ANNAHME: nur, wenn auf demselben Knopf
-            // gedrueckt und losgelassen wurde.
+            // As in the original only releasing triggers. ASSUMPTION: only if pressed and released on the same button.
             if (in.type == Input::MouseDown && in.button == 1) pressed_ = hot_;
             if (in.type == Input::MouseDown && in.button == 3) pressedRight_ = true;
             if (in.type == Input::MouseUp && in.button == 1) {
@@ -100,11 +98,11 @@ public:
             case Key::Space:
                 if (hot_ >= 0) choose(app);
                 break;
-            case Key::Escape: // eine Ebene zurueck, im Hauptmenue nichts (docs/OFFEN.md)
+            case Key::Escape: // one level back, nothing in the main menu (docs/OPEN.md)
                 if (layout_.back) layout_.back(app);
                 break;
             case Key::F2: app.push(makeImageViewer(app)); break;
-            case Key::F3: app.push(makeModelViewer(app)); break; // eigener 3D-Betrachter
+            case Key::F3: app.push(makeModelViewer(app)); break; // our own 3D viewer
             default: break;
             }
         }
@@ -135,17 +133,17 @@ private:
         return -1;
     }
 
-    // Pfeiltasten waehlen den Knopf, Enter und Leertaste loesen aus wie ein Linksklick (Angaben des
-    // Nutzers zum Original). Hoch/runter laufen spaltenweise durch alle Knoepfe (links von oben nach
-    // unten, dann rechts) und beginnen am Ende wieder vorn. Der Mauszeiger springt jedes Mal auf die
-    // Mitte des gewaehlten Knopfs. ANNAHME: Ohne Auswahl waehlt die erste Pfeiltaste den ersten Knopf.
+    // Arrow keys select the button, Enter and space trigger it like a left click (confirmed by playing the original).
+    // Up/down run through all buttons column by column (left from top to bottom, then right) and start over at the end.
+    // The mouse pointer jumps to the center of the selected button every time. ASSUMPTION: without a selection the
+    // first arrow key selects the first button.
     void step(int d, App& app) {
         const int n = static_cast<int>(layout_.buttons.size());
         if (n == 0) return;
         select(hot_ < 0 ? 0 : (hot_ + d + n) % n, app);
     }
 
-    // ANNAHME: Links/rechts wechseln in die andere Spalte, in dieselbe Zeile. Im Original nicht belegt.
+    // ASSUMPTION: left/right switch to the other column, same row. Not confirmed for the original.
     void sideways(int dx, App& app) {
         if (layout_.buttons.empty()) return;
         if (hot_ < 0) return select(0, app);
@@ -178,7 +176,7 @@ private:
         else message_ = true;
     }
 
-    // Hinweis im Stil der Knoepfe. ANNAHME: eigene Gestaltung, das Original hat diesen Fall nicht.
+    // Notice in the style of the buttons. ASSUMPTION: our own design, the original does not have this case.
     void drawMessage(Framebuffer& fb) const {
         const int w = textWidth(font_, kLater) + 24;
         const Box box{160 - w / 2, 92, 160 - w / 2 + w - 1, 109};
@@ -187,19 +185,19 @@ private:
     }
 
     Layout layout_;
-    Font font_;              // FONT1.FNT, Knopfschrift
+    Font font_;              // FONT1.FNT, button font
     const Font& titleFont_;  // FONT2.FNT
     Image background_;
     Palette pal_;
     std::vector<Image> parts_;
     Image cursor_;
-    int hot_ = -1, pressed_ = -1; // pressed_: Knopf, auf dem die linke Taste gedrueckt wurde
+    int hot_ = -1, pressed_ = -1; // pressed_: button on which the left mouse button was pressed
     bool pressedRight_ = false;
     bool message_ = false, mouseSeen_ = false;
     int mouseX_ = 0, mouseY_ = 0;
 };
 
-// Knopf mit 18 Zeilen Hoehe.
+// Button with a height of 18 rows.
 Button button(int x0, int x1, int y, std::string text) { return {{x0, y, x1, y + 17}, std::move(text), {}}; }
 
 } // namespace
@@ -220,7 +218,7 @@ std::unique_ptr<Screen> makeMainMenu(App& app) {
     l.buttons[1].action = [](App& a) { a.push(makeSingleMissionMenu(a)); };
     l.buttons[3].action = [](App& a) { a.push(makeAirplaneChooser(a)); };
     l.buttons[6].action = [](App& a) { a.quit(); };
-    // Esc und Rechtsklick tun im Hauptmenue nichts; beendet wird nur ueber QUIT.
+    // Esc and right click do nothing in the main menu; only QUIT ends the program.
     return std::make_unique<Menu>(app, std::move(l));
 }
 

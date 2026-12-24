@@ -7,7 +7,7 @@
 namespace rb {
 namespace {
 
-// Anfaenge der nullterminierten Namen ab pos; leer, wenn der letzte Name nicht abgeschlossen ist.
+// Starts of the null-terminated names from pos on; empty if the last name is not terminated.
 std::vector<std::size_t> nameStarts(ByteView d, std::size_t pos) {
     std::vector<std::size_t> starts;
     std::size_t begin = pos;
@@ -29,7 +29,7 @@ std::size_t countEntries(ByteView d) {
         for (std::size_t i = 0; i < n && ok; ++i) ok = valid.count(u16At(d, i * 9, "FIGHTER.DAT")) != 0;
         if (ok) return n;
     }
-    throw FormatError("FIGHTER.DAT: Tabelle und Namensliste passen nicht zusammen");
+    throw FormatError("FIGHTER.DAT: table and list of names do not match");
 }
 
 } // namespace
@@ -43,15 +43,15 @@ std::vector<Fighter> parseFighters(ByteView dat, ByteView text) {
         auto& f = out[i];
         f.design = r.u8();
         for (auto& v : f.values) v = r.u8();
-        for (std::size_t p = at; dat[p] != 0; ++p) f.name += static_cast<char>(dat[p]); // nullterminiert, geprueft
+        for (std::size_t p = at; dat[p] != 0; ++p) f.name += static_cast<char>(dat[p]); // null-terminated, checked
     }
 
     const std::size_t table = n * 2;
-    if (text.size() < table) throw FormatError("FTEXT.DAT: zu kurz für " + std::to_string(n) + " Texte");
+    if (text.size() < table) throw FormatError("FTEXT.DAT: too short for " + std::to_string(n) + " texts");
     std::vector<std::size_t> starts(n);
     for (std::size_t i = 0; i < n; ++i) {
         starts[i] = table + u16At(text, i * 2, "FTEXT.DAT");
-        if (starts[i] > text.size()) throw FormatError("FTEXT.DAT: Text " + std::to_string(i) + " liegt außerhalb");
+        if (starts[i] > text.size()) throw FormatError("FTEXT.DAT: text " + std::to_string(i) + " is out of range");
     }
     std::vector<std::size_t> sorted = starts;
     sorted.push_back(text.size());

@@ -20,7 +20,7 @@ static void chunk(Bytes& out, const char* type, const Bytes& data) {
     be32(out, crc32(body));
 }
 
-// zlib-Datenstrom aus unkomprimierten Bloecken: spart eine Bibliothek.
+// zlib data stream of uncompressed blocks: saves a library.
 static Bytes deflateStored(const Bytes& raw) {
     Bytes z{0x78, 0x01};
     std::uint32_t a = 1, b = 0;
@@ -58,11 +58,11 @@ static Bytes assemble(int width, int height, std::uint8_t colorType, const Bytes
 
 Bytes encodePng(int width, int height, ByteView pixels, const Palette& pal) {
     const auto w = static_cast<std::size_t>(width), h = static_cast<std::size_t>(height);
-    if (width <= 0 || height <= 0 || pixels.size() != w * h) throw FormatError("PNG: Bildgröße passt nicht");
+    if (width <= 0 || height <= 0 || pixels.size() != w * h) throw FormatError("PNG: image size does not match");
     Bytes raw;
     raw.reserve((w + 1) * h);
     for (std::size_t y = 0; y < h; ++y) {
-        raw.push_back(0); // kein Zeilenfilter
+        raw.push_back(0); // no row filter
         const auto row = pixels.subspan(y * w, w);
         raw.insert(raw.end(), row.begin(), row.end());
     }
@@ -73,7 +73,7 @@ Bytes encodePng(int width, int height, ByteView pixels, const Palette& pal) {
 
 Bytes encodePngRgb(int width, int height, const std::vector<std::uint32_t>& pixels) {
     const auto w = static_cast<std::size_t>(width), h = static_cast<std::size_t>(height);
-    if (width <= 0 || height <= 0 || pixels.size() != w * h) throw FormatError("PNG: Bildgröße passt nicht");
+    if (width <= 0 || height <= 0 || pixels.size() != w * h) throw FormatError("PNG: image size does not match");
     Bytes raw;
     raw.reserve((3 * w + 1) * h);
     for (std::size_t y = 0; y < h; ++y) {
@@ -90,7 +90,7 @@ static void writeFile(const std::filesystem::path& file, const Bytes& d) {
     std::ofstream f(file, std::ios::binary);
     f.write(reinterpret_cast<const char*>(d.data()), static_cast<std::streamsize>(d.size()));
     f.close();
-    if (!f) throw FormatError("PNG nicht schreibbar: " + pathText(file));
+    if (!f) throw FormatError("Cannot write PNG: " + pathText(file));
 }
 
 void writePngRgb(const std::filesystem::path& file, int w, int h, const std::vector<std::uint32_t>& px) {

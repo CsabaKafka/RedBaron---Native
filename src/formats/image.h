@@ -1,4 +1,4 @@
-// Paletten, SCR- und BMP-Bilder (Dynamix-Format).
+// Palettes, SCR and BMP images (Dynamix format).
 #pragma once
 #include <array>
 #include <string>
@@ -18,24 +18,24 @@ using Palette = std::array<Rgb, 256>;
 
 struct Image {
     int width = 0, height = 0;
-    Bytes pixels; // 1 Byte Farbindex je Pixel
+    Bytes pixels; // 1 byte color index per pixel
 };
 
 Palette parsePalette(ByteView file);
 Image parseScr(ByteView file);
 std::vector<Image> parseBmp(ByteView file);
-// Waehlt anhand der Kennung.
+// Chooses by the tag.
 std::vector<Image> parseImageFile(ByteView file);
 
-// Alle SCR- und BMP-Dateien mit gueltiger Kennung (INSTALL.SCR ist eine Batchdatei).
+// All SCR and BMP files with a valid tag (INSTALL.SCR is a batch file).
 std::vector<std::string> listImages(const GameData& g);
 
-// Naechstliegender Farbindex, fuer Einblendungen des Betrachters.
+// Nearest color index, for overlays of the viewer.
 std::uint8_t nearestColor(const Palette& p, Rgb c);
 
 struct PaletteChoice {
     std::string name;
-    bool assumed = false; // true: Zuordnung nicht belegt (docs/OFFEN.md)
+    bool assumed = false; // true: assignment not confirmed (docs/OPEN.md)
 };
 PaletteChoice defaultPalette(const GameData& g, const std::string& imageName);
 

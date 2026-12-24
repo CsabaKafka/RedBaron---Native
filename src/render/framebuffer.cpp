@@ -31,7 +31,7 @@ void Framebuffer::blit(const Image& im, int x, int y, int scale) {
             put(x + xx, y + yy, im.pixels[static_cast<std::size_t>(yy / scale * im.width + xx / scale)]);
 }
 
-// Naechstes Zeichen als Codepage-437-Code, '?' bei Unbekanntem.
+// Next character as a code page 437 code, '?' for unknown ones.
 static int nextCode(std::string_view s, std::size_t& i) {
     const auto c = static_cast<unsigned char>(s[i++]);
     if (c < 0x80) return c;
@@ -66,7 +66,7 @@ static bool hasInk(const Glyph& g) {
     return std::any_of(g.rows.begin(), g.rows.end(), [](auto b) { return b != 0; });
 }
 
-// Ruft fn(Glyph) fuer jedes darstellbare Zeichen auf.
+// Calls fn(Glyph) for every character that can be shown.
 template <class F>
 static void eachGlyph(const Font& f, std::string_view s, F fn) {
     for (std::size_t i = 0; i < s.size();) {
@@ -102,7 +102,7 @@ std::vector<std::string> wrapText(const Font& f, std::string_view s, int maxWidt
     while (true) {
         while (start < s.size() && s[start] == ' ') ++start;
         if (start >= s.size()) break;
-        // Ende des ersten Worts, dann so viele weitere Woerter wie passen
+        // end of the first word, then as many further words as fit
         std::size_t end = s.find(' ', start);
         if (end == std::string_view::npos) end = s.size();
         while (end < s.size()) {

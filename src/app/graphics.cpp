@@ -1,10 +1,9 @@
-// Menue GRAPHICS OPTIONS (Wunsch des Nutzers, im Original nicht vorhanden): schaltet die
-// Abweichungen der Darstellung, die vorher auf den Tasten R, H, F und M lagen. Taste G oeffnet und
-// schliesst es auf jedem Bildschirm (App::input). Gestaltet wie der Dialog VIEW WHOSE AIRPLANES?
-// (ps_015): schwarzer Grund, Palette PS.PAL, Dialogtafel, eingepraegte Schrift, Knoepfe des Spiels.
-// Je Zeile eine Knopfgruppe ON | OFF nach dem Vorbild der "Radio Button Group" von Salesforce
-// (Wunsch des Nutzers); der gewaehlte Knopf ist eingedrueckt, ON dann gruen. Lage, Masse und Farben
-// sind frei gewaehlt (ANNAHME, docs/OFFEN.md).
+// Menu GRAPHICS OPTIONS (our addition, the original does not have it): switches the deviations of the display that used
+// to be on the keys R, H, F and M. The G key opens and closes it on every screen (App::input). Styled like the dialog
+// VIEW WHOSE AIRPLANES? (ps_015): black background, palette PS.PAL, dialog panel, embossed text, buttons of the game.
+// Every row has a button group ON | OFF, modeled after the "Radio Button Group" of the Salesforce design system; the
+// selected button is pressed in, ON then turns green. Position, sizes and colors are freely chosen (ASSUMPTION,
+// docs/OPEN.md).
 #include <array>
 #include <cmath>
 #include <stdexcept>
@@ -17,23 +16,23 @@ namespace {
 
 constexpr Box kPanel{5, 5, 314, 194};
 constexpr int kTitleX = 16, kTitleY = 9;
-constexpr int kLabelX0 = 13, kLabelX1 = 116;      // Knopf mit dem Namen der Option
-constexpr int kOnX0 = 121, kOnX1 = 141, kOffX1 = 163; // Knopfgruppe ON | OFF, gemeinsame Trennlinie bei kOnX1
+constexpr int kLabelX0 = 13, kLabelX1 = 116;      // button with the name of the option
+constexpr int kOnX0 = 121, kOnX1 = 141, kOffX1 = 163; // button group ON | OFF, shared divider at kOnX1
 constexpr int kTextX = 170, kTextWidth = 138;
 constexpr int kLineStep = 8;
 constexpr int kMaxLines = 3;
-constexpr int kSeparatorY = 43; // Leiste zwischen dem Hauptschalter und den einzelnen Schaltern
+constexpr int kSeparatorY = 43; // bar between the main switch and the individual switches
 
-// Gruen fuer den eingeschalteten Knopf (Wunsch des Nutzers). PS.PAL hat kein Gruen; das Menue setzt
-// in seiner Kopie der Palette die Eintraege 1 bis 4, die es sonst nicht verwendet (geprueft).
+// Green for the button that is switched on (our choice). PS.PAL has no green; the menu sets the entries 1 to 4 in its
+// copy of the palette, which it does not use otherwise (checked).
 constexpr std::uint8_t kGreenLight = 1, kGreen = 2, kGreenDark = 3, kGreenText = 4;
 
 struct Option {
-    int top;             // oberste Zeile des Knopfs, 19 Zeilen hoch wie in ps_015
+    int top;             // top row of the button, 19 rows high as in ps_015
     const char* label;
-    const char* text;    // hoechstens zwei Saetze (Wunsch des Nutzers)
+    const char* text;    // two sentences at most
 };
-// Erste Zeile: alle Verbesserungen, zweite: Aufloesung (Wunsch des Nutzers), danach frei gewaehlt.
+// First row: all enhancements, second: resolution, then freely chosen.
 constexpr std::array<Option, 6> kOptions{{
     {21, "All Enhancements", "Switches all enhancements below at once. All off looks exactly like the original."},
     {47, "High Resolution", "Draws airplanes in 1280x800 instead of 320x200."},
@@ -50,15 +49,15 @@ Box labelBox(int i) {
     const int top = kOptions[static_cast<std::size_t>(i)].top;
     return {kLabelX0, top, kLabelX1, top + 18};
 }
-// Knopfgruppe: 15 Zeilen hoch, mittig neben dem Namensknopf.
+// Button group: 15 rows high, centered next to the name button.
 Box segmentBox(int i, bool on) {
     const int top = kOptions[static_cast<std::size_t>(i)].top + 2;
     return on ? Box{kOnX0, top, kOnX1, top + 14} : Box{kOnX1, top, kOffX1, top + 14};
 }
 
-// Ein Knopf der Gruppe. Nicht gewaehlt: erhaben wie die Knoepfe des Spiels (Licht oben links, Schatten
-// unten rechts, Flaeche 249, unter dem Mauszeiger heller). Gewaehlt: eingedrueckt (Licht und Schatten
-// vertauscht, Schrift eine Zeile tiefer und mit Schatten), ON gruen, OFF dunkles Kupfer.
+// One button of the group. Not selected: raised like the buttons of the game (light at the top left, shadow at the
+// bottom right, face 249, brighter below the mouse pointer). Selected: pressed in (light and shadow swapped, text one
+// row lower and with a shadow), ON green, OFF dark copper.
 void drawSegment(Framebuffer& fb, const Font& font, const Box& b, std::string_view text, bool selected, bool on,
                  bool hot) {
     const Box in{b.x0 + 1, b.y0 + 1, b.x1 - 1, b.y1 - 1};
@@ -70,7 +69,7 @@ void drawSegment(Framebuffer& fb, const Font& font, const Box& b, std::string_vi
         ink = on ? kGreenText : 226;
         glow = on ? kGreenDark : 240;
     }
-    drawRing(fb, b, 224, 236, 234); // Rahmen der Gruppe wie bei den Knoepfen
+    drawRing(fb, b, 224, 236, 234); // frame of the group as with the buttons
     fb.fillRect(in.x0, in.y0, in.x1 - in.x0 + 1, in.y1 - in.y0 + 1, face);
     drawHLine(fb, in.x0, in.x1, in.y0, light);
     for (int y = in.y0; y <= in.y1; ++y) fb.put(in.x0, y, light);
@@ -78,7 +77,7 @@ void drawSegment(Framebuffer& fb, const Font& font, const Box& b, std::string_vi
     for (int y = in.y0 + 1; y <= in.y1; ++y) fb.put(in.x1, y, shade);
     const int w = textWidth(font, text);
     const int tx = (b.x0 + b.x1 + 1 - w) / 2, ty = (b.y0 + b.y1 + 1 - font.height) / 2 + (selected ? 1 : 0);
-    if (glow) drawText(fb, font, text, tx + 1, ty + 1, glow); // Schatten der eingedrueckten Schrift
+    if (glow) drawText(fb, font, text, tx + 1, ty + 1, glow); // shadow of the pressed-in text
     drawText(fb, font, text, tx, ty, ink);
 }
 
@@ -88,7 +87,7 @@ public:
         : app_(app), font_(parseFont(app.data.load("FONT1.FNT"))), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("PS.PAL"))) {
         const auto essentials = parseBmp(app.data.load("ESNTL.BMP"));
-        if (essentials.empty()) throw FormatError("ESNTL.BMP: kein Mauszeiger enthalten");
+        if (essentials.empty()) throw FormatError("ESNTL.BMP: contains no mouse pointer");
         cursor_ = essentials.front();
         pal_[kGreenLight] = {120, 205, 105};
         pal_[kGreen] = {52, 150, 60};
@@ -96,7 +95,7 @@ public:
         pal_[kGreenText] = {235, 255, 225};
         for (const auto& o : kOptions) {
             lines_.push_back(wrapText(textFont_, o.text, kTextWidth));
-            if (lines_.back().size() > kMaxLines) throw std::logic_error(std::string("Erklaerung zu lang: ") + o.label);
+            if (lines_.back().size() > kMaxLines) throw std::logic_error(std::string("Explanation too long: ") + o.label);
         }
     }
 
@@ -109,7 +108,7 @@ public:
             mouseY_ = static_cast<int>(std::floor(in.y));
             mouseSeen_ = true;
             hit_ = hitAt(mouseX_, mouseY_);
-            hot_ = hit_.row; // Hervorhebung wie im Menue (Wunsch des Nutzers)
+            hot_ = hit_.row; // highlighted as in the menu (our addition)
         }
         switch (in.type) {
         case Input::MouseLeave:
@@ -122,7 +121,7 @@ public:
             if (in.button == 3) pressedRight_ = true;
             break;
         case Input::MouseUp:
-            if (in.button == 1) { // wie im Menue: ausloesen beim Loslassen auf demselben Knopf
+            if (in.button == 1) { // as in the menu: triggered by releasing on the same button
                 const bool same = pressed_.row >= 0 && pressed_ == hit_;
                 pressed_ = {};
                 if (same) choose(hit_, app);
@@ -136,7 +135,7 @@ public:
             switch (in.key) {
             case Key::Up: select(hot_ < 0 ? 0 : (hot_ + kRows) % (kRows + 1), app); break;
             case Key::Down: select(hot_ < 0 ? 0 : (hot_ + 1) % (kRows + 1), app); break;
-            // Links waehlt ON, rechts OFF, wie die Knoepfe nebeneinander liegen.
+            // Left selects ON, right OFF, just as the buttons lie side by side.
             case Key::Left:
                 if (hot_ >= 0 && hot_ < kRows) set(hot_, true, app);
                 break;
@@ -166,18 +165,18 @@ public:
             const auto& o = kOptions[static_cast<std::size_t>(i)];
             const Box b = labelBox(i);
             drawButton(fb, font_, b, o.label, i == hot_);
-            // Hauptschalter: ON gewaehlt, wenn alle an sind, OFF, wenn alle aus sind, sonst keiner.
+            // Main switch: ON is selected when all are on, OFF when all are off, otherwise neither.
             const bool on = enabled(i), off = i == All ? noneOn() : !on;
             drawSegment(fb, textFont_, segmentBox(i, true), "ON", on, true, hit_ == Hit{i, Hit::On});
             drawSegment(fb, textFont_, segmentBox(i, false), "OFF", off, false, hit_ == Hit{i, Hit::Off});
             const auto& lines = lines_[static_cast<std::size_t>(i)];
-            // Erklaerung neben der Gruppe, senkrecht zum Knopf mittig.
+            // Explanation next to the group, vertically centered on the button.
             const int h = static_cast<int>(lines.size()) * kLineStep - (kLineStep - textFont_.height);
             const int y0 = (b.y0 + b.y1 + 1) / 2 - h / 2;
             for (std::size_t k = 0; k < lines.size(); ++k)
                 drawEngravedText(fb, textFont_, lines[k], kTextX, y0 + kLineStep * static_cast<int>(k), false);
         }
-        // Eingepraegte Leiste wie die Schrift: Schatten oben, Licht darunter.
+        // Embossed bar like the text: shadow above, light below.
         drawHLine(fb, kPanel.x0 + 6, kPanel.x1 - 6, kSeparatorY, 234);
         drawHLine(fb, kPanel.x0 + 6, kPanel.x1 - 6, kSeparatorY + 1, 224);
         drawButton(fb, font_, kContinue, "CONTINUE", hot_ == Continue);
@@ -187,7 +186,7 @@ public:
 private:
     struct Hit {
         enum Part { None, Label, On, Off };
-        int row = -1; // Option oder Continue
+        int row = -1; // option or Continue
         Part part = None;
         bool operator==(const Hit&) const = default;
     };
@@ -246,10 +245,10 @@ private:
         case Scenery: app.detailedScenery = on; break;
         default: break;
         }
-        app.graphicsChanged(); // bleibt ueber einen Neustart erhalten (Wunsch des Nutzers)
+        app.graphicsChanged(); // survives a restart
     }
 
-    // ON und OFF setzen; der Namensknopf schaltet um (Hauptschalter: sind alle an, alle aus, sonst alle an).
+    // ON and OFF set; the name button toggles (main switch: if all are on, all off, otherwise all on).
     void choose(Hit h, App& app) {
         if (h.row == Continue) return app.closeGraphicsMenu();
         if (h.row < 0) return;
@@ -259,13 +258,13 @@ private:
     }
 
     App& app_;
-    Font font_;            // FONT1.FNT, Knopfschrift
-    const Font& textFont_; // FONT3.FNT, Titel, Erklaerungen und ON | OFF
+    Font font_;            // FONT1.FNT, button font
+    const Font& textFont_; // FONT3.FNT, title, explanations and ON | OFF
     Palette pal_;
     Image cursor_;
     std::vector<std::vector<std::string>> lines_;
-    int hot_ = -1;        // hervorgehobene Zeile (Namensknopf) oder Continue
-    Hit hit_, pressed_;   // Knopf unter dem Mauszeiger und der, auf dem gedrueckt wurde
+    int hot_ = -1;        // highlighted row (name button) or Continue
+    Hit hit_, pressed_;   // button below the mouse pointer and the one on which the mouse button was pressed
     bool pressedRight_ = false, mouseSeen_ = false;
     int mouseX_ = 0, mouseY_ = 0;
 };

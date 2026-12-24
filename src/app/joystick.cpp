@@ -8,19 +8,19 @@ namespace {
 
 struct Layout {
     std::uint16_t vendor, product;
-    int right, pull, yaw, throttle; // Nummer der Achse, -1 = keine
+    int right, pull, yaw, throttle; // number of the axis, -1 = none
 };
-// Achsen aus den HID-Beschreibungen der Geraete des Nutzers (24.12.2026). Beim URSA MINOR sind X, Y und Z 16 Bit
-// breit, Rx, Ry (Ministick) und der Schieber 12 Bit; ANNAHME: Z ist der Drehgriff. Beim T-Rudder ANNAHME: X und
-// Y sind die Zehenbremsen, Z das Seitenruder. ANNAHME: Der Schieber meldet hinten (Leerlauf) seinen groessten Wert.
+// Axes from the HID descriptions of our test devices (December 24, 2026). On the URSA MINOR X, Y and Z are 16 bits
+// wide, Rx, Ry (mini stick) and the slider 12 bits; ASSUMPTION: Z is the twist grip. T-Rudder, ASSUMPTION: X and Y are
+// the toe brakes, Z the rudder. ASSUMPTION: the slider reports its largest value at the rear (idle).
 constexpr Layout kLayouts[] = {
     {0x4098, 0xBC2A, 0, 1, 2, 5},    // WINCTRL URSA MINOR Combat Joystick R
     {0x044F, 0xB679, -1, -1, 2, -1}, // Thrustmaster T-Rudder
 };
-// Unbekanntes Geraet: nur der Knueppel. Seine dritte Achse kann ein Schubregler sein.
+// Unknown device: only the stick. Its third axis may be a throttle.
 constexpr Layout kGeneric{0, 0, 0, 1, -1, -1};
-constexpr double kLeverEnd = 0.02; // Anteil des Reglerwegs an beiden Enden: ganz Leerlauf, ganz Vollgas
-constexpr double kFull = 0.99; // ab hier voller Ausschlag, falls ein Geraet den Anschlag nicht ganz meldet
+constexpr double kLeverEnd = 0.02; // share of the slider travel at both ends: fully idle, full throttle
+constexpr double kFull = 0.99; // full deflection from here on, in case a device does not quite report its end stop
 
 const Layout* known(const JoystickDevice& d) {
     for (const auto& l : kLayouts)
@@ -38,7 +38,7 @@ double stickCurve(double axis, const JoystickSettings& s) {
 
 StickState readSticks(std::span<const JoystickDevice> devices, const JoystickSettings& s) {
     StickState out;
-    // Neben einem bekannten Knueppel zaehlt ein unbekanntes Geraet nicht (z. B. ein Schubregler).
+    // Next to a known stick an unknown device does not count (for example a throttle).
     const bool stick = std::any_of(devices.begin(), devices.end(), [](const JoystickDevice& d) {
         const Layout* l = known(d);
         return l && l->right >= 0;
@@ -53,7 +53,7 @@ StickState readSticks(std::span<const JoystickDevice> devices, const JoystickSet
             if (std::abs(v) > std::abs(to)) to = v;
         };
         use(l->right, s.invertRoll, out.right);
-        use(l->pull, s.invertPitch, out.pull); // Y waechst, wenn man den Knueppel zu sich zieht
+        use(l->pull, s.invertPitch, out.pull); // Y grows when the stick is pulled
         use(l->yaw, s.invertYaw, out.yaw);
         auto pressed = [&](int button) {
             return button >= 1 && static_cast<std::size_t>(button) <= d.buttons.size() && d.buttons[static_cast<std::size_t>(button) - 1];

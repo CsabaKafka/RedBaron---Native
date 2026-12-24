@@ -12,7 +12,7 @@ Palette parsePalette(ByteView file) {
     for (std::size_t i = 0; i < 256; ++i) {
         auto conv = [&](std::size_t k) {
             const unsigned v = d[i * 3 + k];
-            if (v > 63) throw FormatError("Palette: Farbwert über 63");
+            if (v > 63) throw FormatError("Palette: color value above 63");
             return static_cast<std::uint8_t>(v * 255 / 63);
         };
         p[i] = {conv(0), conv(1), conv(2)};
@@ -26,18 +26,18 @@ static std::vector<Image> decode(const std::vector<Chunk>& chunks,
     std::size_t total = 0;
     for (auto [w, h] : sizes) {
         const auto n = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
-        if (n == 0 || n > kMaxPixels - total) throw FormatError("Bildgröße unplausibel");
+        if (n == 0 || n > kMaxPixels - total) throw FormatError("Implausible image size");
         total += n;
     }
 
     const Bytes bin = unpack(requireChunk(chunks, "BIN").data);
     const Chunk* vga = findChunk(chunks, "VGA");
     const Chunk* amg = vga ? nullptr : findChunk(chunks, "AMG");
-    if (!vga && !amg) throw FormatError("Chunk VGA oder AMG fehlt");
+    if (!vga && !amg) throw FormatError("Chunk VGA or AMG is missing");
     const Bytes hi = unpack(vga ? vga->data : amg->data);
-    if (bin.size() < (total + 1) / 2) throw FormatError("BIN: zu wenig Bilddaten");
+    if (bin.size() < (total + 1) / 2) throw FormatError("BIN: not enough image data");
     if (hi.size() < (vga ? (total + 1) / 2 : (total + 7) / 8))
-        throw FormatError("VGA/AMG: zu wenig Bilddaten");
+        throw FormatError("VGA/AMG: not enough image data");
 
     auto nibble = [](const Bytes& b, std::size_t i) {
         return (i & 1) ? (b[i >> 1] & 0x0F) : (b[i >> 1] >> 4);
@@ -57,16 +57,16 @@ static std::vector<Image> decode(const std::vector<Chunk>& chunks,
 }
 
 Image parseScr(ByteView file) {
-    if (!hasSignature(file, "SCR")) throw FormatError("Keine Dynamix-SCR-Datei");
+    if (!hasSignature(file, "SCR")) throw FormatError("Not a Dynamix SCR file");
     return std::move(decode(parseChunks(file), {{320, 200}})[0]);
 }
 
 std::vector<Image> parseBmp(ByteView file) {
-    if (!hasSignature(file, "BMP")) throw FormatError("Keine Dynamix-BMP-Datei");
+    if (!hasSignature(file, "BMP")) throw FormatError("Not a Dynamix BMP file");
     const auto chunks = parseChunks(file);
     Reader r(requireChunk(chunks, "INF").data, "INF");
     const std::size_t n = r.u16();
-    if (n == 0) throw FormatError("BMP ohne Einzelbilder");
+    if (n == 0) throw FormatError("BMP without individual images");
     std::vector<std::pair<int, int>> sizes(n);
     for (auto& s : sizes) s.first = r.u16();
     for (auto& s : sizes) s.second = r.u16();
@@ -108,14 +108,14 @@ PaletteChoice defaultPalette(const GameData& g, const std::string& imageName) {
     if (g.has(same)) return {same, false};
     if (name == "CREDIT.SCR") return {"CREDITS.PAL", false};
     if (name == "HEADS.BMP") return {"PS.PAL", false};
-    // ANNAHME: durch Vergleich aller 35 Paletten nach Augenschein gefunden.
+    // ASSUMPTION: found by comparing all 35 palettes by eye.
     if (name == "CANVAS.SCR") return {"CANVPAL.PAL", true};
     if (name == "BRITBODY.BMP") return {"B-SALUTE.PAL", true};
     if (name == "GERMBODY.BMP") return {"G-SALUTE.PAL", true};
     if (name == "OFFICER.BMP") return {"PRECORD.PAL", true};
-    // ANNAHME: Bedienelemente, sehen mit BARON.PAL und PS.PAL gleich aus.
+    // ASSUMPTION: controls, look the same with BARON.PAL and PS.PAL.
     if (name == "ESNTL.BMP" || name == "PARTS.BMP") return {"PS.PAL", true};
-    return {"BARON.PAL", false}; // Cockpit, Instrumente, Explosionen
+    return {"BARON.PAL", false}; // cockpit, instruments, explosions
 }
 
 } // namespace rb

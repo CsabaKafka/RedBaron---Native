@@ -1,7 +1,7 @@
 /build/
 /referenz/
 /export/
-# Nie Originaldaten oder daraus erzeugte Bilder einchecken
+# Never commit original game data or images made from it
 *.png
 *.[Rr][Mm][Ff]
 [Vv][Oo][Ll][Uu][Mm][Ee].*
@@ -15,3 +15,10 @@
 *.[Tt][Tt][Mm]
 *.[Ss][Nn][Gg]
 *.DAT
+# Model sources: everything the scripts create, and drawings with unclear rights
+/model-sources/**/textures/
+/model-sources/**/renders/
+/model-sources/**/reference/
+*.blend
+*.blend1
+__pycache__/

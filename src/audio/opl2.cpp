@@ -6,8 +6,7 @@
 namespace rb {
 namespace {
 
-// Der Baustein rechnet logarithmisch: Viertelsinus als Daempfung (256 Schritte je Halbierung) und die
-// Umkehrung dazu.
+// The chip computes logarithmically: a quarter sine as attenuation (256 steps per halving) and the inverse of it.
 struct Tables {
     std::array<int, 256> sine{}, power{};
     Tables() {
@@ -19,10 +18,10 @@ struct Tables {
     }
 };
 
-// Ausgabe einer Welle: phase 10 Bit je Schwingung, level = Daempfung in 0,1875 dB.
+// Output of a wave: phase 10 bits per cycle, level = attenuation in 0.1875 dB.
 int wave(int form, int phase, int level) {
     static const Tables t;
-    const bool second = phase & 512; // zweite Halbschwingung
+    const bool second = phase & 512; // second half cycle
     if (form == 1 && second) return 0;
     if (form == 3 && (phase & 256)) return 0;
     const int q = (phase & 256) ? 255 - (phase & 255) : phase & 255;
@@ -54,18 +53,18 @@ void Opl2Voice::envelope(std::size_t i) {
     case Stage::Off: return;
     case Stage::Attack: rate = r.r60 >> 4; break;
     case Stage::Decay: rate = r.r60 & 15; break;
-    case Stage::Sustain: rate = (r.r20 & 0x20) ? 0 : r.r80 & 15; break; // Bit 5: Ton halten
+    case Stage::Sustain: rate = (r.r20 & 0x20) ? 0 : r.r80 & 15; break; // bit 5: hold the note
     case Stage::Release: rate = r.r80 & 15; break;
     }
     if (rate == 0) return;
-    // Hoehere Toene laufen schneller ab: Oktave und oberstes Bit der Frequenzzahl.
+    // Higher notes run faster: octave and top bit of the frequency number.
     const int key = reg_.rB0 >> 1 & 15;
     const int fine = std::min(63, rate * 4 + ((r.r20 & 0x10) ? key : key >> 2));
     if (o.stage == Stage::Attack && fine >= 60) {
         o.level = 0;
         return;
     }
-    // Im Mittel (4 + unterste 2 Bit) * 2^(obere 4 Bit) / 32768 Schritte je Abtastwert.
+    // On average (4 + lowest 2 bits) * 2^(upper 4 bits) / 32768 steps per sample.
     o.clock += static_cast<std::uint32_t>(4 + (fine & 3)) << (fine >> 2);
     const int steps = static_cast<int>(o.clock >> 15);
     o.clock &= 0x7FFF;
@@ -76,7 +75,7 @@ void Opl2Voice::envelope(std::size_t i) {
 }
 
 int Opl2Voice::run(std::size_t i, int modulation) {
-    constexpr int kMultiple[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12, 12, 15, 15}; // 0 = halb
+    constexpr int kMultiple[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12, 12, 15, 15}; // 0 = half
     Op& o = op_[i];
     const auto& r = reg_.op[i];
     envelope(i);
@@ -92,7 +91,7 @@ int Opl2Voice::sample() {
     const int feedback = reg_.rC0 >> 1 & 7;
     const int first = run(0, feedback ? (last_[0] + last_[1]) >> (9 - feedback) : 0);
     last_ = {last_[1], first};
-    // C0 Bit 0: beide Schwingungen addiert, sonst steuert die erste die Phase der zweiten.
+    // C0 bit 0: both oscillators added, otherwise the first one modulates the phase of the second.
     return (reg_.rC0 & 1) ? first + run(1, 0) : run(1, first);
 }
 

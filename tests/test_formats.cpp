@@ -1,4 +1,4 @@
-// Tests mit selbst erzeugten Daten: Entpacker, Grenzen, defekte Dateien.
+// Tests with generated data: unpackers, limits, broken files.
 #include <algorithm>
 #include <doctest/doctest.h>
 
@@ -57,17 +57,17 @@ struct BitWriter {
     }
 };
 
-// Kleinstes Modell: 1 Stufe, 1 Bauteil, 3 Punkte, 1 Dreieck.
+// Smallest model: 1 level, 1 part, 3 points, 1 triangle.
 Bytes tinyModel() {
     Bytes b{8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    put16(b, 100);            // 0x0C Radius
+    put16(b, 100);            // 0x0C radius
     b.resize(0x14, 0);
-    put16(b, 1);              // Detailstufen
-    put16(b, 0x18);           // Detailtabelle
+    put16(b, 1);              // detail levels
+    put16(b, 0x18);           // detail table
     put16(b, 255); b.push_back(0x40); b.push_back(1); put16(b, 0x1E);
     put16(b, 0xFFFF); b.push_back(0); b.push_back(3); put16(b, 0x28); b.push_back(1); b.push_back(0); put16(b, 0x3A);
     for (int v : {0, 0, 0, 10, 0, 0, 0, 10, 0}) put16(b, static_cast<unsigned>(v));
-    b.insert(b.end(), {0, 1, 0}); put16(b, 0x41); put16(b, 0); // Flaechengruppe
+    b.insert(b.end(), {0, 1, 0}); put16(b, 0x41); put16(b, 0); // face group
     b.insert(b.end(), {0x80, 0xC2, 0xC2, 0, 0, 0}); put16(b, 0x49);
     b.insert(b.end(), {0, 1, 2, 0xFF});
     return b;
@@ -75,12 +75,12 @@ Bytes tinyModel() {
 
 } // namespace
 
-TEST_CASE("CRC32 wie zlib") {
+TEST_CASE("CRC32 as in zlib") {
     const char* s = "123456789";
     CHECK(crc32(ByteView(reinterpret_cast<const std::uint8_t*>(s), 9)) == 0xCBF43926u);
 }
 
-TEST_CASE("Lesen hinter dem Ende wirft") {
+TEST_CASE("Reading beyond the end throws") {
     const Bytes b{1, 2, 3};
     CHECK(u16At(b, 1, "t") == 0x0302);
     CHECK_THROWS_AS(u16At(b, 2, "t"), FormatError);
@@ -95,12 +95,12 @@ TEST_CASE("RLE") {
     CHECK_THROWS_AS(unpackRle(src, 6), FormatError);
 }
 
-TEST_CASE("LZW: Wiederholung, Code noch nicht in der Tabelle, Reset mit Auffuellung") {
+TEST_CASE("LZW: repetition, code not yet in the table, reset with padding") {
     BitWriter w;
     w.put('a', 9);
-    w.put(257, 9); // noch nicht vorhanden -> "aa"
-    w.put(256, 9); // Reset nach 27 Bits; Block = 72 Bits
-    w.put(0x1FFFFF, 21); w.put(0xFFFFFF, 24); // 45 Bits Fuellung mit Muell
+    w.put(257, 9); // not yet present -> "aa"
+    w.put(256, 9); // reset after 27 bits; block = 72 bits
+    w.put(0x1FFFFF, 21); w.put(0xFFFFFF, 24); // 45 bits of padding with garbage
     w.put('b', 9);
     w.put('c', 9);
     w.put(257, 9); // "bc"
@@ -109,18 +109,18 @@ TEST_CASE("LZW: Wiederholung, Code noch nicht in der Tabelle, Reset mit Auffuell
     CHECK_THROWS_AS(unpackLzw(w.out, 100), FormatError);
 }
 
-TEST_CASE("LZW: ungueltiger erster Code") {
+TEST_CASE("LZW: invalid first code") {
     BitWriter w;
     w.put(300, 9);
     CHECK_THROWS_AS(unpackLzw(w.out, 1), FormatError);
 }
 
-TEST_CASE("Unbekanntes Verfahren und unplausible Groesse") {
+TEST_CASE("Unknown method and implausible size") {
     CHECK_THROWS_AS(unpack(Bytes{9, 1, 0, 0, 0, 0}), FormatError);
     CHECK_THROWS_AS(unpack(Bytes{0, 0xFF, 0xFF, 0xFF, 0xFF, 0}), FormatError);
 }
 
-TEST_CASE("BMP mit zwei Bildern in einem Pixelstrom, VGA und AMG") {
+TEST_CASE("BMP with two images in one pixel stream, VGA and AMG") {
     Bytes inf;
     put16(inf, 2); put16(inf, 2); put16(inf, 1); put16(inf, 1); put16(inf, 2);
     const Bytes bin = chunkOf("BIN", stored({0x12, 0x34}));
@@ -139,7 +139,7 @@ TEST_CASE("BMP mit zwei Bildern in einem Pixelstrom, VGA und AMG") {
     CHECK_THROWS_AS(parseScr(vga), FormatError);
 }
 
-TEST_CASE("Palette: Umrechnung und Laenge") {
+TEST_CASE("Palette: conversion and length") {
     Bytes v(768, 0);
     v[3] = 63; v[4] = 32;
     const auto p = parsePalette(chunkOf("VGA", v));
@@ -148,7 +148,7 @@ TEST_CASE("Palette: Umrechnung und Laenge") {
     CHECK_THROWS_AS(parsePalette(chunkOf("VGA", v)), FormatError);
 }
 
-TEST_CASE("Modell und CLG") {
+TEST_CASE("Model and CLG") {
     auto d = tinyModel();
     auto m = parseModel(d);
     REQUIRE(m.details.size() == 1);
@@ -159,19 +159,19 @@ TEST_CASE("Modell und CLG") {
     applyLivery(m, parseLivery(clg));
     CHECK(m.details[0].parts[0].faces[0].zone == 0);
 
-    clg[12] += 1; // trifft keine Flaeche mehr
+    clg[12] += 1; // no longer hits a face
     CHECK_THROWS_AS(applyLivery(m, parseLivery(clg)), FormatError);
-    d[0x4A] = 3; // Punktindex ausserhalb
+    d[0x4A] = 3; // point index out of range
     CHECK_THROWS_AS(parseModel(d), FormatError);
 }
 
-TEST_CASE("Sammlungs-TBL: Verzeichnis mit Segmentzeigern") {
-    // Vier Eintraege (16 Byte Verzeichnis), alle auf dasselbe Objekt ab Segment 1 (Byte 16); die
-    // Offsets im Objekt zaehlen ab dem Segmentanfang.
+TEST_CASE("Collection TBL: directory with segment pointers") {
+    // Four entries (16 bytes of directory), all pointing to the same object from segment 1 (byte 16) on; the offsets in
+    // the object count from the start of the segment.
     Bytes d;
     for (int i = 0; i < 4; ++i) { put16(d, 8); put16(d, 1); }
     auto m = tinyModel();
-    m[8] = 3; // Kopfbyte: Punkte mal 2^3
+    m[8] = 3; // header byte: points times 2^3
     d.insert(d.end(), m.begin(), m.end());
     const auto c = parseModelCollection(d);
     REQUIRE(c.size() == 4);
@@ -182,13 +182,13 @@ TEST_CASE("Sammlungs-TBL: Verzeichnis mit Segmentzeigern") {
     CHECK(c[3].details[0].faceCount() == 1);
 
     auto z = d;
-    z[2] = 0; // Segment 0
+    z[2] = 0; // segment 0
     CHECK_THROWS_AS(parseModelCollection(z), FormatError);
     for (std::size_t n = 0; n < d.size(); ++n)
         CHECK_THROWS_AS(parseModelCollection(ByteView(d).first(n)), FormatError);
 }
 
-TEST_CASE("WLD: Datensaetze zu 20 Byte") {
+TEST_CASE("WLD: records of 20 bytes") {
     Bytes w;
     for (std::uint32_t v : {3u, 0x40000000u, 0xFFFFFF85u, 1000u, 0u}) { put16(w, v & 0xFFFF); put16(w, v >> 16); }
     const auto o = parseWorld(w);
@@ -201,7 +201,7 @@ TEST_CASE("WLD: Datensaetze zu 20 Byte") {
     CHECK_THROWS_AS(parseWorld(Bytes{}), FormatError);
 }
 
-TEST_CASE("Jede abgeschnittene oder verfaelschte Datei fuehrt hoechstens zu FormatError") {
+TEST_CASE("Every truncated or corrupted file leads to a FormatError at most") {
     const auto model = tinyModel();
     for (std::size_t n = 0; n < model.size(); ++n)
         CHECK_THROWS_AS(parseModel(ByteView(model).first(n)), FormatError);
@@ -215,10 +215,10 @@ TEST_CASE("Jede abgeschnittene oder verfaelschte Datei fuehrt hoechstens zu Form
 }
 
 namespace {
-// Zwei Flugzeuge: Tabelle zu 9 Byte, Namen; Texte mit 0 als Zeilenende, in anderer Reihenfolge.
+// Two airplanes: table of 9 bytes each, names; texts with 0 as the line end, in a different order.
 Bytes tinyFighters() {
     Bytes b;
-    put16(b, 4); // "Bbb" steht hinter "Aaa"
+    put16(b, 4); // "Bbb" stands behind "Aaa"
     b.insert(b.end(), {0, 1, 2, 3, 4, 5, 6});
     put16(b, 0);
     b.insert(b.end(), {2, 9, 9, 9, 9, 9, 9});
@@ -230,29 +230,29 @@ Bytes tinyFighters() {
 }
 Bytes tinyTexts() {
     Bytes b;
-    put16(b, 5);
+    put16(b, 4);
     put16(b, 0);
-    for (char ch : std::string("Zwei")) b.push_back(static_cast<std::uint8_t>(ch));
+    for (char ch : std::string("Two")) b.push_back(static_cast<std::uint8_t>(ch));
     b.push_back(0);
-    for (char ch : std::string("Eins")) b.push_back(static_cast<std::uint8_t>(ch));
+    for (char ch : std::string("One")) b.push_back(static_cast<std::uint8_t>(ch));
     b.push_back(0);
-    for (char ch : std::string("zwei")) b.push_back(static_cast<std::uint8_t>(ch));
+    for (char ch : std::string("two")) b.push_back(static_cast<std::uint8_t>(ch));
     b.push_back(0);
     return b;
 }
 } // namespace
 
-TEST_CASE("FIGHTER.DAT und FTEXT.DAT: Anzahl, Namen, Texte, defekte Dateien") {
+TEST_CASE("FIGHTER.DAT and FTEXT.DAT: count, names, texts, broken files") {
     const auto f = tinyFighters(), t = tinyTexts();
     const auto v = parseFighters(f, t);
     REQUIRE(v.size() == 2u);
     CHECK(v[0].name == "Bbb");
     CHECK(v[0].design == 0);
     CHECK(v[0].values == std::array<std::uint8_t, 6>{1, 2, 3, 4, 5, 6});
-    CHECK(v[0].text == "Eins zwei");
+    CHECK(v[0].text == "One two");
     CHECK(v[1].name == "Aaa");
     CHECK(v[1].design == 2);
-    CHECK(v[1].text == "Zwei");
+    CHECK(v[1].text == "Two");
     for (std::size_t n = 0; n < f.size(); ++n)
         CHECK_THROWS_AS(parseFighters(ByteView(f).first(n), t), FormatError);
     for (std::size_t n = 0; n < 4; ++n) CHECK_THROWS_AS(parseFighters(f, ByteView(t).first(n)), FormatError);
@@ -266,9 +266,9 @@ TEST_CASE("FIGHTER.DAT und FTEXT.DAT: Anzahl, Namen, Texte, defekte Dateien") {
     }
 }
 
-TEST_CASE("fighterListOrder: nach Einfuehrung aufsteigend, Gleichstand durch Tauschschritte") {
-    // values[0] Monat, values[1] Jahr. Wie bei den Alliierten: Eintrag 3 (spaeter) zuerst, dann
-    // gleiches Datum bei 0 und 2; der Tausch von 0 nach hinten setzt 2 vor 0.
+TEST_CASE("fighterListOrder: ascending by introduction, ties through swaps") {
+    // values[0] month, values[1] year. As with the Allies: entry 3 (later) first, then the same date for 0 and 2;
+    // swapping 0 to the back puts 2 before 0.
     std::vector<Fighter> f(4);
     f[0].values = {3, 16};
     f[1].values = {10, 15};
@@ -276,10 +276,10 @@ TEST_CASE("fighterListOrder: nach Einfuehrung aufsteigend, Gleichstand durch Tau
     f[3].values = {5, 15};
     CHECK(fighterListOrder(f, {0, 1, 2, 3}) == std::vector<std::size_t>{3, 1, 2, 0});
     CHECK(fighterListOrder(f, {}).empty());
-    CHECK_THROWS_AS((void)fighterListOrder(f, {0, 7}), std::out_of_range); // ungueltige Nummer: Fehler, kein Absturz
+    CHECK_THROWS_AS((void)fighterListOrder(f, {0, 7}), std::out_of_range); // invalid number: error, no crash
 }
 
-TEST_CASE("PNG: Aufbau und Groessenpruefung") {
+TEST_CASE("PNG: structure and size check") {
     Palette pal{};
     const Bytes px(6, 1);
     const auto png = encodePng(3, 2, px, pal);
@@ -287,20 +287,20 @@ TEST_CASE("PNG: Aufbau und Groessenpruefung") {
     CHECK_THROWS_AS(encodePng(3, 3, px, pal), FormatError);
 }
 
-TEST_CASE("PNG in Echtfarben: Farbtyp 2, Pixel unkomprimiert lesbar") {
+TEST_CASE("PNG in true color: color type 2, pixels readable uncompressed") {
     const std::vector<std::uint32_t> px{0x112233, 0x445566};
     const auto png = encodePngRgb(2, 1, px);
     REQUIRE(png.size() > 33);
-    CHECK(png[24] == 8); // Bittiefe
+    CHECK(png[24] == 8); // bit depth
     CHECK(png[25] == 2); // RGB
-    // Rohdaten: Filterbyte 0, dann je Pixel R, G, B
+    // raw data: filter byte 0, then R, G, B per pixel
     const Bytes raw{0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66};
     CHECK(std::search(png.begin(), png.end(), raw.begin(), raw.end()) != png.end());
     CHECK_THROWS_AS(encodePngRgb(2, 2, px), FormatError);
 }
 
 namespace {
-// Zwei Asse: deutsch (5 Abschuesse) und alliiert (7), Texte und Flugzeuge.
+// Two aces: German (5 victories) and Allied (7), texts and airplanes.
 void putStr(Bytes& b, const std::string& s) {
     for (char ch : s) b.push_back(static_cast<std::uint8_t>(ch));
     b.push_back(0);
@@ -336,16 +336,16 @@ Bytes tinyAcePlanes() {
     put16(p, 0);
     Bytes body;
     body.push_back(20);
-    putStr(body, "Zeile 1");
+    putStr(body, "Line 1");
     putStr(body, "");
     body.push_back(0xFD);
     body.push_back(18);
-    putStr(body, "Zweites");
+    putStr(body, "Second");
     body.push_back(0xFD);
     body.push_back(0xFD);
     const auto second = body.size();
     body.push_back(6);
-    putStr(body, "Alliiert");
+    putStr(body, "Allied");
     body.push_back(0xFD);
     body.push_back(0xFD);
     p[2] = static_cast<std::uint8_t>(second);
@@ -354,7 +354,7 @@ Bytes tinyAcePlanes() {
 }
 } // namespace
 
-TEST_CASE("ACE.DAT und APLANE.DAT: Asse, Texte, Flugzeuge, Reihenfolge, defekte Dateien") {
+TEST_CASE("ACE.DAT and APLANE.DAT: aces, texts, airplanes, order, broken files") {
     const auto a = tinyAces(), p = tinyAcePlanes();
     const auto v = parseAces(a, p);
     REQUIRE(v.size() == 2u);
@@ -367,10 +367,10 @@ TEST_CASE("ACE.DAT und APLANE.DAT: Asse, Texte, Flugzeuge, Reihenfolge, defekte 
     CHECK(v[1].taunt[1] == "T2");
     REQUIRE(v[0].planes.size() == 2u);
     CHECK(v[0].planes[0].type == 20);
-    CHECK(v[0].planes[0].lines == std::vector<std::string>{"Zeile 1", ""});
+    CHECK(v[0].planes[0].lines == std::vector<std::string>{"Line 1", ""});
     CHECK(v[0].planes[1].type == 18);
     REQUIRE(v[1].planes.size() == 1u);
-    CHECK(v[1].planes[0].lines == std::vector<std::string>{"Alliiert"});
+    CHECK(v[1].planes[0].lines == std::vector<std::string>{"Allied"});
     CHECK(fighterIndex(6) == 6);
     CHECK(fighterIndex(12) == -1);
     CHECK(fighterIndex(17) == -1);
@@ -379,8 +379,8 @@ TEST_CASE("ACE.DAT und APLANE.DAT: Asse, Texte, Flugzeuge, Reihenfolge, defekte 
     CHECK(fighterIndex(28) == -1);
     CHECK(aceListOrder(v) == std::vector<std::size_t>{0, 1});
 
-    // Gleichstand: Auswahlsortieren mit Tausch, bei gleichen Werten gewinnt der letzte. Von Hand:
-    // [0,2,3,4] -> 3 nach vorn: [3,2,0,4] -> unter 2 und 0 (je 40) gewinnt 0: [3,0,2,4].
+    // Tie: selection sort with swaps, among equal values the last one wins. By hand: [0,2,3,4] -> 3 to the front:
+    // [3,2,0,4] -> among 2 and 0 (40 each) 0 wins: [3,0,2,4].
     std::vector<Ace> s(5);
     const std::uint8_t k[] = {40, 10, 40, 50, 10};
     for (std::size_t i = 0; i < 5; ++i) s[i].kills = k[i];
@@ -399,15 +399,15 @@ TEST_CASE("ACE.DAT und APLANE.DAT: Asse, Texte, Flugzeuge, Reihenfolge, defekte 
     }
 }
 
-TEST_CASE("RBM: texturiertes Modell, defekte Dateien") {
+TEST_CASE("RBM: textured model, broken files") {
     auto putF = [](Bytes& b, float v) { put32(b, std::bit_cast<std::uint32_t>(v)); };
-    // Ein drehbares Teil, ein Werkstoff mit Textur, eine Gruppe, ein Draht, drei Ecken, Textur 2 x 2, eine
-    // Stellung, die eine Ecke und den Draht bewegt.
+    // One rotating part, one material with texture, one group, one wire, three corners, texture 2 x 2, one pose that
+    // moves one corner and the wire.
     auto make = [&](std::uint32_t lastIndex, float x, std::uint32_t poseCorner = 2, std::uint32_t poseWire = 0,
                     float axis = 1, std::uint32_t poseSize = 1) {
         Bytes b{'R', 'B', 'M', '1'};
         for (std::uint32_t n : {1u, 1u, 1u, 1u, 3u, 3u, 2u, 2u, 1u, 1u, 1u}) put32(b, n);
-        Bytes name{'R', 'u', 'm', 'p', 'f'};
+        Bytes name{'F', 'u', 's', 'e', 'l', 'a', 'g', 'e'};
         name.resize(24);
         b.insert(b.end(), name.begin(), name.end());
         for (float v : {0.0f, 1.5f, -2.0f, 0.0f, axis, 0.0f, 2.25f}) putF(b, v);
@@ -440,7 +440,7 @@ TEST_CASE("RBM: texturiertes Modell, defekte Dateien") {
     const Bytes good = make(2, 0.5f);
     const RbmModel m = parseRbm(good);
     REQUIRE(m.parts.size() == 1);
-    CHECK(m.parts[0].name == "Rumpf");
+    CHECK(m.parts[0].name == "Fuselage");
     CHECK(m.parts[0].pivot[1] == 1.5f);
     CHECK(m.parts[0].axis[1] == 1.0f);
     CHECK(m.parts[0].sweep == 2.25f);
@@ -463,13 +463,13 @@ TEST_CASE("RBM: texturiertes Modell, defekte Dateien") {
     CHECK(m.texels == Bytes{1, 2, 3, 4});
     CHECK(m.texPalette[200].r == 200);
 
-    CHECK_THROWS_AS(parseRbm(make(3, 0.5f)), FormatError);                                 // Ecke 3 gibt es nicht
+    CHECK_THROWS_AS(parseRbm(make(3, 0.5f)), FormatError);                                 // corner 3 does not exist
     CHECK_THROWS_AS(parseRbm(make(2, std::numeric_limits<float>::quiet_NaN())), FormatError);
-    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 3)), FormatError);       // Stellung bewegt Ecke 3
-    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 2, 1)), FormatError);    // Stellung bewegt Draht 1
-    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 2, 0, 0.5f)), FormatError); // Achse nicht 1 lang
-    CHECK_NOTHROW(parseRbm(make(2, 0.5f, 2, 0, 0)));                // Achse 0: festes Teil
-    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 2, 0, 1, 2)), FormatError); // Groesse der Stellung gegen den Kopf
+    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 3)), FormatError);       // pose moves corner 3
+    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 2, 1)), FormatError);    // pose moves wire 1
+    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 2, 0, 0.5f)), FormatError); // axis not of length 1
+    CHECK_NOTHROW(parseRbm(make(2, 0.5f, 2, 0, 0)));                // axis 0: fixed part
+    CHECK_THROWS_AS(parseRbm(make(2, 0.5f, 2, 0, 1, 2)), FormatError); // size of the pose against the header
     CHECK_THROWS_AS(parseRbm({}), FormatError);
     for (std::size_t n = 0; n < good.size(); n += 7) CHECK_THROWS_AS(parseRbm(ByteView(good).first(n)), FormatError);
     auto bad = [&](std::size_t at, std::uint8_t v) {
@@ -477,18 +477,18 @@ TEST_CASE("RBM: texturiertes Modell, defekte Dateien") {
         b[at] = v;
         CHECK_THROWS_AS(parseRbm(b), FormatError);
     };
-    bad(3, '2');      // Kennung
-    bad(20 + 3, 255); // riesige Eckenzahl: Abbruch vor dem Anfordern von Speicher
-    bad(28, 3);       // Textur keine Zweierpotenz
-    bad(36 + 3, 255); // riesige Zahl von Stellungen
-    bad(104, 9);      // Gruppe mit unbekanntem Teil
+    bad(3, '2');      // tag
+    bad(20 + 3, 255); // huge number of corners: stop before requesting memory
+    bad(28, 3);       // texture not a power of two
+    bad(36 + 3, 255); // huge number of poses
+    bad(104, 9);      // group with an unknown part
 }
 
-TEST_CASE("Klang: Dauerton, defekte Dateien") {
-    // Geraete 0x0C (uebergangen) und 0 (AdLib) mit je einer Spur
+TEST_CASE("Sound: sustained note, broken files") {
+    // devices 0x0C (skipped) and 0 (AdLib) with one track each
     auto make = [](Bytes track, std::uint16_t start = 17) {
         Bytes b{0x84, 0, 0x0C, 0, 0};
-        put16(b, 999), put16(b, 999); // fremde Spur ausserhalb der Datei stoert nicht
+        put16(b, 999), put16(b, 999); // a foreign track outside the file does no harm
         b.insert(b.end(), {0xFF, 0, 0, 0});
         put16(b, start);
         put16(b, static_cast<std::uint16_t>(track.size()));
@@ -500,13 +500,13 @@ TEST_CASE("Klang: Dauerton, defekte Dateien") {
     const HeldNote n = parseHeldNote(make(held));
     CHECK((n.program == 7 && n.volume == 100 && n.note == 33 && n.velocity == 80));
     const Bytes good = make(held);
-    CHECK_THROWS_AS(parseHeldNote(make({1, 1, 0, 0x91, 30, 90, 1, 0x81, 30, 0, 0, 0xFC})), FormatError); // losgelassen
+    CHECK_THROWS_AS(parseHeldNote(make({1, 1, 0, 0x91, 30, 90, 1, 0x81, 30, 0, 0, 0xFC})), FormatError); // released
     const HeldNote off = parseNote(make({1, 1, 0, 0x91, 30, 90, 1, 0x81, 30, 0, 0, 0xFC}));
     CHECK((off.note == 30 && off.velocity == 90 && off.ticks == 1));
-    CHECK(parseNote(make({1, 1, 9, 0x91, 30, 90, 0xF8, 5, 30, 0, 7, 30, 0, 0, 0xFC})).ticks == 245); // Anschlag 0, nur das erste Mal
+    CHECK(parseNote(make({1, 1, 9, 0x91, 30, 90, 0xF8, 5, 30, 0, 7, 30, 0, 0, 0xFC})).ticks == 245); // velocity 0, only the first time
     CHECK(parseNote(make(held)).ticks == 0);
-    CHECK_THROWS_AS(parseNote(make({1, 1, 0, 0xFC})), FormatError); // keine Note
-    CHECK_THROWS_AS(parseHeldNote(make({1, 1, 0, 5, 5})), FormatError);                                  // ohne Status
+    CHECK_THROWS_AS(parseNote(make({1, 1, 0, 0xFC})), FormatError); // no note
+    CHECK_THROWS_AS(parseHeldNote(make({1, 1, 0, 5, 5})), FormatError);                                  // without status
     CHECK_THROWS_AS(parseHeldNote(make(held, 60)), FormatError);
     for (std::size_t k = 0; k + 2 < good.size(); ++k) CHECK_THROWS_AS(parseHeldNote(ByteView(good).first(k)), FormatError);
     CHECK_THROWS_AS(parseSounds({}), FormatError);
@@ -521,8 +521,8 @@ TEST_CASE("Klang: Dauerton, defekte Dateien") {
     }
 }
 
-TEST_CASE("OPL2: Tonhoehe, Pegel, Huellkurve") {
-    // Sinus des Traegers allein: Modulator voll gedaempft. 343 * 2^4 * 49716 / 2^20 = 260,2 Hz.
+TEST_CASE("OPL2: pitch, level, envelope") {
+    // Sine of the carrier alone: modulator fully attenuated. 343 * 2^4 * 49716 / 2^20 = 260.2 Hz.
     OplChannel c;
     c.op[0] = {0x21, 0x3F, 0xF0, 0x0F, 0};
     c.op[1] = {0x21, 0, 0xF0, 0x0A, 0};
@@ -540,13 +540,13 @@ TEST_CASE("OPL2: Tonhoehe, Pegel, Huellkurve") {
     }
     CHECK(rises == doctest::Approx(260).epsilon(0.005));
     CHECK(peak == doctest::Approx(4084).epsilon(0.01));
-    // Daempfung um 8 Schritte zu 0,75 dB = 6 dB: halber Ausschlag.
+    // Attenuation by 8 steps of 0.75 dB = 6 dB: half the amplitude.
     c.op[1].r40 = 8;
     v.set(c);
     peak = 0;
     for (int i = 0; i < 1000; ++i) peak = std::max(peak, v.sample());
     CHECK(peak == doctest::Approx(2042).epsilon(0.01));
-    // Losgelassen klingt der Ton aus und verstummt.
+    // When released the note fades out and goes silent.
     c.rB0 = 0x11;
     v.set(c);
     CHECK_FALSE(v.silent());

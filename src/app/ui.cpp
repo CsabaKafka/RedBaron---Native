@@ -10,10 +10,10 @@ void App::input(const Input& in) {
         mouse_ = std::pair{in.x, in.y};
     if (in.type == Input::MouseLeave) mouse_.reset();
     if (in.type == Input::KeyUp) {
-        // Loslassen erfahren alle offenen Bildschirme, damit unter einem Menue keine Taste haengen bleibt.
+        // All open screens are told about releases so that no key gets stuck below a menu.
         for (auto& s : stack_) s->input(in, *this);
     } else if (running()) {
-        // Taste G oeffnet GRAPHICS OPTIONS auf jedem Bildschirm und schliesst es wieder (Wunsch des Nutzers).
+        // The G key opens GRAPHICS OPTIONS on every screen and closes it again (our addition).
         if (in.type == Input::KeyDown && in.key == Key::Char && in.ch == 'G') {
             if (stack_.back()->isGraphicsMenu()) closeGraphicsMenu();
             else push(makeGraphicsMenu(*this));
@@ -30,8 +30,8 @@ void App::applyChanges() {
         if (!stack_.empty()) stack_.pop_back();
     }
     if (pending_) stack_.push_back(std::move(pending_));
-    // Nach GRAPHICS OPTIONS erfaehrt der Bildschirm darunter, wo die Maus jetzt steht; seine
-    // Hervorhebung und sein Mauszeiger stammen sonst noch vom Oeffnen.
+    // After GRAPHICS OPTIONS the screen below is told where the mouse is now; otherwise its highlight and its mouse
+    // pointer would still be those from the moment of opening.
     if (resume_) {
         resume_ = false;
         if (running()) {

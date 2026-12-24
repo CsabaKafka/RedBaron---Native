@@ -1,8 +1,7 @@
-// Blick vom Platz des Piloten, bildfuellend: Cockpit mit Zifferblaettern, dahinter die Landschaft von
-// VIEW AIRPLANES. Ergaenzung auf Wunsch des Nutzers fuer texturierte Modelle mit Augpunkt (bisher Fokker
-// Eindecker). Das Flugzeug steht am Boden; geflogen wird hier nicht. Motor,
-// Zeiger, Kompassrose, Knueppel, Pedale und Ruder bewegen sich (app/motion.h). Bedienung, Blickwinkel und
-// Grenzen sind frei gewaehlt (ANNAHME, docs/OFFEN.md).
+// View from the pilot's seat, filling the screen: cockpit with dials, behind it the landscape of VIEW AIRPLANES. Our
+// addition for textured models with an eye point (so far the Fokker Eindecker). The airplane stands on the ground;
+// there is no flying here. Engine, needles, compass card, stick, pedals and control surfaces move (app/motion.h).
+// Operation, field of view and limits are freely chosen (ASSUMPTION, docs/OPEN.md).
 #include "app/cockpit.h"
 
 #include <algorithm>
@@ -15,11 +14,11 @@ namespace rb {
 namespace {
 
 constexpr double kDeg = 3.14159265358979323846 / 180;
-// Ausgangsblick: nach vorn und so weit nach unten, dass Visier und Instrumente im Bild sind.
-constexpr CockpitLook kStart{0, -20 * kDeg, 160}; // 160 Pixel: 90 Grad Bildbreite
+// Initial view: forward and far enough down to have sight and instruments in the image.
+constexpr CockpitLook kStart{0, -20 * kDeg, 160}; // 160 pixels: 90 degrees across the image
 constexpr double kYawMax = 165 * kDeg, kPitchMin = -75 * kDeg, kPitchMax = 60 * kDeg;
-constexpr double kFocalMin = 120, kFocalMax = 960; // 106 bis 19 Grad Bildbreite
-constexpr double kStep = 4 * kDeg;                 // je Tastendruck
+constexpr double kFocalMin = 120, kFocalMax = 960; // 106 to 19 degrees across the image
+constexpr double kStep = 4 * kDeg;                 // per key press
 constexpr double kZoomStep = 1.15;
 
 class CockpitView : public Screen {
@@ -27,7 +26,7 @@ public:
     CockpitView(App& app, const CockpitSetup& s)
         : app_(app), s_(s), look_(app.cockpitLook.value_or(kStart)) {
         const auto essentials = parseBmp(app.data.load("ESNTL.BMP"));
-        if (essentials.empty()) throw FormatError("ESNTL.BMP: kein Mauszeiger enthalten");
+        if (essentials.empty()) throw FormatError("ESNTL.BMP: contains no mouse pointer");
         cursor_ = essentials.front();
     }
 
@@ -60,7 +59,7 @@ public:
             break;
         case Input::MouseLeave: mouseSeen_ = dragging_ = pressedRight_ = false; break;
         case Input::MouseMove:
-            // Die Umgebung folgt der gezogenen Maus.
+            // The surroundings follow the dragged mouse.
             if (dragging_) turn(in.dx / look_.focal, in.dy * 1.2 / look_.focal);
             break;
         case Input::Wheel: zoom(in.wheel > 0 ? kZoomStep : 1 / kZoomStep); break;
@@ -74,7 +73,7 @@ public:
             case Key::PageDown: zoom(1 / kZoomStep); break;
             case Key::Home: look_ = kStart; break;
             case Key::Escape: app.pop(); break;
-            case Key::Space: s_.motion.control(' ', true); break; // MG wie im Original (Handbuch S. C-10)
+            case Key::Space: s_.motion.control(' ', true); break; // gun as in the original (manual p. C-10)
             case Key::Char:
                 if (in.ch == 'C') app.pop();
                 if (in.ch == 'E') s_.motion.toggleEngine();
@@ -88,14 +87,14 @@ public:
             if (in.key == Key::Space) s_.motion.control(' ', false);
             break;
         }
-        app.cockpitLook = look_; // bleibt fuer die Sitzung, wie die Kamera der Aussenansicht
+        app.cockpitLook = look_; // kept for the session, like the camera of the outside view
     }
 
     void draw(Canvas& c) override {
         c.pal = app_.originalSky ? s_.pal : s_.darkSky;
         const int k = app_.airplaneHighRes ? 4 : 1;
         const bool color = app_.trueColor;
-        // Ohne Aenderung nicht neu rechnen: Das Fenster zeichnet auch im Stillstand laufend.
+        // Do not render again without a change: the window redraws continuously even when nothing moves.
         const State now{look_.yaw, look_.pitch, look_.focal, k, color, app_.originalSky, s_.motion.state()};
         if (now != drawn_) {
             render(c.pal, k, color);
@@ -131,7 +130,7 @@ private:
         v.landscape = &s_.landscape;
         Landscape land;
         v = cockpitView(s_.mesh, s_.model, look_, v, land);
-        if (!s_.showLandscape) land.objects = nullptr; // Boden und Horizont bleiben
+        if (!s_.showLandscape) land.objects = nullptr; // ground and horizon stay
         v.textured = &s_.mesh;
         v.index = &s_.index;
         paintBands(scene_, static_cast<int>(std::clamp(std::lround(horizonRow(v)), -1000L, 1000L)), 200);
@@ -147,7 +146,7 @@ private:
         renderGroundSceneParallel(scene_, s_.model, v);
     }
 
-    // Mauszeiger des Originals, in hoher Aufloesung 4-fach vergroessert wie in VIEW AIRPLANES.
+    // Mouse pointer of the original, magnified 4 times in high resolution as in VIEW AIRPLANES.
     void drawCursor(Canvas& c, int k, bool color) const {
         for (int y = 0; y < cursor_.height; ++y)
             for (int x = 0; x < cursor_.width; ++x) {

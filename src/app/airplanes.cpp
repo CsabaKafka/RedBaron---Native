@@ -1,9 +1,8 @@
-// VIEW AIRPLANES nach den DOSBox-Screenshots referenz/ps_004 bis ps_016.
-// Zuerst fragt der Dialog VIEW WHOSE AIRPLANES? (ps_015, Palette PS.PAL) nach der Seite.
-// Liste und Texte kommen aus FIGHTER.DAT und FTEXT.DAT, Modelle aus den TBL/CLG-Dateien, Palette
-// FIGHTER.PAL, Zierteile aus PARTS.BMP. Rahmen, Leiste, Knoepfe und Pfeilraute sind aus dem
-// Screenshot vermessen und werden in test_ui.cpp pixelgenau verglichen. Die Szene (Kamera,
-// Boden, Schatten) ist nur angenaehert (ANNAHME, docs/OFFEN.md).
+// VIEW AIRPLANES after the DOSBox screenshots ps_004 to ps_016. First the dialog VIEW WHOSE AIRPLANES? (ps_015, palette
+// PS.PAL) asks for the side. List and texts come from FIGHTER.DAT and FTEXT.DAT, models from the TBL/CLG files, palette
+// FIGHTER.PAL, ornaments from PARTS.BMP. Frame, bar, buttons and arrow diamond are measured in the screenshot and
+// compared pixel by pixel in test_ui.cpp. The scene (camera, ground, shadow) is only an approximation (ASSUMPTION,
+// docs/OPEN.md).
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -25,64 +24,62 @@
 namespace rb {
 namespace {
 
-// ANNAHME: Zuordnung Name -> Modell und Seite ueber die Namen; die Dateien verweisen nicht
-// aufeinander. Verglichen wird ohne Leerzeichen, weil FIGHTER.DAT im Volume "D.H.2" schreibt
-// und die lose Datei "D. H. 2".
+// ASSUMPTION: name -> model and side are assigned by name; the files do not refer to each other. Spaces are ignored in
+// the comparison because FIGHTER.DAT in the volume says "D.H.2" and the loose file "D. H. 2".
 struct Known {
     const char* name;
     const char* model;
     AirForce side;
 };
 
-// Lackierzonen 0..5 je Modell, gemessen an der normalen Ansicht jedes Flugzeugs (ps_075 bis ps_096):
-// Kamera an Umriss und Schatten angepasst, dann je Zone die haeufigste Farbe unter ihren Pixeln.
-// Das Original schattiert je Flaeche (mehrere Toene einer Farbreihe je Zone); hier traegt jede Zone
-// ihren haeufigsten Ton. ANNAHME: Nicht sichtbare Zonen tragen die Farbe mit den meisten Pixeln.
-// Zone 2 (Oberseite oberer Fluegel) und 5 liegen vor dem Hintergrund und sind ohne dessen Ausblendung
-// gemessen (siehe app/aceliveries.h).
+// Livery zones 0..5 per model, measured in the normal view of every airplane (ps_075 to ps_096): camera fitted to
+// outline and shadow, then for every zone the most frequent color under its pixels. The original shades every face
+// (several tones of a color row per zone); here every zone carries its most frequent tone. ASSUMPTION: zones that are
+// not visible carry the color with the most pixels. Zone 2 (upper side of the upper wing) and 5 lie in front of the
+// background and were measured without masking it (see app/aceliveries.h).
 struct Livery {
     const char* model;
     std::array<std::uint8_t, 6> zones;
 };
 constexpr Livery kLiveries[] = {
-    {"FOKE3", {47, 47, 47, 47, 38, 47}}, // ps_075 Fokker Eindecker, Zone 1, 3, 5 nicht sichtbar
-    {"HALBD2", {47, 38, 99, 94, 38, 38}}, // ps_076 Halberstadt D. II, Zone 1, 5 nicht sichtbar
-    {"ALBA_D2", {23, 14, 79, 79, 14, 79}}, // ps_077 Albatros D. II, Zone 5 nicht sichtbar
-    {"ALBA_D3", {79, 73, 23, 23, 72, 23}}, // ps_078 Albatros D. III, Zone 5 nicht sichtbar
-    {"ALBA_D5", {23, 14, 79, 79, 12, 79}}, // ps_079 Albatros D. Va, Zone 5 nicht sichtbar
-    {"PFALZ", {79, 73, 87, 79, 73, 79}}, // ps_080 Pfalz D. III, Zone 5 nicht sichtbar
-    {"FOKDR1", {23, 79, 79, 79, 15, 79}}, // ps_081 Fokker Dr. I, Zone 1, 5 nicht sichtbar
-    {"FOKD7", {111, 81, 111, 107, 102, 111}}, // ps_082 Fokker D. VII, Zone 5 nicht sichtbar
-    {"SIEMENS", {43, 37, 95, 95, 38, 43}}, // ps_083 Siemens Schuckert, Zone 5 nicht sichtbar, Zone 4 = Rumpfseite
-    {"FOKD8", {95, 89, 95, 95, 89, 95}}, // ps_084 Fokker D. VIII, Zone 3, 5 nicht sichtbar, Zone 4 = Rumpfseite
-    {"NIEU11", {87, 87, 87, 87, 75, 87}}, // ps_085 Nieuport 11, Zone 1, 5 nicht sichtbar
-    {"MORANE", {87, 87, 87, 87, 75, 87}}, // ps_086 Morane Bullet, Zone 3, 5 nicht sichtbar, Zone 0, 1 nur wenige Pixel am Leitwerk
-    {"AIRCO", {75, 95, 99, 95, 90, 89}}, // ps_087 Airco D. H. 2, Zone 1 nicht sichtbar, Zone 4 und 5 = Gondel
-    {"SOPPUP", {99, 90, 99, 95, 90, 95}}, // ps_088 Sopwith Pup, Zone 5 nicht sichtbar
-    {"NIEUPORT", {87, 87, 87, 79, 75, 87}}, // ps_089 Nieuport 17, Zone 1, 5 nicht sichtbar
-    {"SPAD_7", {99, 96, 99, 99, 93, 99}}, // ps_090 Spad 7, Zone 5 nicht sichtbar
-    {"SOPTRI", {99, 94, 99, 95, 88, 99}}, // ps_091 Sopwith Triplane, Zone 5 nicht sichtbar, Zone 3 = mittlerer Fluegel
-    {"SE5", {99, 90, 99, 95, 90, 90}}, // ps_092 S. E. 5a, Zone 5 = Motorhaube
-    {"CAMEL", {99, 90, 99, 95, 99, 99}}, // ps_093 Sopwith Camel, Zone 5 nicht sichtbar
-    {"SPAD_13", {99, 96, 99, 99, 93, 99}}, // ps_094 Spad 13, Zone 5 nicht sichtbar
-    {"NIEU28", {99, 99, 99, 99, 88, 99}}, // ps_095 Nieuport 28, Zone 1, 5 nicht sichtbar
-    {"SNIPE", {99, 90, 99, 95, 90, 95}}, // ps_096 Sopwith Snipe, Zone 5 nicht sichtbar
+    {"FOKE3", {47, 47, 47, 47, 38, 47}}, // ps_075 Fokker Eindecker, zone 1, 3, 5 not visible
+    {"HALBD2", {47, 38, 99, 94, 38, 38}}, // ps_076 Halberstadt D. II, zone 1, 5 not visible
+    {"ALBA_D2", {23, 14, 79, 79, 14, 79}}, // ps_077 Albatros D. II, zone 5 not visible
+    {"ALBA_D3", {79, 73, 23, 23, 72, 23}}, // ps_078 Albatros D. III, zone 5 not visible
+    {"ALBA_D5", {23, 14, 79, 79, 12, 79}}, // ps_079 Albatros D. Va, zone 5 not visible
+    {"PFALZ", {79, 73, 87, 79, 73, 79}}, // ps_080 Pfalz D. III, zone 5 not visible
+    {"FOKDR1", {23, 79, 79, 79, 15, 79}}, // ps_081 Fokker Dr. I, zone 1, 5 not visible
+    {"FOKD7", {111, 81, 111, 107, 102, 111}}, // ps_082 Fokker D. VII, zone 5 not visible
+    {"SIEMENS", {43, 37, 95, 95, 38, 43}}, // ps_083 Siemens Schuckert, zone 5 not visible, zone 4 = fuselage side
+    {"FOKD8", {95, 89, 95, 95, 89, 95}}, // ps_084 Fokker D. VIII, zone 3, 5 not visible, zone 4 = fuselage side
+    {"NIEU11", {87, 87, 87, 87, 75, 87}}, // ps_085 Nieuport 11, zone 1, 5 not visible
+    {"MORANE", {87, 87, 87, 87, 75, 87}}, // ps_086 Morane Bullet, zone 3, 5 not visible, zone 0, 1 only a few pixels at
+                                          // the tail
+    {"AIRCO", {75, 95, 99, 95, 90, 89}}, // ps_087 Airco D. H. 2, zone 1 not visible, zone 4 and 5 = nacelle
+    {"SOPPUP", {99, 90, 99, 95, 90, 95}}, // ps_088 Sopwith Pup, zone 5 not visible
+    {"NIEUPORT", {87, 87, 87, 79, 75, 87}}, // ps_089 Nieuport 17, zone 1, 5 not visible
+    {"SPAD_7", {99, 96, 99, 99, 93, 99}}, // ps_090 Spad 7, zone 5 not visible
+    {"SOPTRI", {99, 94, 99, 95, 88, 99}}, // ps_091 Sopwith Triplane, zone 5 not visible, zone 3 = middle wing
+    {"SE5", {99, 90, 99, 95, 90, 90}}, // ps_092 S. E. 5a, zone 5 = cowling
+    {"CAMEL", {99, 90, 99, 95, 99, 99}}, // ps_093 Sopwith Camel, zone 5 not visible
+    {"SPAD_13", {99, 96, 99, 99, 93, 99}}, // ps_094 Spad 13, zone 5 not visible
+    {"NIEU28", {99, 99, 99, 99, 88, 99}}, // ps_095 Nieuport 28, zone 1, 5 not visible
+    {"SNIPE", {99, 90, 99, 95, 90, 95}}, // ps_096 Sopwith Snipe, zone 5 not visible
 };
 
-// Szene je Seite. Belegt (Nutzer): Beim Blaettern bleibt der Hintergrund exakt stehen, nur das
-// Flugzeug wechselt; Horizont und Anfangsdrehung gehoeren also zur Seite, nicht zum Flugzeug.
-// heading: Drehung der Anfangsansicht in Bogenmass, durch Umrissvergleich ermittelt.
-// horizon: Zeile des Horizonts.
+// Scene per side. Confirmed by playing the original: when paging, the background stays exactly the same, only the
+// airplane changes; so horizon and initial rotation belong to the side, not to the airplane. heading: rotation of the
+// initial view in radians, found by comparing outlines. horizon: row of the horizon.
 struct Scene {
     double heading;
     int horizon;
 };
-// Belegt (ps_075 bis ps_096): Beide Seiten zeigen das Flugzeug mit der Nase nach links vor Hangar und
-// Fahne, deutsch mit Horizont 78 (ps_075 gleicht ps_006), alliiert mit 74. ps_004 und ps_005 zeigen
-// eine gedrehte Kamera (die Drehung bleibt in der Sitzung erhalten). ANNAHME: Die alliierte Seite
-// hat dieselbe Anfangsdrehung wie die deutsche (Umrissvergleich, Abweichung im Rahmen der Messung).
-constexpr Scene kCentralScene{-0.8455, 78}; // Fokker Eindecker, ps_006 und ps_075
-constexpr Scene kAlliedScene{-0.8455, 74};  // ps_085 bis ps_096
+// Confirmed (ps_075 to ps_096): both sides show the airplane with its nose to the left in front of hangar and flag, the
+// German one with horizon 78 (ps_075 equals ps_006), the Allied one with 74. ps_004 and ps_005 show a rotated camera
+// (the rotation is kept during the session). ASSUMPTION: the Allied side has the same initial rotation as the German
+// one (outline comparison, deviation within the accuracy of the measurement).
+constexpr Scene kCentralScene{-0.8455, 78}; // Fokker Eindecker, ps_006 and ps_075
+constexpr Scene kAlliedScene{-0.8455, 74};  // ps_085 to ps_096
 const Scene& sceneOf(AirForce f) { return f == AirForce::Central ? kCentralScene : kAlliedScene; }
 
 constexpr Known kKnown[] = {
@@ -108,9 +105,8 @@ const Known* lookup(const std::string& name) {
     return nullptr;
 }
 
-// Pfeilraute: vier Rauten mit Radius 7. Pfeilmasken relativ zur Mitte, aus ps_004 abgelesen
-// (Pixel mit Farbe 246 oder 252). Die Punkte am Rand der Raute stammen von den Nachbarrauten
-// und werden beim Zeichnen ausgelassen.
+// Arrow diamond: four diamonds with radius 7. Arrow masks relative to the center, read from ps_004 (pixels with color
+// 246 or 252). The dots at the edge of a diamond come from the neighboring diamonds and are left out when drawing.
 struct Arrow {
     int cx, cy;
     std::vector<std::pair<int, int>> mask;
@@ -155,66 +151,59 @@ struct Btn {
     Box box;
     const char* text;
 };
-// Die drei unteren Knoepfe wie in ps_004. ROTATE ist eine Ergaenzung (Wunsch des Nutzers) rechts
-// neben dem dafuer verkleinerten Textfeld; die Pfeiltasten laufen in dieser Reihenfolge im Kreis.
+// The three lower buttons as in ps_004. ROTATE is our addition, to the right of the text field, which is narrower for
+// it; the arrow keys go around in this order.
 constexpr std::array<Btn, 4> kButtons{{{{9, 178, 100, 195}, "PREVIOUS"},
                                        {{114, 178, 205, 195}, "NEXT"},
                                        {{219, 178, 310, 195}, "BACK"},
                                        {{258, 149, 310, 166}, "ROTATE"}}};
-// Hat das Flugzeug ein Cockpit (texturiertes Modell mit Augpunkt), teilen sich ROTATE und COCKPIT den
-// Platz neben dem Textfeld (Wunsch des Nutzers; Aufteilung ANNAHME).
+// If the airplane has a cockpit (textured model with an eye point), ROTATE and COCKPIT share the space next to the text
+// field (our addition; the split is an ASSUMPTION).
 constexpr std::array<Btn, 5> kCockpitButtons{{kButtons[0], kButtons[1], kButtons[2],
                                               {{258, 143, 310, 158}, "ROTATE"},
                                               {{258, 160, 310, 175}, "COCKPIT"}}};
 enum ButtonId { Previous, Next, Continue, Rotate, Cockpit };
 
-// Textfeld im Original (ps_004, ps_005): Rahmen (64,149)-(306,172), Text ab (67,152) in Farbe 248,
-// Zeilenabstand 6, Umbruch bei 230 bis 232 Pixeln (belegt durch beide Screenshots).
-// Abweichung (Wunsch des Nutzers): Fuer den Knopf ROTATE ist das Feld schmaler und dafuer eine
-// Zeile hoeher; Rahmen, Farben und Zeilenabstand bleiben.
+// Text field in the original (ps_004, ps_005): frame (64,149)-(306,172), text from (67,152) in color 248, line spacing
+// 6, wrapping at 230 to 232 pixels (confirmed by both screenshots). Our deviation: the field is narrower to make room
+// for the ROTATE button and one line taller in return; frame, colors and line spacing stay.
 constexpr Box kTextBox{64, 143, 250, 172};
 constexpr int kTextX = 67, kTextY = 146, kLineStep = 6;
-constexpr int kWrapWidth = kTextBox.x1 - 2 - kTextX + 1; // bis zum Innenrand
+constexpr int kWrapWidth = kTextBox.x1 - 2 - kTextX + 1; // to the inner edge
 
 constexpr int kSceneBottom = 139;
-constexpr double kLandscapeFocal = 132.3; // Brennweite der Landschaft, siehe AirplaneViewer
-// Pfeilraute im Original (ps_006 bis ps_013, Fokker Eindecker): Jeder Klick auf links/rechts laesst
-// die Kamera um etwa 7,3 Grad um das Flugzeug kreisen (gemessen: 3 Klicks rechts = 7,1/13,8/21,9
-// Grad), die Landschaft dreht mit; hoch/runter zoomen (ps_011: runter vergroessert den Abstand um
-// den Faktor 1,21).
-// Abweichung auf Wunsch des Nutzers, wie in der ersten Fassung: Die Kamera gleitet, solange ein
-// Pfeil gedrueckt ist und der Mauszeiger darauf bleibt. Links/rechts kreist sie um das Flugzeug,
-// hoch/runter faehrt sie auf einer Kreisbahn nach oben oder unten und blickt dabei weiter auf das
-// Flugzeug; der Horizont wandert mit. Kein Zoom. ANNAHME (Werte der ersten Fassung): kreisen 1,5
-// Bogenmass je Sekunde, heben/senken 0,5 Bogenmass je Sekunde von 0,1 unter bis 0,6 ueber der
-// Anfangsneigung.
-// Belegt (Nutzer): Die Kamera bleibt auch beim erneuten Oeffnen von VIEW AIRPLANES stehen, die
-// Anfangsansicht gibt es nur nach dem Spielstart (App::airplaneCamera).
+constexpr double kLandscapeFocal = 132.3; // focal length of the landscape, see AirplaneViewer
+// Arrow diamond in the original (ps_006 to ps_013, Fokker Eindecker): every click on left/right moves the camera around
+// the airplane by about 7.3 degrees (measured: 3 clicks to the right = 7.1/13.8/21.9 degrees), the landscape turns
+// along; up/down zoom (ps_011: down increases the distance by the factor 1.21). Our deviation, as in the first version:
+// the camera glides as long as an arrow is held and the mouse pointer stays on it. Left/right moves it around the
+// airplane, up/down moves it on an arc up or down while it keeps looking at the airplane; the horizon moves along. No
+// zoom. ASSUMPTION (values of the first version): orbiting 1.5 radians per second, raising/lowering 0.5 radians per
+// second from 0.1 below to 0.6 above the initial tilt. Confirmed by playing the original: the camera keeps its position
+// even when VIEW AIRPLANES is opened again, the initial view only appears after starting the game
+// (App::airplaneCamera).
 constexpr double kTurnSpeed = 1.5;
-// Zoom mit dem Mausrad (Wunsch des Nutzers, nicht im Original): vergroessert das Bild um das Flugzeug.
-// Stufe und Grenzen ANNAHME; die Stufe gleicht der Cockpitsicht.
+// Zoom with the mouse wheel (our addition, not in the original): magnifies the image around the airplane. Step and
+// limits are an ASSUMPTION; the step equals that of the cockpit view.
 constexpr double kZoomMin = 0.6, kZoomMax = 6, kZoomStep = 1.15;
 constexpr double kTiltMin = -0.1, kTiltMax = 0.6, kTiltSpeed = 0.5;
 
-// Wunsch des Nutzers: Flugzeuge ohne ausgewertete Screenshots tragen das britische Gruen, gemessen
-// an den Ass-Flugzeugen Camel, Pup und Snipe (ps_060, ps_062, ps_064, ps_067, ps_071; S.E.5a bis auf
-// die unsichtbare Zone 2 gleich). ANNAHME: Die Ass-Lackierung gleicht der normalen; gilt vorerst
-// fuer alle Seiten.
+// Our choice: airplanes without evaluated screenshots carry the British green, measured on the ace airplanes Camel, Pup
+// and Snipe (ps_060, ps_062, ps_064, ps_067, ps_071; S.E.5a is the same except for the invisible zone 2). ASSUMPTION:
+// the ace livery equals the normal one; used for all sides for now.
 constexpr std::array<std::uint8_t, 6> kDefaultZones{99, 90, 99, 95, 90, 90};
 
-// Geschwindigkeit der Kamerafahrt mit ROTATE (Knopf oder Taste R), Bogenmass je Sekunde.
+// Speed of the camera movement with ROTATE (button or R key), radians per second.
 constexpr double kOrbitSpeed = 0.7;
 
-// Abweichung auf Wunsch des Nutzers: Der Himmel ist dunkler, wie ein realer Himmel. Die Farben 48
-// bis 63 (in FIGHTER.PAL ein blasser Verlauf von Graublau zu Grau) bekommen einen Verlauf von
-// dunstigem Hellblau am Horizont (63) zu tiefem Blau oben (48). Die Farbnummern bleiben die des
-// Originals, nur ihre RGB-Werte aendern sich; Flugzeuge, Landschaft und Rahmen benutzen 48 bis 63
-// nicht (geprueft an allen Flugzeugmodellen und den gerenderten Bildschirmen). Taste H schaltet auf
-// den Himmel des Originals um.
+// Our deviation: the sky is darker, like a real sky. The colors 48 to 63 (in FIGHTER.PAL a pale gradient from gray blue
+// to gray) get a gradient from hazy light blue at the horizon (63) to deep blue at the top (48). The color numbers stay
+// those of the original, only their RGB values change; airplanes, landscape and frames do not use 48 to 63 (checked on
+// all airplane models and the rendered screens). The H key switches to the original sky.
 void darkenSky(Palette& p) {
     constexpr Rgb horizon{162, 182, 204}, top{70, 114, 176};
     for (int i = 48; i <= 63; ++i) {
-        const double t = std::pow((63 - i) / 15.0, 0.8); // 0 am Horizont, 1 oben
+        const double t = std::pow((63 - i) / 15.0, 0.8); // 0 at the horizon, 1 at the top
         auto mix = [t](std::uint8_t a, std::uint8_t b) {
             return static_cast<std::uint8_t>(std::lround(a + (b - a) * t));
         };
@@ -224,23 +213,23 @@ void darkenSky(Palette& p) {
 
 Image loadCursor(const GameData& data) {
     const auto essentials = parseBmp(data.load("ESNTL.BMP"));
-    if (essentials.empty()) throw FormatError("ESNTL.BMP: kein Mauszeiger enthalten");
+    if (essentials.empty()) throw FormatError("ESNTL.BMP: contains no mouse pointer");
     return essentials.front();
 }
 
-// Ein Bild des Betrachters: Eintrag in FIGHTER.DAT und der Text darunter.
+// One page of the viewer: entry in FIGHTER.DAT and the text below.
 struct ViewerEntry {
     std::size_t fighter = 0;
     std::string text;
-    std::optional<std::array<std::uint8_t, 6>> zones; // eigene Lackierung (Famous Aces)
-    int marking = -1; // Abzeichen-Gruppe des Modells (Schalter 2), -1 = keine
+    std::optional<std::array<std::uint8_t, 6>> zones; // own livery (Famous Aces)
+    int marking = -1; // marking group of the model (switch 2), -1 = none
 };
 
 class AirplaneViewer : public Screen {
 public:
-    // fighters: FIGHTER.DAT/FTEXT.DAT; gezeigt werden die Flugzeuge der Seite force, sortiert nach
-    // Einfuehrung (fighterListOrder). Belegt (ps_075 bis ps_096): German Air Service beginnt mit der
-    // Fokker Eindecker, Royal Flying Corps mit der Nieuport 11.
+    // fighters: FIGHTER.DAT/FTEXT.DAT; shows the airplanes of the side force, sorted by introduction
+    // (fighterListOrder). Confirmed (ps_075 to ps_096): German Air Service starts with the Fokker Eindecker, Royal
+    // Flying Corps with the Nieuport 11.
     AirplaneViewer(App& app, std::vector<Fighter> fighters, AirForce force, const AirplaneOptions& opt,
                    std::vector<ViewerEntry> entries = {}, std::string title = {}, std::optional<Scene> scene = {})
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
@@ -248,8 +237,8 @@ public:
           fighters_(std::move(fighters)), data_(app.data), modelDir_(app.modelDir), options_(opt), force_(force), scene_(scene.value_or(sceneOf(force))),
           heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), zoom_(app.airplaneCamera.zoom), high_(app.airplaneHighRes), originalSky_(app.originalSky), trueColor_(app.trueColor), detailed_(app.detailedModels), scenery_(app.detailedScenery), list_(std::move(entries)),
           fixedTitle_(std::move(title)) {
-        if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
-        // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
+        if (parts_.size() < 16) throw FormatError("PARTS.BMP: too few images for VIEW AIRPLANES");
+        // Without given entries: all airplanes of the side with their text from FTEXT.DAT.
         if (list_.empty()) {
             std::vector<std::size_t> side;
             for (std::size_t i = 0; i < fighters_.size(); ++i) {
@@ -260,30 +249,29 @@ public:
                 list_.push_back({i, fighters_[i].text, std::nullopt, -1});
         }
         for (const auto& e : list_)
-            if (e.fighter >= fighters_.size()) throw FormatError("Flugzeug fehlt in FIGHTER.DAT");
-        if (list_.empty()) throw FormatError("FIGHTER.DAT: keine Flugzeuge dieser Seite");
+            if (e.fighter >= fighters_.size()) throw FormatError("Airplane missing in FIGHTER.DAT");
+        if (list_.empty()) throw FormatError("FIGHTER.DAT: no airplanes for this side");
         cursor_ = loadCursor(app.data);
-        // Landschaft: Objekte aus PTPLANE.TBL, aufgestellt nach PTPLANE.WLD (Hangars, Fahne, Turm,
-        // Baeume, Flugplatz, Huegel). Schalter 0 der Objekte waehlt die Seite.
+        // Landscape: objects from PTPLANE.TBL, placed according to PTPLANE.WLD (hangars, flag, tower, trees, airfield,
+        // hills). Switch 0 of the objects selects the side.
         landObjects_ = parseModelCollection(app.data.load("PTPLANE.TBL"));
         landWorld_ = parseWorld(app.data.load("PTPLANE.WLD"));
         landscape_.objects = &landObjects_;
         landscape_.world = &landWorld_;
         landscape_.side = force_ == AirForce::Central ? 0 : 1;
-        // Texturierte Modelle des Nutzers: modelle/PTPLANE-<Objekt>-<Seite>.rbm, wo es welche gibt.
+        // Textured models of our own: models/PTPLANE-<object>-<side>.rbm, where they exist.
         landTextured_.resize(landObjects_.size());
         for (std::size_t i = 0; i < landObjects_.size() && !modelDir_.empty(); ++i) {
             const auto file = modelDir_ / ("PTPLANE-" + std::to_string(i) + "-" + std::to_string(landscape_.side) + ".rbm");
             if (std::filesystem::exists(file)) landTextured_[i] = sceneryMesh(parseRbm(readFile(file)));
         }
-        // Kamera der Landschaft, angepasst an die Hintergrundplatten (haeufigster Pixelwert je Stelle)
-        // von ps_028 bis ps_096: Fahnenmast und -tuch, sechs Baumkronen, Huegelspitze und 21 Punkte
-        // auf den Kanten der Bodenflaechen liegen im Mittel unter 1 Pixel (Fahnenspitze: 3 Zeilen,
-        // siehe OFFEN.md). Beide Seiten zeigen denselben Ausschnitt, nur um die Horizontzeile
-        // verschoben (78 bzw. 74). Drehpunkt: gemeinsam angepasst an ps_008 bis ps_010 (8,3/15,8/24,9
-        // Grad) und ps_004/ps_005 (-88,7/-86,7 Grad); er liegt 679 Einheiten vor dem Auge auf der
-        // Blickachse (seitlich 0,6), also dort, wo das Flugzeug steht. Die Flugzeugkamera allein
-        // ergibt fuer ps_004 dieselbe Drehung (88,9 Grad).
+        // Camera of the landscape, fitted to the background plates (most frequent pixel value per position) of ps_028
+        // to ps_096: flagpole and flag, six treetops, the hilltop and 21 points on the edges of the ground areas are
+        // off by less than 1 pixel on average (tip of the flag: 3 rows, see OPEN.md). Both sides show the same section,
+        // only shifted by the horizon row (78 and 74). Pivot: fitted jointly to ps_008 to ps_010 (8.3/15.8/24.9
+        // degrees) and ps_004/ps_005 (-88.7/-86.7 degrees); it lies 679 units in front of the eye on the viewing axis
+        // (0.6 to the side), which is where the airplane stands. The airplane camera alone gives the same rotation for
+        // ps_004 (88.9 degrees).
         landscape_.eyeX = 633.5;
         landscape_.eyeY = 319.8;
         landscape_.eyeZ = 136.2;
@@ -293,7 +281,7 @@ public:
         show(0);
     }
 
-    // Fuer Tests und --render-screen: Flugzeug nach Name waehlen.
+    // For tests and --render-screen: select an airplane by name.
     bool showByName(const std::string& name) {
         for (std::size_t i = 0; i < list_.size(); ++i)
             if (toUpper(fighters_[list_[i].fighter].name) == toUpper(name)) return show(static_cast<int>(i)), true;
@@ -301,8 +289,8 @@ public:
     }
 
     bool drawsCursor() const override { return true; }
-    // Belegt (ps_006 = ps_007 nach 10 Sekunden): Im Original bewegt sich ohne Eingabe nichts.
-    // Ausnahmen: Kamera heben oder senken, solange der Pfeil gedrueckt ist; laufender Motor (Taste E) und Steuerung.
+    // Confirmed (ps_006 = ps_007 after 10 seconds): nothing moves in the original without input. Exceptions: raising or
+    // lowering the camera while the arrow is held; a running engine (E key) and the controls.
     bool animating() const override { return rotating_ || heldArrow() >= 0 || (hasEngine() && motion_.moving()); }
     EngineTone engineTone() const override { return hasEngine() ? motion_.tone(true) : EngineTone{}; }
 
@@ -330,7 +318,7 @@ public:
             mouseX_ = static_cast<int>(std::floor(in.x));
             mouseY_ = static_cast<int>(std::floor(in.y));
             mouseSeen_ = true;
-            hot_ = buttonAt(mouseX_, mouseY_); // Hervorhebung wie im Menue (Wunsch des Nutzers)
+            hot_ = buttonAt(mouseX_, mouseY_); // highlighted as in the menu (our addition)
         }
         switch (in.type) {
         case Input::MouseLeave:
@@ -352,24 +340,24 @@ public:
                 pressed_ = -1;
                 if (same) choose(hot_, app);
             }
-            if (in.button == 3 && pressedRight_) { // ANNAHME: wie im Menue eine Ebene zurueck
+            if (in.button == 3 && pressedRight_) { // ASSUMPTION: one level back, as in the menu
                 pressedRight_ = false;
                 app.pop();
             }
             break;
         case Input::Wheel:
             zoom_ = std::clamp(zoom_ * std::pow(kZoomStep, std::clamp(in.wheel, -3.0, 3.0)), kZoomMin, kZoomMax);
-            if (std::abs(zoom_ - 1) < 1e-6) zoom_ = 1; // vor und zurueck ergibt genau das alte Bild
+            if (std::abs(zoom_ - 1) < 1e-6) zoom_ = 1; // forward and back yields exactly the old image
             break;
         case Input::KeyDown:
             switch (in.key) {
-            // ANNAHME: Pfeiltasten waehlen die Knoepfe reihum wie im Menue.
+            // ASSUMPTION: arrow keys cycle through the buttons as in the menu.
             case Key::Left:
             case Key::Up: select(hot_ < 0 ? 0 : (hot_ + buttonCount() - 1) % buttonCount(), app); break;
             case Key::Right:
             case Key::Down: select(hot_ < 0 ? 0 : (hot_ + 1) % buttonCount(), app); break;
             case Key::Space:
-                if (hasEngine()) { // MG wie im Cockpit (Wunsch des Nutzers); Knoepfe loest dann nur Enter aus
+                if (hasEngine()) { // gun as in the cockpit (our addition); buttons then only react to Enter
                     motion_.control(' ', true);
                     break;
                 }
@@ -377,16 +365,16 @@ public:
             case Key::Enter:
                 if (hot_ >= 0) choose(hot_, app);
                 break;
-            case Key::Escape: app.pop(); break; // ANNAHME: wie BACK, zurueck zur Auswahl
+            case Key::Escape: app.pop(); break; // ASSUMPTION: like BACK, return to the selection
             case Key::Home: zoom_ = 1; break;
             case Key::PageUp: choose(Previous, app); break;
             case Key::PageDown: choose(Next, app); break;
             case Key::Char:
-                // Darstellung (Aufloesung, Himmel, Farben, Modelle): Menue GRAPHICS OPTIONS, Taste G.
-                if (in.ch == 'R') choose(Rotate, app); // A steuert den Knueppel
+                // Display (resolution, sky, colors, models): menu GRAPHICS OPTIONS, G key.
+                if (in.ch == 'R') choose(Rotate, app); // A moves the stick
                 if (in.ch == 'C' && hasCockpit()) choose(Cockpit, app);
-                if (in.ch == 'E' && hasEngine()) motion_.toggleEngine(); // Wunsch des Nutzers
-                if (hasEngine()) motion_.control(in.ch, true); // Steuerung wie im Cockpit (Wunsch des Nutzers)
+                if (in.ch == 'E' && hasEngine()) motion_.toggleEngine(); // our addition
+                if (hasEngine()) motion_.control(in.ch, true); // controls as in the cockpit (our addition)
                 break;
             default: break;
             }
@@ -412,7 +400,7 @@ public:
             scene.resize(320 * k, (kSceneBottom + 1) * k);
             tc.pal = &c.pal;
             tc.out = &scene;
-            tc.haze = c.pal[63]; // Himmel am Horizont
+            tc.haze = c.pal[63]; // sky at the horizon
         }
         drawScene(fb, color ? &tc : nullptr);
         if (k == 1 && !color) {
@@ -420,9 +408,8 @@ public:
             if (mouseSeen_) drawSprite(fb, cursor_, mouseX_, mouseY_);
             return;
         }
-        // Rahmen, Knoepfe, Text und Mauszeiger sind die Grafik des Originals (in hoher Aufloesung
-        // 4-fach vergroessert). Was der Rahmen durchscheinen laesst, ergibt sich aus zwei Durchgaengen
-        // auf verschiedenem Grund.
+        // Frame, buttons, text and mouse pointer are the graphics of the original (magnified 4 times in high
+        // resolution). What the frame lets through follows from two passes on different backgrounds.
         Framebuffer a(320, 200), b(320, 200);
         a.clear(0);
         b.clear(1);
@@ -436,7 +423,7 @@ public:
                 if (a.px[i] == b.px[i]) fb.fillRect(x * k, y * k, k, k, a.px[i]);
             }
         if (!color) return;
-        // Echtfarben: Szene aus dem RGB-Bild, alles Uebrige aus der Palette.
+        // True color: scene from the RGB image, everything else from the palette.
         c.rgb.resize(fb.px.size());
         auto pack = [](Rgb q) { return (std::uint32_t{q.r} << 16) | (std::uint32_t{q.g} << 8) | q.b; };
         for (int y = 0; y < fb.height; ++y)
@@ -451,13 +438,13 @@ public:
 private:
     const ViewerEntry& entry() const { return list_[static_cast<std::size_t>(current_)]; }
     const Fighter& fighter() const { return fighters_[entry().fighter]; }
-    // Belegt (ps_023 bis ps_027): Bei einem Ass steht "VON RICHTHOFEN'S PLANES" im Titel.
+    // Confirmed (ps_023 to ps_027): for an ace the title says "VON RICHTHOFEN'S PLANES".
     std::string title() const { return fixedTitle_.empty() ? fighter().name : fixedTitle_; }
 
     void show(int i) {
         current_ = i;
-        // Belegt (Nutzer): Beim Blaettern behaelt das Original die Kameraposition (Drehung und
-        // Hoehe) und den Hintergrund; die Anfangsansicht gibt es nur nach dem Spielstart.
+        // Confirmed by playing the original: when paging, it keeps the camera position (rotation and height) and the
+        // background; the initial view only appears after starting the game.
         const Fighter& f = fighter();
         lines_ = wrapText(textFont_, entry().text, kWrapWidth);
         known_ = lookup(f.name);
@@ -467,7 +454,7 @@ private:
         textured_.reset();
         motion_.reset();
         if (!known_) {
-            error_ = "KEIN MODELL ZU " + toUpper(f.name);
+            error_ = "NO MODEL FOR " + toUpper(f.name);
             return;
         }
         zones_ = kDefaultZones;
@@ -477,8 +464,8 @@ private:
         if (options_.zones) zones_ = *options_.zones;
         try {
             model_ = loadModel(data_, known_->model);
-            // Texturiertes Modell des Nutzers (modelle/<Name>.rbm), wenn es eines gibt. Es traegt feste
-            // Farben; mit eigener Lackierung (Famous Aces, --zonen) bleibt deshalb das verfeinerte Modell.
+            // Textured model of our own (models/<name>.rbm), if there is one. It has fixed colors; with its own livery
+            // (Famous Aces, --zones) the refined model is used instead.
             const auto file = modelDir_ / (std::string(known_->model) + ".rbm");
             if (!modelDir_.empty() && !entry().zones && !options_.zones && std::filesystem::exists(file))
                 textured_ = fitToOriginal(parseRbm(readFile(file)), model_.model);
@@ -508,7 +495,7 @@ private:
         return -1;
     }
 
-    // Gedrueckter Pfeil, solange der Mauszeiger darauf bleibt; sonst -1.
+    // Held arrow as long as the mouse pointer stays on it; otherwise -1.
     int heldArrow() const {
         if (!mouseSeen_ || arrow_ < 0 || arrowAt(mouseX_, mouseY_) != arrow_) return -1;
         return arrow_;
@@ -525,8 +512,8 @@ private:
 
     void choose(int i, App& app) {
         const int n = static_cast<int>(list_.size());
-        // ANNAHME: Die Liste laeuft im Kreis. BACK (im Original CONTINUE) fuehrt zurueck zum Auswahldialog
-        // (Wunsch des Nutzers; im Original ins Hauptmenue).
+        // ASSUMPTION: the list wraps around. BACK (CONTINUE in the original) returns to the selection dialog (our
+        // choice; to the main menu in the original).
         if (i == Previous) show((current_ + n - 1) % n);
         if (i == Next) show((current_ + 1) % n);
         if (i == Continue) app.pop();
@@ -540,15 +527,15 @@ private:
         darkenSky(dark);
         GroundView v = camera();
         const Landscape land = landscape_;
-        v.landscape = nullptr; // CockpitView setzt seine eigene Kopie ein
+        v.landscape = nullptr; // CockpitView inserts its own copy
         v.color = nullptr;
         app.push(makeCockpitView(app, {*textured_, motion_, model_.model, colorMatch_, pal_, dark, v, land, !options_.noLandscape}));
-        // Bei der Rueckkehr gilt erst die naechste Mausbewegung, nicht die alte Lage.
+        // After returning, only the next mouse movement counts, not the old position.
         hot_ = pressed_ = arrow_ = -1;
         mouseSeen_ = false;
     }
 
-    // fb: 320x200 oder ein Vielfaches davon (hohe Aufloesung).
+    // fb: 320x200 or a multiple of it (high resolution).
     void drawScene(Framebuffer& fb, const TrueColor* tc) const {
         GroundView v = camera();
         zoomIn(v);
@@ -568,12 +555,11 @@ private:
         std::copy(scene.px.begin(), scene.px.end(), fb.px.begin());
     }
 
-    // ANNAHME: Werte durch Vergleich der Umrisse von Flugzeug und Schatten mit ps_004 (Spad 7) und
-    // ps_005 (Nieuport 11) ermittelt, Mittelwert beider. Beide passen mit fast denselben Werten in
-    // Modellradien: Das Original stellt die Kamera offenbar im Verhaeltnis zur Groesse auf.
-    // Pfeilraute links/rechts und ROTATE lassen die Kamera um das Flugzeug kreisen, hoch/runter
-    // heben oder senken sie (siehe kTurnSpeed). Die Projektionsmitte bleibt fest, die Augenhoehe
-    // waechst mit der Neigung, so bleibt das Flugzeug im Blick.
+    // ASSUMPTION: values found by comparing the outlines of airplane and shadow with ps_004 (Spad 7) and ps_005
+    // (Nieuport 11), mean of both. Both match with almost the same values in model radii: the original apparently
+    // places the camera in proportion to the size. Arrow diamond left/right and ROTATE move the camera around the
+    // airplane, up/down raise or lower it (see kTurnSpeed). The projection center stays fixed, the eye height grows
+    // with the tilt, so the airplane stays in view.
     GroundView camera() const {
         GroundView v;
         constexpr double pitch0 = 0.1639;
@@ -588,7 +574,7 @@ private:
         v.pitch = pitch0;
         v.height = 0.3246;
         v.sun = {0.1263, -0.1767, -1};
-        if (const auto& k = options_.camera) { // zum Abgleich mit Screenshots (--kamera)
+        if (const auto& k = options_.camera) { // to match screenshots (--camera)
             const auto& c = *k;
             v.heading = c[0] + heading_;
             v.distance = c[1];
@@ -602,12 +588,12 @@ private:
         const double pitchBase = v.pitch;
         v.pitch = pitchBase + tilt_;
         v.height += v.distance * (std::tan(v.pitch) - std::tan(pitchBase));
-        // Die Kamera kreist um das Flugzeug: Das Licht dreht sich mit (Schatten bleibt am Flugzeug).
+        // The camera orbits the airplane: the light turns along (the shadow stays with the airplane).
         const double ca = std::cos(heading_), sa = std::sin(heading_);
         v.sun = {v.sun.x * ca - v.sun.y * sa, v.sun.x * sa + v.sun.y * ca, v.sun.z};
         v.zoneColors = zones_;
         v.state[2] = options_.marking.value_or(entry().marking);
-        landscape_.focal = kLandscapeFocal; // zoomIn aendert beide
+        landscape_.focal = kLandscapeFocal; // zoomIn changes both
         landscape_.originalCulling = true;
         landscape_.textured = scenery_ ? &landTextured_ : nullptr;
         landscape_.index = &colorMatch_;
@@ -632,23 +618,23 @@ private:
         return v;
     }
 
-    // Vergroessert das ganze Bild um die Mitte des Flugzeugs. Die Lage der Kamera bleibt, also auch,
-    // was sich verdeckt; so passen Flugzeug, Schatten und Landschaft weiter zusammen.
+    // Magnifies the whole image around the center of the airplane. The camera position stays the same, and so does what
+    // hides what; airplane, shadow and landscape keep matching.
     void zoomIn(GroundView& v) const {
         if (zoom_ == 1) return;
-        constexpr double middle = 0.2; // Hoehe der Flugzeugmitte in Modellradien
+        constexpr double middle = 0.2; // height of the airplane center in model radii
         const double c = std::cos(v.pitch), s = std::sin(v.pitch), z = middle - v.height;
         const double row = v.centerY - v.focal / v.pixelAspect * (v.distance * s + z * c) / (v.distance * c - z * s);
         v.centerY = row + (v.centerY - row) * zoom_;
         v.focal *= zoom_;
         landscape_.focal *= zoom_;
-        landscape_.originalCulling = false; // sonst fehlten beim Verkleinern Hangars am Rand
+        landscape_.originalCulling = false; // otherwise hangars would be missing at the edge when zooming out
     }
 
     void drawFrame(Framebuffer& fb) const {
         drawTitleBar(fb, parts_, force_ == AirForce::Central ? 15 : 14, titleFont_, title());
 
-        // Untere Leiste
+        // Lower bar
         drawRing(fb, {0, 140, 319, 199}, 224, 236, 234);
         drawRing(fb, {1, 141, 318, 198}, 226, 233, 232);
         fb.fillRect(2, 142, 316, 56, 228);
@@ -656,7 +642,7 @@ private:
         drawRing(fb, {kTextBox.x0 + 1, kTextBox.y0 + 1, kTextBox.x1 - 1, kTextBox.y1 - 1}, 236, 226, 234);
         const Box inner{kTextBox.x0 + 2, kTextBox.y0 + 2, kTextBox.x1 - 2, kTextBox.y1 - 2};
         fb.fillRect(inner.x0, inner.y0, inner.x1 - inner.x0 + 1, inner.y1 - inner.y0 + 1, 208);
-        // Text im Feld abgeschnitten (ANNAHME: laengere Texte werden nicht geblaettert)
+        // Text is clipped to the field (ASSUMPTION: longer texts are not paged)
         Framebuffer text(inner.x1 - inner.x0 + 1, inner.y1 - inner.y0 + 1);
         text.clear(208);
         for (std::size_t i = 0; i < lines_.size(); ++i)
@@ -666,13 +652,13 @@ private:
 
         for (int i = 0; i < buttonCount(); ++i) {
             const auto& b = button(i);
-            // ANNAHME: eingeschaltetes ROTATE sieht aus wie ein gewaehlter Knopf.
+            // ASSUMPTION: when switched on, ROTATE looks like a selected button.
             drawButton(fb, font_, b.box, b.text, i == hot_ || (i == Rotate && rotating_));
         }
         for (const auto& a : arrows()) drawArrow(fb, a);
     }
 
-    Font font_;             // FONT1.FNT, Knopfschrift
+    Font font_;             // FONT1.FNT, button font
     const Font& titleFont_; // FONT2.FNT
     const Font& textFont_;  // FONT3.FNT
     Palette pal_;
@@ -684,17 +670,17 @@ private:
     AirplaneOptions options_;
     AirForce force_;
     Scene scene_;
-    double& heading_; // Drehung durch den Nutzer, gehoert zur Sitzung (App::airplaneCamera)
-    double& tilt_;    // Neigung durch den Nutzer, Bogenmass, positiv = Kamera hoeher
-    double& zoom_;    // Vergroesserung mit dem Mausrad
-    const bool& high_;      // hohe Aufloesung, gehoert zur Sitzung (App::airplaneHighRes)
-    const bool& originalSky_; // Himmelsfarben des Originals statt darkenSky (App::originalSky)
-    const bool& trueColor_;   // Echtfarben (App::trueColor)
-    const bool& detailed_;    // verfeinerte Modelle (App::detailedModels)
-    const bool& scenery_;     // verfeinerte Landschaft (App::detailedScenery)
+    double& heading_; // rotation by the player, belongs to the session (App::airplaneCamera)
+    double& tilt_;    // tilt by the player, radians, positive = camera higher
+    double& zoom_;    // magnification with the mouse wheel
+    const bool& high_;      // high resolution, belongs to the session (App::airplaneHighRes)
+    const bool& originalSky_; // sky colors of the original instead of darkenSky (App::originalSky)
+    const bool& trueColor_;   // true color (App::trueColor)
+    const bool& detailed_;    // refined models (App::detailedModels)
+    const bool& scenery_;     // refined scenery (App::detailedScenery)
     std::vector<Model> landObjects_;
     std::vector<WorldObject> landWorld_;
-    std::vector<TexturedMesh> landTextured_; // je Objekt der TBL, ohne Ecken: Original
+    std::vector<TexturedMesh> landTextured_; // per object of the TBL, without vertices: original
     mutable Landscape landscape_;
     std::vector<ViewerEntry> list_;
     std::string fixedTitle_;
@@ -702,37 +688,37 @@ private:
     int current_ = 0;
     const Known* known_ = nullptr;
     LoadedModel model_;
-    std::optional<Mesh> mesh_; // verfeinertes Modell, falls es eines gibt
-    std::optional<TexturedMesh> textured_; // texturiertes Modell, geht dem verfeinerten vor
-    AircraftMotion motion_;                // sein Motor und seine Steuerung
-    const ColorMatch colorMatch_{pal_};    // dazu die naechsten Farben der Palette
+    std::optional<Mesh> mesh_; // refined model, if there is one
+    std::optional<TexturedMesh> textured_; // textured model, takes precedence over the refined one
+    AircraftMotion motion_;                // its engine and controls
+    const ColorMatch colorMatch_{pal_};    // plus the nearest colors of the palette
     std::string error_;
     std::vector<std::string> lines_;
     std::array<std::uint8_t, 6> zones_ = kDefaultZones;
     bool rotating_ = false;
 
-    int hot_ = -1, pressed_ = -1, arrow_ = -1; // arrow_: Pfeil, auf dem gedrueckt wurde
+    int hot_ = -1, pressed_ = -1, arrow_ = -1; // arrow_: arrow on which the button was pressed
     bool pressedRight_ = false, mouseSeen_ = false;
     int mouseX_ = 0, mouseY_ = 0;
 };
 
 std::vector<Fighter> loadFighters(const GameData& data) {
     auto f = parseFighters(data.load("FIGHTER.DAT"), data.load("FTEXT.DAT"));
-    if (f.empty()) throw FormatError("FIGHTER.DAT: keine Flugzeuge");
+    if (f.empty()) throw FormatError("FIGHTER.DAT: no airplanes");
     return f;
 }
 
-// Dialog VIEW WHOSE AIRPLANES? nach ps_015: schwarzer Grund, Palette PS.PAL, alles pixelgenau
-// vermessen (test_ui.cpp vergleicht). Lage des Titels ANNAHME: im Screenshot nicht mittig, sondern
-// 11 Pixel vom linken Rand der Tafel.
+// Dialog VIEW WHOSE AIRPLANES? after ps_015: black background, palette PS.PAL, everything measured to the pixel
+// (test_ui.cpp compares). Position of the title is an ASSUMPTION: in the screenshot it is not centered but 11 pixels
+// from the left edge of the panel.
 constexpr Box kChooserPanel{75, 57, 229, 154};
 constexpr int kChooserTitleX = 86, kChooserTitleY = 61;
-constexpr int kWideInset = 16; // Abstand des Schriftfelds der breiten Knoepfe (ps_015)
+constexpr int kWideInset = 16; // inset of the label field of the wide buttons (ps_015)
 struct ChooserButton {
     Box box;
     const char* text;
-    int part = -1;           // Hoheitszeichen in PARTS.BMP, links bei x 85 und rechts bei right
-    int right = 0;           // die Zeichen liegen rechts nicht ganz gleich (ps_015: 206 und 207)
+    int part = -1;           // national insignia in PARTS.BMP, on the left at x 85 and on the right at right
+    int right = 0;           // on the right the insignia are not placed quite alike (ps_015: 206 and 207)
 };
 constexpr std::array<ChooserButton, 4> kChooserButtons{{
     {{82, 69, 222, 87}, "German Air Service", 17, 206},
@@ -750,7 +736,7 @@ public:
           cursor_(loadCursor(app.data)) {
         for (const auto& b : kChooserButtons)
             if (b.part >= static_cast<int>(parts_.size()))
-                throw FormatError("PARTS.BMP: Bild " + std::to_string(b.part) + " fehlt");
+                throw FormatError("PARTS.BMP: image " + std::to_string(b.part) + " is missing");
     }
 
     bool drawsCursor() const override { return true; }
@@ -770,7 +756,7 @@ public:
         case Input::MouseMove:
         case Input::MouseDown:
         case Input::MouseUp:
-            hot_ = buttonAt(mouseX_, mouseY_); // Hervorhebung wie im Menue (Wunsch des Nutzers)
+            hot_ = buttonAt(mouseX_, mouseY_); // highlighted as in the menu (our addition)
             if (in.type == Input::MouseDown && in.button == 1) pressed_ = hot_;
             if (in.type == Input::MouseDown && in.button == 3) pressedRight_ = true;
             if (in.type == Input::MouseUp && in.button == 1) {
@@ -780,13 +766,13 @@ public:
             }
             if (in.type == Input::MouseUp && in.button == 3 && pressedRight_) {
                 pressedRight_ = false;
-                app.pop(); // ANNAHME: wie im Menue eine Ebene zurueck, also wie CANCEL
+                app.pop(); // ASSUMPTION: one level back as in the menu, so like CANCEL
             }
             break;
         case Input::KeyDown: {
             const int n = static_cast<int>(kChooserButtons.size());
             switch (in.key) {
-            // ANNAHME: Pfeiltasten waehlen die Knoepfe reihum wie im Menue, der Mauszeiger folgt.
+            // ASSUMPTION: arrow keys cycle through the buttons as in the menu, the mouse pointer follows.
             case Key::Left:
             case Key::Up: select(hot_ < 0 ? 0 : (hot_ + n - 1) % n, app); break;
             case Key::Right:
@@ -795,7 +781,7 @@ public:
             case Key::Space:
                 if (hot_ >= 0) choose(hot_, app);
                 break;
-            case Key::Escape: app.pop(); break; // ANNAHME: wie CANCEL
+            case Key::Escape: app.pop(); break; // ASSUMPTION: like CANCEL
             default: break;
             }
             break;
@@ -842,9 +828,8 @@ private:
         app.warpMouse(mouseX_ + 0.5, mouseY_ + 0.5);
     }
 
-    // Im Original fuehrt CONTINUE aus dem Betrachter ins Hauptmenue (Angabe des Nutzers).
-    // Abweichung auf Wunsch des Nutzers: Der Dialog bleibt darunter liegen, BACK kehrt hierher
-    // zurueck. CANCEL fuehrt ins Hauptmenue, die vorige Ebene.
+    // In the original CONTINUE leads from the viewer to the main menu (confirmed by playing it). Our deviation: the
+    // dialog stays open below, BACK returns here. CANCEL leads to the main menu, the previous level.
     void choose(int i, App& app) {
         if (i == Cancel) return app.pop();
         if (i == Aces) {
@@ -854,12 +839,12 @@ private:
             o.force = i == German ? AirForce::Central : AirForce::Allied;
             app.push(makeAirplaneViewer(app, o));
         }
-        // Bei der Rueckkehr gilt erst die naechste Mausbewegung, nicht die alte Lage.
+        // After returning, only the next mouse movement counts, not the old position.
         hot_ = pressed_ = -1;
         mouseSeen_ = false;
     }
 
-    Font font_;             // FONT1.FNT, Knopfschrift
+    Font font_;             // FONT1.FNT, button font
     const Font& titleFont_; // FONT3.FNT
     Palette pal_;
     std::vector<Image> parts_;
@@ -876,28 +861,28 @@ std::unique_ptr<Screen> makeAirplaneChooser(App& app) { return std::make_unique<
 std::unique_ptr<Screen> makeAirplaneViewer(App& app, const AirplaneOptions& opt) {
     auto fighters = loadFighters(app.data);
     AirForce force = opt.force;
-    if (!opt.first.empty()) { // die Seite folgt aus dem Flugzeug
+    if (!opt.first.empty()) { // the side follows from the airplane
         const Known* k = nullptr;
         for (const auto& f : fighters)
             if (toUpper(f.name) == toUpper(opt.first)) k = lookup(f.name);
-        if (!k) throw FormatError("Flugzeug nicht gefunden: " + opt.first);
+        if (!k) throw FormatError("Airplane not found: " + opt.first);
         force = k->side;
     }
     auto s = std::make_unique<AirplaneViewer>(app, std::move(fighters), force, opt);
-    if (!opt.first.empty() && !s->showByName(opt.first)) throw FormatError("Flugzeug nicht gefunden: " + opt.first);
+    if (!opt.first.empty() && !s->showByName(opt.first)) throw FormatError("Airplane not found: " + opt.first);
     return s;
 }
 
 std::unique_ptr<Screen> makeAceViewer(App& app, std::size_t ace) {
     auto fighters = loadFighters(app.data);
     const auto aces = parseAces(app.data.load("ACE.DAT"), app.data.load("APLANE.DAT"));
-    if (ace >= aces.size()) throw FormatError("ACE.DAT: Ass " + std::to_string(ace) + " fehlt");
+    if (ace >= aces.size()) throw FormatError("ACE.DAT: Ass " + std::to_string(ace) + " is missing");
     const Ace& a = aces[ace];
     std::vector<ViewerEntry> entries;
     for (const auto& p : a.planes) {
         const int f = fighterIndex(p.type);
         if (f < 0 || f >= static_cast<int>(fighters.size()))
-            throw FormatError("APLANE.DAT: unbekanntes Flugzeug " + std::to_string(p.type));
+            throw FormatError("APLANE.DAT: unknown airplane " + std::to_string(p.type));
         std::string text;
         for (const auto& l : p.lines)
             if (!l.empty()) text += (text.empty() ? "" : " ") + l;
@@ -909,16 +894,16 @@ std::unique_ptr<Screen> makeAceViewer(App& app, std::size_t ace) {
             }
         entries.push_back(std::move(e));
     }
-    // Belegt (ps_023 bis ps_074): Alle Ass-Ansichten zeigen das Flugzeug wie German Air Service mit
-    // der Nase nach links, auch bei den alliierten Assen; die Horizontzeile haengt vom Ass ab.
-    // ANNAHME: Kamera sonst wie bei German Air Service (bei Udet belegt: ps_031 gleicht ps_006 bis
-    // auf den Streifen). Die Einrahmung je Flugzeugtyp weicht im Original leicht ab, ebenso das
-    // Gelaende (Hangar, Fahne, Baeume); beides folgt mit der Landschaft.
+    // Confirmed (ps_023 to ps_074): all ace views show the airplane like German Air Service with its nose to the left,
+    // even for the Allied aces; the horizon row depends on the ace. ASSUMPTION: apart from that the camera is the same
+    // as for German Air Service (confirmed for Udet: ps_031 equals ps_006 except for the stripe). In the original the
+    // framing differs slightly per airplane type, and so does the terrain (hangar, flag, trees); both follow with the
+    // landscape.
     Scene scene = kCentralScene;
     for (const auto& s : kAceScenes)
         if (a.name == s.ace) scene.horizon = s.horizon;
-    // Belegt (ps_023 bis ps_027): Titel "VON RICHTHOFEN'S PLANES" aus dem Kurznamen, Hoheitszeichen
-    // und Landschaft der Seite des Asses.
+    // Confirmed (ps_023 to ps_027): title "VON RICHTHOFEN'S PLANES" from the short name, insignia and landscape of the
+    // ace's side.
     return std::make_unique<AirplaneViewer>(app, std::move(fighters), a.side == 0 ? AirForce::Central : AirForce::Allied,
                                             AirplaneOptions{}, std::move(entries), toUpper(a.shortName) + "'S PLANES", scene);
 }

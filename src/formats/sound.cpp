@@ -27,27 +27,27 @@ AdlibBank parseAdlibBank(ByteView overlay) {
     const auto chunks = parseChunks(overlay);
     AdlibBank bank;
 
-    // Treiber: Kennung mit Laenge davor, dann Tabellen an festen Stellen. Die Kennung und die Pruefung der
-    // Werte sichern ab, dass es die bekannte Fassung ist.
+    // Driver: tag preceded by its length, then tables at fixed positions. The tag and the check of the values make sure
+    // it is the known version.
     const Bytes driver = unpack(requireChunk(chunks, "ADL").data);
-    const auto name = slice(driver, 0x09, 7, "AdLib-Treiber");
+    const auto name = slice(driver, 0x09, 7, "AdLib driver");
     constexpr std::uint8_t kName[7] = {6, 'a', 'd', 'l', 'd', 'r', 'v'};
-    if (!std::equal(name.begin(), name.end(), kName)) throw FormatError("AdLib-Treiber: Kennung fehlt");
-    const auto loud = slice(driver, 0x624, bank.loudness.size(), "AdLib-Treiber, Pegel");
+    if (!std::equal(name.begin(), name.end(), kName)) throw FormatError("AdLib driver: tag missing");
+    const auto loud = slice(driver, 0x624, bank.loudness.size(), "AdLib driver, levels");
     std::copy(loud.begin(), loud.end(), bank.loudness.begin());
     if (!std::is_sorted(bank.loudness.begin(), bank.loudness.end()) || bank.loudness.back() != 63)
-        throw FormatError("AdLib-Treiber: Pegeltabelle unplausibel");
-    for (std::size_t i = 0; i < bank.pitch.size(); ++i) bank.pitch[i] = u16At(driver, 0x22A + 2 * i, "AdLib-Treiber, Tonhoehen");
+        throw FormatError("AdLib driver: implausible level table");
+    for (std::size_t i = 0; i < bank.pitch.size(); ++i) bank.pitch[i] = u16At(driver, 0x22A + 2 * i, "AdLib driver, pitches");
     if (!std::is_sorted(bank.pitch.begin(), bank.pitch.end()) || bank.pitch.front() == 0 || bank.pitch.back() > 1023)
-        throw FormatError("AdLib-Treiber: Tonhöhentabelle unplausibel");
+        throw FormatError("AdLib driver: implausible pitch table");
 
-    // Klangfarben: 19 Byte Kopf, 48 Klangfarben, Trennwort, weitere 48 (Trennwort: erst AB, dann CD).
+    // Instruments: 19 bytes header, 48 instruments, separator word, another 48 (separator word: first AB, then CD).
     const Bytes data = unpack(requireChunk(chunks, "003").data);
-    Reader r(data, "AdLib-Klangfarben");
-    if (r.u8() != 0x89) throw FormatError("AdLib-Klangfarben: Kennung fehlt");
+    Reader r(data, "AdLib instruments");
+    if (r.u8() != 0x89) throw FormatError("AdLib instruments: tag missing");
     r.bytes(18);
     for (int half = 0; half < 2; ++half) {
-        if (half == 1 && r.u16() != 0xCDAB) throw FormatError("AdLib-Klangfarben: Trennwort fehlt");
+        if (half == 1 && r.u16() != 0xCDAB) throw FormatError("AdLib instruments: separator word missing");
         for (std::size_t i = 0; i < kBankPatches; ++i) bank.patches.push_back(parsePatch(r.bytes(kPatchBytes)));
     }
     return bank;
@@ -57,29 +57,29 @@ std::vector<Bytes> parseSounds(ByteView sng) {
     std::vector<Bytes> out;
     for (const auto& c : parseChunks(sng))
         if (c.id == "SNG") out.push_back(unpack(c.data));
-    if (out.empty()) throw FormatError("SNG: keine Klänge");
+    if (out.empty()) throw FormatError("SNG: no sounds");
     return out;
 }
 
 HeldNote parseNote(ByteView sound) {
-    Reader head(sound, "Klang");
-    if (head.u8() != 0x84) throw FormatError("Klang: Kennung fehlt");
+    Reader head(sound, "Sound");
+    if (head.u8() != 0x84) throw FormatError("Sound: tag missing");
     head.u8();
-    // Geraeteliste: Nummer, Spuren zu 6 Byte (0, Kennung, Anfang, Laenge), 0xFF; am Ende 0xFF. AdLib = 0.
+    // Device list: number, tracks of 6 bytes (0, tag, start, length), 0xFF; 0xFF at the end. AdLib = 0.
     for (int device; (device = head.u8()) != 0xFF;)
         for (int first; (first = head.u8()) != 0xFF;) {
             head.u8();
             const std::size_t start = head.u16(), size = head.u16();
             if (device != 0) continue;
-            Reader r(slice(sound, start + 2, size, "Klang, Spur"), "Klang, Spur");
-            r.bytes(2); // Kanal, Stimmen
+            Reader r(slice(sound, start + 2, size, "Sound, track"), "Sound, track");
+            r.bytes(2); // channel, voices
             HeldNote note;
             int status = 0, now = 0, struck = 0;
-            // Ende der Note; eine neue schlaegt vorher wieder an.
+            // End of the note; a new one strikes again before that.
             auto release = [&] { note.ticks = std::max(1, now - struck); };
             while (r.remaining() > 0) {
                 const int wait = r.u8();
-                if (wait == 0xF8) { // ANNAHME: 240 Takte wie im verwandten Format von Sierra
+                if (wait == 0xF8) { // ASSUMPTION: 240 ticks as in the related Sierra format
                     now += 240;
                     continue;
                 }
@@ -94,25 +94,25 @@ HeldNote parseNote(ByteView sound) {
                     break;
                 case 0x9:
                     if (const auto v = r.u8()) note.note = static_cast<std::uint8_t>(d), note.velocity = v, note.ticks = 0, struck = now;
-                    else if (d == note.note && note.velocity && !note.ticks) release(); // Anschlag 0 = loslassen
+                    else if (d == note.note && note.velocity && !note.ticks) release(); // velocity 0 = release
                     break;
                 case 0xB:
                     if (const auto v = r.u8(); d == 7) note.volume = v;
                     break;
                 case 0xC: note.program = static_cast<std::uint8_t>(d); break;
                 case 0xE: r.u8(); break;
-                default: throw FormatError("Klang: unbekanntes Ereignis " + std::to_string(status));
+                default: throw FormatError("Sound: unknown event " + std::to_string(status));
                 }
             }
-            if (note.velocity == 0) throw FormatError("Klang: keine Note");
+            if (note.velocity == 0) throw FormatError("Sound: no note");
             return note;
         }
-    throw FormatError("Klang: keine AdLib-Spur");
+    throw FormatError("Sound: no AdLib track");
 }
 
 HeldNote parseHeldNote(ByteView sound) {
     const HeldNote n = parseNote(sound);
-    if (n.ticks) throw FormatError("Klang: kein Dauerton");
+    if (n.ticks) throw FormatError("Sound: not a sustained note");
     return n;
 }
 

@@ -1,4 +1,4 @@
-// Programmeinstieg: Fenster, Eingabe und Ausgabe mit SDL3.
+// Program entry: window, input and output with SDL3.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #ifdef _WIN32
@@ -21,8 +21,7 @@ using namespace rb;
 
 namespace {
 
-// Das Programm hat keine eigene Konsole. Bei Aufruf aus einer Konsole oder mit Umleitung
-// geht die Ausgabe trotzdem dorthin.
+// The program has no console of its own. When started from a console or with redirection the output still goes there.
 void printConsole(const std::string& s) {
 #ifdef _WIN32
     static const HANDLE out = [] {
@@ -58,7 +57,7 @@ struct Window {
 
     void open(bool fullscreen) {
         check(SDL_Init(SDL_INIT_VIDEO));
-        int k = 3; // groesstes Vielfaches von 320x240, das auf den Bildschirm passt
+        int k = 3; // largest multiple of 320x240 that fits the screen
         SDL_Rect r;
         if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &r)) k = std::max(1, std::min(r.w / 320, (r.h - 40) / 240));
         check(SDL_CreateWindowAndRenderer("Red Baron", 320 * k, 240 * k,
@@ -68,7 +67,7 @@ struct Window {
         SDL_SetRenderVSync(renderer, 1);
     }
 
-    // Groesstes 4:3-Rechteck im Fenster, zentriert.
+    // Largest 4:3 rectangle in the window, centered.
     SDL_FRect target() const {
         int w = 0, h = 0;
         SDL_GetRenderOutputSize(renderer, &w, &h);
@@ -111,7 +110,7 @@ struct Window {
     }
 };
 
-// Tonausgabe. Ohne Tongeraet oder ohne lesbare Klangdaten bleibt das Spiel stumm.
+// Sound output. Without a sound device or readable sound data the game stays silent.
 struct Sound {
     std::unique_ptr<EngineSound> engine;
     SDL_AudioStream* stream = nullptr;
@@ -120,13 +119,13 @@ struct Sound {
         try {
             engine = std::make_unique<EngineSound>(g);
         } catch (const FormatError& e) {
-            SDL_Log("Kein Ton: %s", e.what());
+            SDL_Log("No sound: %s", e.what());
             return;
         }
         const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, EngineSound::kRate};
         if (SDL_InitSubSystem(SDL_INIT_AUDIO))
             stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &Sound::fill, engine.get());
-        if (!stream || !SDL_ResumeAudioStreamDevice(stream)) SDL_Log("Kein Ton: %s", SDL_GetError());
+        if (!stream || !SDL_ResumeAudioStreamDevice(stream)) SDL_Log("No sound: %s", SDL_GetError());
     }
     ~Sound() { SDL_DestroyAudioStream(stream); }
     Sound(const Sound&) = delete;
@@ -147,13 +146,13 @@ struct Sound {
     }
 };
 
-// Joysticks und Pedale, auch waehrend des Spiels an- und abgesteckt. Ohne Geraet bleibt die Tastatur.
+// Joysticks and pedals, may be plugged in and out while the game is running. Without a device the keyboard remains.
 struct Joysticks {
     std::vector<SDL_Joystick*> open;
 
     Joysticks() {
-        if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK)) SDL_Log("Kein Joystick: %s", SDL_GetError());
-        // Die Achsen werden abgefragt. Ihre Ereignisse wuerden das Fenster auch ohne Bewegung dauernd wecken.
+        if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK)) SDL_Log("No joystick: %s", SDL_GetError());
+        // The axes are polled. Their events would keep waking up the window even without movement.
         for (Uint32 t : {SDL_EVENT_JOYSTICK_AXIS_MOTION, SDL_EVENT_JOYSTICK_BALL_MOTION, SDL_EVENT_JOYSTICK_HAT_MOTION,
                          SDL_EVENT_JOYSTICK_BUTTON_DOWN, SDL_EVENT_JOYSTICK_BUTTON_UP, SDL_EVENT_JOYSTICK_UPDATE_COMPLETE})
             SDL_SetEventEnabled(t, false);
@@ -167,7 +166,7 @@ struct Joysticks {
     void added(SDL_JoystickID id) {
         SDL_Joystick* j = SDL_OpenJoystick(id);
         if (!j) SDL_Log("Joystick: %s", SDL_GetError());
-        else if (std::find(open.begin(), open.end(), j) != open.end()) SDL_CloseJoystick(j); // zaehlt nur die Verweise
+        else if (std::find(open.begin(), open.end(), j) != open.end()) SDL_CloseJoystick(j); // only counts the references
         else open.push_back(j);
     }
     void removed(SDL_JoystickID id) {
@@ -225,7 +224,7 @@ void runWindow(const GameData& g, const Config& cfg) {
     App app(g);
     app.graphicsFile = cfg.graphicsFile;
     app.modelDir = cfg.modelDir;
-    app.setGraphics(loadGraphics(cfg.graphicsFile)); // zuletzt in GRAPHICS OPTIONS gewaehlt
+    app.setGraphics(loadGraphics(cfg.graphicsFile)); // last choice in GRAPHICS OPTIONS
     app.push(makeMainMenu(app));
     app.applyChanges();
 
@@ -234,7 +233,7 @@ void runWindow(const GameData& g, const Config& cfg) {
     bool cursorHidden = false;
     while (app.running()) {
         const bool idle = !app.animating();
-        if (idle) { // spart Rechenzeit; ein bewegter Stick weckt nach hoechstens 10 ms
+        if (idle) { // saves computing time; a moved stick wakes it up after 10 ms at most
             const int wait = joysticks.open.empty() ? 100 : 10;
             for (int ms = 0; ms < 100 && !app.animating() && !SDL_WaitEventTimeout(nullptr, wait); ms += wait)
                 app.steer(joysticks.read(cfg.joystick));
@@ -242,7 +241,7 @@ void runWindow(const GameData& g, const Config& cfg) {
         SDL_Event e;
         while (app.running() && SDL_PollEvent(&e)) {
             const Uint32 type = e.type;
-            SDL_ConvertEventToRenderCoordinates(win.renderer, &e); // Fenster- in Pixelkoordinaten
+            SDL_ConvertEventToRenderCoordinates(win.renderer, &e); // window to pixel coordinates
             const auto t = win.target();
             auto logicalX = [&](float x) { return (x - t.x) * 320.0 / std::max(1.0f, t.w); };
             auto logicalY = [&](float y) { return (y - t.y) * 200.0 / std::max(1.0f, t.h); };
@@ -260,10 +259,10 @@ void runWindow(const GameData& g, const Config& cfg) {
                     continue;
                 }
                 in = keyInput(e.key);
-                // Dauerdruck nur beim Blaettern, nicht bei Schaltern und Esc.
+                // Key repeat only for paging, not for switches and Esc.
                 const bool repeatable = in.key >= Key::Left && in.key <= Key::PageDown;
                 if (in.key != Key::None && (!e.key.repeat || repeatable)) app.input(in);
-            } else if (type == SDL_EVENT_KEY_UP) { // SDL meldet es auch, wenn das Fenster den Fokus verliert
+            } else if (type == SDL_EVENT_KEY_UP) { // SDL also reports it when the window loses focus
                 in = keyInput(e.key);
                 in.type = Input::KeyUp;
                 if (in.key != Key::None) app.input(in);
@@ -290,7 +289,7 @@ void runWindow(const GameData& g, const Config& cfg) {
             }
         }
         if (!app.running()) break;
-        if (const auto w = app.takeMouseWarp()) { // Raster 320x200 -> Fensterkoordinaten
+        if (const auto w = app.takeMouseWarp()) { // 320x200 grid -> window coordinates
             const auto t = win.target();
             float wx = 0, wy = 0;
             SDL_RenderCoordinatesToWindow(win.renderer, t.x + static_cast<float>(w->first) * t.w / 320.0f,
@@ -299,7 +298,7 @@ void runWindow(const GameData& g, const Config& cfg) {
         }
         const Uint64 now = SDL_GetTicksNS();
         app.steer(joysticks.read(cfg.joystick));
-        // Nach dem Leerlauf beginnt eine Bewegung mit einem Bild, nicht mit der ganzen Wartezeit (sonst ein Sprung).
+        // After idling a movement starts with one frame, not with the whole waiting time (otherwise a jump).
         const double longest = idle && app.animating() ? 1 / 60.0 : 0.1;
         app.update(std::min(longest, static_cast<double>(now - last) / 1e9));
         last = now;
@@ -315,8 +314,8 @@ void runWindow(const GameData& g, const Config& cfg) {
         }
         app.draw(canvas);
         win.present(canvas);
-        // Hoechstens rund 60 Bilder je Sekunde, auch an schnelleren Bildschirmen und ohne VSync. Etwas unter
-        // 1/60 s, damit bei 60 Hz kein Bild ausfaellt.
+        // At most about 60 frames per second, even on faster screens and without VSync. Slightly below 1/60 s so that
+        // no frame is dropped at 60 Hz.
         constexpr Uint64 kFrame = 14'000'000;
         const Uint64 spent = SDL_GetTicksNS() - now;
         SDL_DelayNS(app.animating() && spent < kFrame ? kFrame - spent : 1'000'000);
@@ -338,7 +337,7 @@ int main(int argc, char** argv) {
         if (!args.empty()) {
             printConsole(std::string("FEHLER: ") + e.what() + "\n");
         } else {
-            const auto text = std::string(e.what()) + "\n\nDer Datenpfad steht in redbaron.ini neben dem Programm.";
+            const auto text = std::string(e.what()) + "\n\nThe data path is set in redbaron.ini next to the program.";
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Red Baron", text.c_str(), nullptr);
         }
         return 1;

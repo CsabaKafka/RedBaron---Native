@@ -1,7 +1,6 @@
-// Analoge Steuerung: rechnet die Achsen der angeschlossenen Joysticks und Pedale in Steuerausschlaege um.
-// Ohne SDL (die Geraete liest app/main.cpp) und unabhaengig vom Flugzeug: Was hier entsteht, gilt fuer jedes
-// Flugzeug mit beweglichen Teilen (app/motion.h). Ergaenzung auf Wunsch des Nutzers; Totzone, Kennlinie und
-// Zuordnung sind ANNAHMEN (docs/OFFEN.md).
+// Analog controls: converts the axes of the connected joysticks and pedals into control deflections. Without SDL
+// (app/main.cpp reads the devices) and independent of the airplane: whatever is created here applies to every airplane
+// with moving parts (app/motion.h). Our addition; dead zone, curve and assignment are ASSUMPTIONS (docs/OPEN.md).
 #pragma once
 #include <cstdint>
 #include <optional>
@@ -10,31 +9,31 @@
 
 namespace rb {
 
-// Ausschlaege -1..1, Vorzeichen wie MotionState: 1 = nach rechts, gezogen, Seitenruder rechts.
+// Deflections -1..1, signs as in MotionState: 1 = to the right, pulled, right rudder.
 struct StickState {
     double right = 0, pull = 0, yaw = 0;
-    std::optional<double> throttle{}; // Schubregler 0..1, leer = keiner angeschlossen
-    bool gun = false, blip = false;   // Knopf fuer das MG, Unterbrecherknopf der Zuendung
+    std::optional<double> throttle{}; // throttle 0..1, empty = none connected
+    bool gun = false, blip = false;   // button for the gun, cut-out button of the ignition
     bool operator==(const StickState&) const = default;
 };
 
 struct JoystickSettings {
-    double deadZone = 0.05; // Anteil des Wegs um die Mitte, der nichts bewirkt
-    double curve = 0.4;     // 0 = gerade Kennlinie, 1 = um die Mitte am feinsten
+    double deadZone = 0.05; // share of the travel around the center that has no effect
+    double curve = 0.4;     // 0 = straight curve, 1 = finest around the center
     bool invertRoll = false, invertPitch = false, invertYaw = false, invertThrottle = false;
-    // Knoepfe, gezaehlt ab 1 wie in Windows; 0 = keiner. Vorgaben nach Wunsch des Nutzers (URSA MINOR).
+    // Buttons, counted from 1 as in Windows; 0 = none. Defaults for the URSA MINOR.
     int gunButton = 37, blipButton = 39;
 };
 
 struct JoystickDevice {
     std::uint16_t vendor = 0, product = 0;
-    std::vector<double> axes; // -1..1, Reihenfolge X, Y, Z, Rx, Ry, Rz, Schieber (nur die vorhandenen)
+    std::vector<double> axes; // -1..1, order X, Y, Z, Rx, Ry, Rz, slider (only the existing ones)
     std::vector<bool> buttons{};
 };
 
-// Kennlinie einer Achse: Totzone ohne Sprung am Rand, danach stetig ansteigend bis genau 1 kurz vor dem Anschlag.
+// Curve of an axis: dead zone without a jump at its edge, then rising steadily to exactly 1 just before the end stop.
 double stickCurve(double axis, const JoystickSettings& s);
-// Alle Geraete zusammen: Je Ruder gilt der groesste Ausschlag, so gehen Drehgriff und Pedale nebeneinander.
+// All devices together: for every control the largest deflection counts, so twist grip and pedals work side by side.
 StickState readSticks(std::span<const JoystickDevice> devices, const JoystickSettings& s);
 
 } // namespace rb

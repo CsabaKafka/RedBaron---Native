@@ -1,4 +1,4 @@
-// Cockpitsicht (Wunsch des Nutzers, im Original in VIEW AIRPLANES nicht vorhanden).
+// Cockpit view (our addition, VIEW AIRPLANES in the original does not have it).
 #pragma once
 #include "app/motion.h"
 #include "app/ui.h"
@@ -6,14 +6,14 @@
 
 namespace rb {
 
-// Flugzeug und Umgebung gehoeren dem Bildschirm darunter (VIEW AIRPLANES) und bleiben so lange bestehen.
+// Airplane and surroundings belong to the screen below (VIEW AIRPLANES) and live at least as long.
 struct CockpitSetup {
-    TexturedMesh& mesh;       // mit Augpunkt
-    AircraftMotion& motion;   // Motor und Steuerung, laufen in beiden Ansichten weiter
-    const Model& model;       // Originalmodell, liefert die Groesse
+    TexturedMesh& mesh;       // with eye point
+    AircraftMotion& motion;   // engine and controls, keep running in both views
+    const Model& model;       // original model, provides the size
     const ColorMatch& index;
-    Palette pal, darkSky;     // Palette mit dem Himmel des Originals und mit dem dunkleren
-    // Aussenansicht des Flugzeugs an seinem Platz in der Landschaft
+    Palette pal, darkSky;     // palette with the sky of the original and with the darker one
+    // outside view of the airplane at its place in the landscape
     GroundView outside;
     Landscape landscape;
     bool showLandscape = true;

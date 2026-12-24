@@ -9,7 +9,7 @@ namespace rb {
 
 Texture::Texture(int width, int height, std::vector<Rgb> px) {
     if (width <= 0 || height <= 0 || px.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height))
-        throw FormatError("Textur: Bildgröße passt nicht");
+        throw FormatError("Texture: image size does not match");
     mips_.push_back({width, height, std::move(px)});
     while (mips_.back().w > 1 || mips_.back().h > 1) {
         const Level& a = mips_.back();
@@ -17,7 +17,7 @@ Texture::Texture(int width, int height, std::vector<Rgb> px) {
         b.px.resize(static_cast<std::size_t>(b.w) * static_cast<std::size_t>(b.h));
         for (int y = 0; y < b.h; ++y)
             for (int x = 0; x < b.w; ++x) {
-                int s[3] = {2, 2, 2}; // zum Runden
+                int s[3] = {2, 2, 2}; // for rounding
                 for (int k = 0; k < 4; ++k) {
                     const int xx = std::min(a.w - 1, 2 * x + (k & 1)), yy = std::min(a.h - 1, 2 * y + (k >> 1));
                     const Rgb c = a.px[static_cast<std::size_t>(yy) * static_cast<std::size_t>(a.w) + static_cast<std::size_t>(xx)];
@@ -53,8 +53,8 @@ int Texture::levelFor(double uvArea, double pixelArea) const {
     return std::clamp(static_cast<int>(std::lround(0.5 * std::log2(texels / pixelArea))), 0, levels() - 1);
 }
 
-// Verschattung in Helligkeit. ANNAHME, nach Augenschein: Ganz ohne freien Himmel bleiben 0,4 als
-// Streulicht, dazwischen die Wurzel, damit die Zifferblaetter im halbdunklen Cockpit lesbar bleiben.
+// Occlusion to brightness. ASSUMPTION, by eye: without any open sky 0.4 remain as scattered light, in between the
+// square root, so that the dials stay readable in the dim cockpit.
 static float skyLight(std::uint8_t sky) { return 0.4f + 0.6f * std::sqrt(static_cast<float>(sky) / 255); }
 
 static Texture modelTexture(const RbmModel& m) {
@@ -77,10 +77,9 @@ TexturedMesh sceneryMesh(const RbmModel& m) {
 }
 
 TexturedMesh fitToOriginal(const RbmModel& m, const Model& original) {
-    if (original.details.empty()) throw FormatError("Modell ohne Detailstufen");
-    if (m.pos.empty()) throw FormatError("RBM: keine Ecken");
-    // Ausdehnung des Originals: feinste Stufe, nur Punkte gezeichneter Flaechen (die Punktliste
-    // enthaelt auch Normalen).
+    if (original.details.empty()) throw FormatError("Model without detail levels");
+    if (m.pos.empty()) throw FormatError("RBM: no corners");
+    // Extent of the original: finest level, only points of drawn faces (the list of points also contains normals).
     constexpr double inf = std::numeric_limits<double>::infinity();
     double tail = inf, nose = -inf, low = inf;
     for (const Part& part : original.details.back().parts)
@@ -99,7 +98,7 @@ TexturedMesh fitToOriginal(const RbmModel& m, const Model& original) {
         y1 = std::max(y1, double(p[1]));
         z0 = std::min(z0, double(p[2]));
     }
-    if (!(nose > tail) || !(y1 > y0)) throw FormatError("RBM: Modell ohne Länge");
+    if (!(nose > tail) || !(y1 > y0)) throw FormatError("RBM: model without length");
 
     TexturedMesh t;
     const double s = t.unitsPerMeter = (nose - tail) / (y1 - y0);
@@ -120,14 +119,14 @@ TexturedMesh fitToOriginal(const RbmModel& m, const Model& original) {
     }
     for (std::size_t i = 0; i < m.parts.size(); ++i) {
         const auto& p = m.parts[i];
-        if (p.name == "Pilotenauge") t.eye = place(p.pivot);
+        if (p.name == "Pilot_eye") t.eye = place(p.pivot);
         if ((p.name == "MG" || p.name.starts_with("MG_")) && !partCorners[i].empty()) {
             float front = m.pos[partCorners[i][0]][1];
             for (auto k : partCorners[i]) front = std::max(front, m.pos[k][1]);
             double n = 0;
             RbmModel::Point sum{};
             for (auto k : partCorners[i])
-                if (m.pos[k][1] > front - 0.001f) sum[0] += m.pos[k][0], sum[2] += m.pos[k][2], n += 1; // der Rand des Laufs
+                if (m.pos[k][1] > front - 0.001f) sum[0] += m.pos[k][0], sum[2] += m.pos[k][2], n += 1; // the edge of the barrel
             t.muzzles.push_back(place({static_cast<float>(sum[0] / n), front, static_cast<float>(sum[2] / n)}));
         }
         if (p.axis == RbmModel::Point{}) continue;
@@ -147,7 +146,7 @@ TexturedMesh fitToOriginal(const RbmModel& m, const Model& original) {
         const auto& p = m.parts[m.groups[i].part];
         t.groups[i].rotor = p.axis != RbmModel::Point{} && p.sweep == 0;
     }
-    constexpr std::array<const char*, 6> names{"Verwindung+", "Verwindung-", "Hoehenruder+", "Hoehenruder-", "Seitenruder+", "Seitenruder-"};
+    constexpr std::array<const char*, 6> names{"Warp+", "Warp-", "Elevator+", "Elevator-", "Rudder+", "Rudder-"};
     auto way = [s](const RbmModel::Point& p) { return Vec3{p[0] * s, p[1] * s, p[2] * s}; };
     for (const auto& p : m.poses)
         for (std::size_t i = 0; i < names.size(); ++i) {
@@ -178,7 +177,7 @@ void TexturedMesh::setMotion(const MotionState& s) {
     wires = restWires_;
     buildFlash(s.flash, s.shot);
     rotorBlur = swept.empty() ? 0 : std::clamp(s.blur, 0.0, 1.0);
-    // ANNAHME: zwischen Ruhelage und Endstellung geradlinig, die Normalen bleiben (Ausschlaege bis 25 Grad).
+    // ASSUMPTION: straight lines between rest position and end pose, the normals stay (deflections up to 25 degrees).
     const double warp = std::clamp(s.warp, -1.0, 1.0), elevator = std::clamp(s.elevator, -1.0, 1.0),
                  rudder = std::clamp(s.rudder, -1.0, 1.0);
     applyPose(poses_[0], warp);
@@ -188,12 +187,12 @@ void TexturedMesh::setMotion(const MotionState& s) {
     applyPose(poses_[4], rudder);
     applyPose(poses_[5], -rudder);
     for (const auto& t : turning_) {
-        const bool card = t.name == "Kompassrose";
-        const double w = t.sweep == 0 ? s.rotor : card ? s.compass : t.sweep * (t.name == "Zeiger_Hoehe" ? s.altitude : s.pressure);
+        const bool card = t.name == "Compass_card";
+        const double w = t.sweep == 0 ? s.rotor : card ? s.compass : t.sweep * (t.name == "Needle_Altimeter" ? s.altitude : s.pressure);
         if (w == 0) continue;
         Vec3 pivot = t.pivot, axis = t.axis;
         if (card && warp != 0 && !t.front.empty()) {
-            // Die Rose sitzt im Fluegel: Drehpunkt und Achse wandern mit der Verwindung.
+            // The card sits in the wing: pivot and axis move with the wing warping.
             Vec3 move{}, normal{};
             for (auto i : t.corners) move = move + (pos[i] - rest_[i]) * (1.0 / static_cast<double>(t.corners.size()));
             for (const auto& f : t.front) normal = normal + cross(pos[f[1]] - pos[f[0]], pos[f[2]] - pos[f[0]]);
@@ -209,8 +208,8 @@ void TexturedMesh::setMotion(const MotionState& s) {
     }
 }
 
-// Kurze Flamme vor jeder Muendung: aussen orange mit ungleichen Zacken, innen ein heller Kern. Groesse und Farben sind
-// ANNAHMEN nach Augenschein; so gross, dass der Pilot es am MG vorbei sieht.
+// Short flame in front of every muzzle: orange outside with uneven spikes, a bright core inside. Size and colors are
+// ASSUMPTIONS by eye; large enough for the pilot to see it past the gun.
 void TexturedMesh::buildFlash(double strength, std::uint32_t shot) {
     flash.clear();
     if (strength <= 0) return;
@@ -240,7 +239,7 @@ void TexturedMesh::buildFlash(double strength, std::uint32_t shot) {
 void TexturedMesh::buildSwept() {
     constexpr int kRings = 28, kSegments = 48;
     constexpr double pi = 3.14159265358979323846;
-    std::vector<std::pair<double, std::vector<SweptFace>>> discs; // Lage auf der Achse, Flaechen
+    std::vector<std::pair<double, std::vector<SweptFace>>> discs; // position on the axis, faces
     for (const auto& t : turning_) {
         if (t.sweep != 0) continue;
         double radius = 0;
@@ -260,8 +259,8 @@ void TexturedMesh::buildSwept() {
             for (std::size_t i = g.first; i < g.first + g.count; i += 3) {
                 const auto a = index[i], b = index[i + 1], c = index[i + 2];
                 const double facing = dot(cross(rest_[b] - rest_[a], rest_[c] - rest_[a]), t.axis) / 2;
-                if (facing <= 0) continue; // nur die Vorderseite, von vorn gesehene Flaeche
-                constexpr int n = 6; // Stichproben je Kante
+                if (facing <= 0) continue; // only the front side, area seen from the front
+                constexpr int n = 6; // samples per edge
                 for (int u = 0; u < n; ++u)
                     for (int v = 0; v < n - u; ++v) {
                         const double q = (u + 1.0 / 3) / n, w = (v + 1.0 / 3) / n, o = 1 - q - w;
@@ -276,7 +275,7 @@ void TexturedMesh::buildSwept() {
                     }
             }
         }
-        // Hoehe an den Ringgrenzen: Mittel der Nachbarringe, damit eine geschlossene Flaeche entsteht.
+        // Height at the ring borders: mean of the neighboring rings, so that a closed surface results.
         auto height = [&](int i) {
             double sum = 0, n = 0;
             for (int k : {i - 1, i})
@@ -314,7 +313,7 @@ ColorMatch::ColorMatch(const Palette& pal) : table_(32768) {
         const int r = (i >> 10) * 8 + 4, g = (i >> 5 & 31) * 8 + 4, b = (i & 31) * 8 + 4;
         int best = std::numeric_limits<int>::max();
         for (int c = 0; c < 256; ++c) {
-            if (c >= 48 && c <= 63) continue; // Himmel: seine Farben wechseln mit Realistic Sky
+            if (c >= 48 && c <= 63) continue; // sky: its colors change with Realistic Sky
             const Rgb q = pal[static_cast<std::size_t>(c)];
             const int dr = q.r - r, dg = q.g - g, db = q.b - b, e = 3 * dr * dr + 6 * dg * dg + db * db;
             if (e < best) best = e, table_[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(c);

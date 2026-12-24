@@ -6,9 +6,9 @@ namespace rb {
 
 ByteView slice(ByteView d, std::size_t offset, std::size_t length, const char* what) {
     if (offset > d.size() || length > d.size() - offset)
-        throw FormatError(std::string(what) + ": Zugriff hinter das Dateiende (Offset " +
-                          std::to_string(offset) + ", Länge " + std::to_string(length) +
-                          ", vorhanden " + std::to_string(d.size()) + ")");
+        throw FormatError(std::string(what) + ": access beyond the end of the file (offset " +
+                          std::to_string(offset) + ", length " + std::to_string(length) +
+                          ", available " + std::to_string(d.size()) + ")");
     return d.subspan(offset, length);
 }
 
@@ -37,7 +37,7 @@ std::string Reader::fixedName(std::size_t n) {
         if (c < 0x20 || c > 0x7E) break;
         r.push_back(static_cast<char>(c));
     }
-    throw FormatError(std::string(what_) + ": ungültiger Dateiname");
+    throw FormatError(std::string(what_) + ": invalid file name");
 }
 
 std::uint32_t crc32(ByteView d) {

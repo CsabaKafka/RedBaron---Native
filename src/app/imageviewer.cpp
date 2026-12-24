@@ -1,4 +1,4 @@
-// Bildbetrachter fuer alle SCR- und BMP-Dateien.
+// Image viewer for all SCR and BMP files.
 #include <algorithm>
 
 #include "app/ui.h"
@@ -10,7 +10,7 @@ class ImageViewer : public Screen {
 public:
     ImageViewer(App& app, const std::string& first)
         : data_(app.data), font_(app.smallFont), names_(listImages(app.data)), palettes_(app.data.list(".PAL")) {
-        if (names_.empty()) throw FormatError("Keine Bilder gefunden");
+        if (names_.empty()) throw FormatError("No images found");
         const auto it = std::find(names_.begin(), names_.end(), toUpper(first));
         if (it != names_.end()) current_ = static_cast<int>(it - names_.begin());
         load(Source::Auto);
@@ -46,7 +46,7 @@ public:
 
     void draw(Canvas& c) override {
         c.pal = pal_;
-        // Uebersicht in 4-facher Aufloesung, damit auch grosse Bildfolgen ganz sichtbar sind.
+        // Overview in 4 times the resolution so that even large image sequences are fully visible.
         const int k = overview_ ? 4 : 1;
         c.fb.resize(320 * k, 200 * k);
         c.fb.clear(nearestColor(pal_, {60, 60, 70}));
@@ -62,9 +62,9 @@ public:
             const int area = full ? 200 : 176;
             c.fb.blit(im, (320 - im.width * zoom_) / 2, (area - im.height * zoom_) / 2, zoom_);
         }
-        // Bei Vollbildern verschwindet die Zeile nach 4 Sekunden, H haelt sie fest.
+        // With full-screen images the line disappears after 4 seconds, H keeps it.
         if (full && !pinned_ && shown_ > 4) return;
-        footer(c, font_, {info(), "PFEILE: BILD/PALETTE  LEER: ÜBERSICHT  Q: QUELLE  H: INFO  ESC"});
+        footer(c, font_, {info(), "ARROWS: IMAGE/PALETTE  SPACE: OVERVIEW  Q: SOURCE  H: INFO  ESC"});
     }
 
 private:
@@ -86,7 +86,7 @@ private:
         return s + (source_ == Source::Loose ? "  LOSE" : "  VOLUME");
     }
 
-    // Ordnet alle Einzelbilder zeilenweise an und liefert die benoetigte Hoehe.
+    // Arranges all individual images in rows and returns the required height.
     int layout(Canvas& c, int scale, bool paint) const {
         int x = 4, y = 4, row = 0;
         for (const auto& im : frames_) {

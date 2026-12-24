@@ -1,6 +1,6 @@
-// Famous Aces: Liste der Asse nach den DOSBox-Screenshots referenz/ps_017 bis ps_022 (Palette PS.PAL).
-// Namen, Abschuesse und Lebenslauf aus ACE.DAT, Flugzeuge aus APLANE.DAT, Portraets aus HEADS.BMP.
-// Alle Lagen und Farben sind aus den Screenshots vermessen; test_ui.cpp vergleicht pixelgenau.
+// Famous Aces: list of aces after the DOSBox screenshots ps_017 to ps_022 (palette PS.PAL). Names, victories and
+// biography from ACE.DAT, airplanes from APLANE.DAT, portraits from HEADS.BMP. All positions and colors are measured in
+// the screenshots; test_ui.cpp compares pixel by pixel.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -17,7 +17,7 @@ constexpr Box kPanel{4, 23, 315, 177};
 constexpr Box kListBox{14, 36, 187, 108};
 constexpr int kRows = 11, kRowTop = 38, kRowStep = 6;
 constexpr int kIconX = 21, kNameX = 31;
-// Belegt (Hawker "9" in ps_022): Die Abschuesse stehen linksbuendig bei x 171, nicht rechtsbuendig.
+// Confirmed (Hawker "9" in ps_022): the victories are left-aligned at x 171, not right-aligned.
 constexpr int kKillsX = 171;
 constexpr Box kScrollFrame{192, 36, 218, 108};
 constexpr Box kUpField{197, 40, 213, 56};
@@ -26,34 +26,34 @@ constexpr Box kTrack{198, 60, 212, 84};
 constexpr Box kPortraitFrame{232, 39, 297, 106};
 constexpr int kPortraitX = 234, kPortraitY = 41;
 constexpr int kBioX = 17, kBioY = 114, kBioStep = 8, kBioLines = 7;
-// ANNAHME: Der Lebenslauf wird neu umbrochen; gemessen wird mit FONT1, gezeichnet mit FONT3, Breite
-// 324. Das ist die einzige Regel, die alle vier Lebenslaeufe der Screenshots trifft (mit FONT3 als
-// Mass widersprechen sich ps_017 und ps_020), belegt aber nur durch diese vier.
+// ASSUMPTION: the biography is wrapped anew; measured with FONT1, drawn with FONT3, width 324. This is the only rule
+// that matches all four biographies in the screenshots (with FONT3 as the measure ps_017 and ps_020 contradict each
+// other), but only these four confirm it.
 constexpr int kBioWrap = 324;
 constexpr Box kCancel{86, 180, 156, 197};
 constexpr Box kSelect{165, 180, 235, 197};
 
-// Pfeil der Blaetterknoepfe (ps_017): Zeilen als x-Bereiche, Spitze oben; unten gespiegelt.
+// Arrow of the scroll buttons (ps_017): rows as x ranges, tip at the top; mirrored for down.
 constexpr std::array<std::pair<int, int>, 10> kUpArrow{
     {{205, 206}, {204, 207}, {203, 208}, {202, 209}, {201, 210}, {204, 207}, {204, 207}, {204, 207}, {204, 207}, {204, 207}}};
 
 Box inset(const Box& b, int d) { return {b.x0 + d, b.y0 + d, b.x1 - d, b.y1 - d}; }
 void fill(Framebuffer& fb, const Box& b, std::uint8_t c) { fb.fillRect(b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1, c); }
 
-// Vertieftes Feld wie das Textfeld im Flugzeugbetrachter.
+// Sunken field like the text field in the airplane viewer.
 void drawWell(Framebuffer& fb, const Box& b) {
     drawRing(fb, b, 233, 224, 232);
     drawRing(fb, inset(b, 1), 236, 226, 234);
 }
-// Erhabener Rahmen wie die aeusseren Ringe eines Knopfs.
+// Raised frame like the outer rings of a button.
 void drawRaised(Framebuffer& fb, const Box& b) {
     drawRing(fb, b, 224, 236, 234);
     drawRing(fb, inset(b, 1), 226, 233, 232);
     fill(fb, inset(b, 2), 228);
 }
-// Blaetterknopf: Schriftfeld eines Knopfs mit eingepraegtem Pfeil (wie die Pfeilraute).
+// Scroll button: label field of a button with an embossed arrow (like the arrow diamond).
 void drawArrowField(Framebuffer& fb, const Box& f, bool down, bool hot) {
-    if (hot) { // ANNAHME: Hervorhebung wie bei den Knoepfen (Wunsch des Nutzers)
+    if (hot) { // ASSUMPTION: highlighted like the buttons (our addition)
         drawRing(fb, f, 243, 243, 243);
         drawRing(fb, inset(f, 1), 244, 250, 244);
         fill(fb, inset(f, 2), 247);
@@ -83,9 +83,9 @@ public:
           pal_(parsePalette(app.data.load("PS.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
           heads_(parseBmp(app.data.load("HEADS.BMP"))),
           aces_(parseAces(app.data.load("ACE.DAT"), app.data.load("APLANE.DAT"))), order_(aceListOrder(aces_)) {
-        if (parts_.size() < 20) throw FormatError("PARTS.BMP: zu wenige Bilder für Famous Aces");
+        if (parts_.size() < 20) throw FormatError("PARTS.BMP: too few images for Famous Aces");
         const auto essentials = parseBmp(app.data.load("ESNTL.BMP"));
-        if (essentials.empty()) throw FormatError("ESNTL.BMP: kein Mauszeiger enthalten");
+        if (essentials.empty()) throw FormatError("ESNTL.BMP: contains no mouse pointer");
         cursor_ = essentials.front();
         select(0);
     }
@@ -107,7 +107,7 @@ public:
         case Input::MouseDown:
             if (in.button == 1) {
                 pressed_ = hot_;
-                // ANNAHME: Ein Eintrag wird schon beim Druecken gewaehlt.
+                // ASSUMPTION: an entry is selected as soon as the button goes down.
                 if (const int row = rowAt(mouseX_, mouseY_); row >= 0) select(top_ + row);
             }
             if (in.button == 3) pressedRight_ = true;
@@ -120,12 +120,12 @@ public:
             }
             if (in.button == 3 && pressedRight_) {
                 pressedRight_ = false;
-                app.pop(); // wie CANCEL
+                app.pop(); // like CANCEL
             }
             break;
         case Input::KeyDown:
             switch (in.key) {
-            // ANNAHME: Pfeiltasten hoch/runter wie die Pfeilfelder, Bild auf/ab seitenweise.
+            // ASSUMPTION: arrow keys up/down work like the arrow fields, page up/down scroll by a page.
             case Key::Up: act(Up, app); break;
             case Key::Down: act(Down, app); break;
             case Key::PageUp: select(selected_ - kRows); break;
@@ -133,7 +133,7 @@ public:
             case Key::Home: select(0); break;
             case Key::Enter:
             case Key::Space: act(hot_ == Cancel ? Cancel : Select, app); break;
-            case Key::Escape: app.pop(); break; // wie CANCEL
+            case Key::Escape: app.pop(); break; // like CANCEL
             default: break;
             }
             break;
@@ -158,7 +158,7 @@ public:
             const Ace& a = aces_[order_[static_cast<std::size_t>(i)]];
             const int y = kRowTop + kRowStep * r;
             std::uint8_t color = 236;
-            if (i == selected_) { // Balken mit Rand 239, Flaeche 223, Schrift 248 (ps_017)
+            if (i == selected_) { // bar with border 239, face 223, text 248 (ps_017)
                 const Box bar{16, y, 185, y + 6};
                 drawRing(fb, bar, 239, 239, 239);
                 fill(fb, inset(bar, 1), 223);
@@ -172,14 +172,14 @@ public:
         drawRaised(fb, kScrollFrame);
         drawArrowField(fb, kUpField, false, hot_ == Up);
         drawArrowField(fb, kDownField, true, hot_ == Down);
-        // Leiste zwischen den Pfeilen: vertiefter Rahmen 232, darunter um 1 versetzt 226 (ohne Schieber,
-        // in allen Screenshots gleich).
+        // Strip between the arrows: sunken frame 232, 226 below it shifted by 1 (no slider, the same in all
+        // screenshots).
         drawRing(fb, {kTrack.x0, kTrack.y0 + 1, kTrack.x1, kTrack.y1 + 1}, 226, 226, 226);
         drawRing(fb, kTrack, 232, 232, 232);
 
         drawWell(fb, kPortraitFrame);
         const auto face = order_[static_cast<std::size_t>(selected_)];
-        // Belegt: Portraet n gehoert zum Ass n in ACE.DAT. ANNAHME: Fehlt es, bleibt das Feld leer.
+        // Confirmed: portrait n belongs to ace n in ACE.DAT. ASSUMPTION: if it is missing, the field stays empty.
         if (face < heads_.size()) drawSprite(fb, heads_[face], kPortraitX, kPortraitY);
 
         for (std::size_t i = 0; i < bio_.size() && i < kBioLines; ++i)
@@ -187,7 +187,7 @@ public:
 
         drawButton(fb, font_, kCancel, "CANCEL", hot_ == Cancel);
         drawButton(fb, font_, kSelect, "SELECT", hot_ == Select);
-        // Zierlinien: 4 Paare (235 ueber 226), nach unten kuerzer, rechts gespiegelt (ps_017).
+        // Ornamental lines: 4 pairs (235 above 226), getting shorter downward, mirrored on the right (ps_017).
         for (int j = 0; j < 4; ++j) {
             const int y = 185 + 2 * j, len = 28 - 5 * j;
             drawHLine(fb, 77 - len, 76, y, 235);
@@ -215,8 +215,8 @@ private:
         return (y - kRowTop) / kRowStep;
     }
 
-    // Die Liste rollt so, dass der gewaehlte Eintrag sichtbar bleibt. ANNAHME nach ps_021/ps_022:
-    // Dort steht die Auswahl jeweils in der untersten Zeile.
+    // The list scrolls so that the selected entry stays visible. ASSUMPTION after ps_021/ps_022: there the selection is
+    // always in the bottom row.
     void select(int i) {
         const int n = static_cast<int>(order_.size());
         selected_ = std::clamp(i, 0, n - 1);
@@ -230,9 +230,9 @@ private:
 
     void act(int hit, App& app) {
         switch (hit) {
-        case Up: select(selected_ - 1); break;     // Belegt (Nutzer): Pfeile verschieben die Auswahl
+        case Up: select(selected_ - 1); break;     // Confirmed by playing the original: arrows move the selection
         case Down: select(selected_ + 1); break;
-        case Cancel: app.pop(); break;             // Wunsch des Nutzers: zur vorigen Auswahl
+        case Cancel: app.pop(); break;             // our choice: back to the previous selection
         case Select: app.push(makeAceViewer(app, order_[static_cast<std::size_t>(selected_)])); break;
         default: break;
         }

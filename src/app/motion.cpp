@@ -7,34 +7,36 @@ namespace rb {
 namespace {
 
 constexpr double kTwoPi = 6.283185307179586;
-// Umlaufmotor Oberursel U.I: Nennleistung bei 1200 U/min. Standgas am Boden 500 bis 600 U/min nach Berichten ueber
-// Umlaufmotoren allgemein, fuer den U.I nicht belegt (docs/OFFEN.md). ANNAHMEN: nach einer Aenderung in rund 3 Sekunden
-// auf Drehzahl; ausgeschaltet laeuft er in rund 4 Sekunden aus.
+// Rotary engine Oberursel U.I: rated power at 1200 rpm. Idle on the ground 500 to 600 rpm according to reports about
+// rotary engines in general, not confirmed for the U.I (docs/OPEN.md). ASSUMPTIONS: up to speed about 3 seconds after a
+// change; switched off it runs down in about 4 seconds.
 constexpr double kFullSpeed = 1200 / 60.0 * kTwoPi, kIdleSpeed = 550 / 60.0 * kTwoPi;
-// Gas der Tasten 1 bis 9 im Original, Skala bis 256 (Tabelle in RB.EXE; Handbuch C-5: 1 = idle, 9 = full throttle).
+// Throttle of the keys 1 to 9 in the original, scale up to 256 (table in RB.EXE; manual C-5: 1 = idle, 9 = full
+// throttle).
 constexpr int kGasKeys[] = {0, 43, 86, 128, 160, 180, 200, 232, 256};
-constexpr double kLeverWake = 0.02; // so weit muss sich der Schubregler bewegen, um das Gas zu uebernehmen
-constexpr double kSpinUp = 0.9;                  // Zeitkonstante, Sekunden
-constexpr double kSpinDown = 1.6, kFriction = 9; // Zeitkonstante und Reibung (Bogenmass je Sekunde^2)
-// Zwischen diesen Drehzahlen gehen die einzelnen Blaetter in die Kreisflaeche ueber. Schneller wuerden
-// sie bei 60 Bildern je Sekunde springen oder scheinbar rueckwaerts laufen.
+constexpr double kLeverWake = 0.02; // the throttle has to move this far to take over
+constexpr double kSpinUp = 0.9;                  // time constant, seconds
+constexpr double kSpinDown = 1.6, kFriction = 9; // time constant and friction (radians per second^2)
+// Between these speeds the individual blades blend into the propeller disc. Faster ones would jump or seem to turn
+// backward at 60 frames per second.
 constexpr double kBlurFrom = 12, kBlurTo = 35;
-// Kraftstoffdruck: der Motor haelt 0,28 atm, danach entweicht er langsam. Skala bis 0,5 atm.
+// Fuel pressure: the engine holds 0.28 atm, afterwards it escapes slowly. Scale up to 0.5 atm.
 constexpr double kPressure = 0.28, kPressureScale = 0.5, kPressureRise = 1.2, kPressureFall = 4;
-constexpr double kStickSpeed = 3.5; // Tasten: Ausschlag je Sekunde
-// Joystick: Die Ruder folgen mit dieser Zeitkonstante, kurz genug, um nicht traege zu wirken, und lang genug, um
-// Stufen der Messwerte zu glaetten. Kleinere Aenderungen als kStickNoise sind Rauschen (sonst rechnet das Bild dauernd neu).
+constexpr double kStickSpeed = 3.5; // Keys: deflection per second
+// Joystick: the controls follow with this time constant, short enough not to feel sluggish and long enough to smooth
+// steps of the readings. Changes smaller than kStickNoise are noise (otherwise the image would be rendered again all
+// the time).
 constexpr double kStickFollow = 0.03, kStickNoise = 0.001;
-// MG des Fokker, synchronisiert mit dem Propeller. ANNAHME: 400 Schuss je Minute, unabhaengig von der Drehzahl; im
-// Original haengt die Schussfolge von der Bildrate ab. Ohne Munitionsgrenze und Ladehemmung (docs/OFFEN.md).
-constexpr double kShotGap = 60 / 400.0, kFlash = 0.05; // Sekunden
+// Gun of the Fokker, synchronized with the propeller. ASSUMPTION: 400 rounds per minute, independent of the engine
+// speed; in the original the rate of fire depends on the frame rate. Without ammunition limit and jams (docs/OPEN.md).
+constexpr double kShotGap = 60 / 400.0, kFlash = 0.05; // seconds
 constexpr char kKeys[] = {'A', 'D', 'W', 'S', 'Y', 'X'};
-// Kompassrose, schwimmend gelagert: schwingt gedaempft um ihre Ruhelage. Das Flugzeug steht am Boden und
-// aendert seinen Kurs nicht; nur der Schub auf das Seitenruder drueckt es bei laufendem Motor etwas
-// herum, und das Drehmoment beim Anlassen stoesst die Rose an.
-constexpr double kCardPeriod = 2.6, kCardDamping = 0.22; // Sekunden, Anteil der kritischen Daempfung
-constexpr double kCardYaw = 0.21;                        // 12 Grad bei vollem Ausschlag und voller Drehzahl
-constexpr double kCardKick = 0.012;                      // Bogenmass je Sekunde je Bogenmass je Sekunde des Motors
+// Compass card, floating: swings around its rest position with damping. The airplane stands on the ground and does not
+// change its heading; only the slipstream on the rudder pushes it around a little while the engine is running, and the
+// torque at engine start gives the card a nudge.
+constexpr double kCardPeriod = 2.6, kCardDamping = 0.22; // seconds, share of the critical damping
+constexpr double kCardYaw = 0.21;                        // 12 degrees at full deflection and full engine speed
+constexpr double kCardKick = 0.012;                      // radians per second per radian per second of the engine
 
 double toward(double v, double target, double step) { return v + std::clamp(target - v, -step, step); }
 
@@ -50,7 +52,7 @@ void AircraftMotion::toggleEngine() {
 bool AircraftMotion::control(char key, bool down) {
     if (key >= '0' && key <= '9') {
         if (down) {
-            gas_ = key == '0' ? 1 : kGasKeys[key - '1'] / 256.0; // 0 wie 9 (Wunsch des Nutzers)
+            gas_ = key == '0' ? 1 : kGasKeys[key - '1'] / 256.0; // 0 is the same as 9 (our addition)
             leverLeads_ = false;
         }
         return true;
@@ -70,7 +72,7 @@ bool AircraftMotion::control(char key, bool down) {
 
 void AircraftMotion::steer(const StickState& s) {
     auto take = [](double& now, double v) {
-        // Mitte und Anschlag immer genau uebernehmen.
+        // Always take over the center and the end stops exactly.
         if (v == 0 || std::abs(v) == 1 || std::abs(v - now) >= kStickNoise) now = v;
     };
     take(warp_.stick, s.right);
@@ -79,7 +81,7 @@ void AircraftMotion::steer(const StickState& s) {
     gunTap_ |= s.gun && !gunStick_;
     gunStick_ = s.gun;
     blip_ = s.blip;
-    if (on_) cut_ = blip_; // nach dem Abstellen bleibt es, wie es war: Ein stummer Motor klingt nicht wieder auf
+    if (on_) cut_ = blip_; // after switching off it stays as it was: a silent engine does not sound again
     if (!s.throttle) {
         lever_.reset();
         leverLeads_ = false;
@@ -111,10 +113,10 @@ void AircraftMotion::update(double s) {
         speed_ = wish + (speed_ - wish) * std::exp(-s / (wish > speed_ ? kSpinUp : kSpinDown));
     }
     else speed_ = std::max(0.0, (speed_ + kFriction * kSpinDown) * std::exp(-s / kSpinDown) - kFriction * kSpinDown);
-    if (speed_ == 0) on_ = false; // Zuendung unterbrochen, bis er stand
+    if (speed_ == 0) on_ = false; // ignition cut until it stopped
     angle_ = std::fmod(angle_ + (before + speed_) / 2 * s, kTwoPi);
     if (speed_ > 0) time_ = std::fmod(time_ + s, 1000.0);
-    // Druck nur, solange die Pumpe am Motor mitlaeuft; ab Standgas haelt ihn das Ueberdruckventil.
+    // Pressure only while the pump on the engine runs along; from idle on the relief valve keeps it.
     const double target = on_ ? kPressure * std::min(1.0, speed_ / kIdleSpeed) : 0;
     pressure_ = target + (pressure_ - target) * std::exp(-s / (target > pressure_ ? kPressureRise : kPressureFall));
     if (!on_ && pressure_ < 0.0005) pressure_ = 0;
@@ -129,7 +131,7 @@ void AircraftMotion::update(double s) {
         flash_ = kFlash;
     }
     for (Axis* a : {&warp_, &elevator_, &rudder_}) a->update(s);
-    // Dreht das Flugzeug nach rechts, wandert die Rose vom Piloten aus nach links.
+    // When the airplane turns to the right, the card moves to the left as seen by the pilot.
     const double rest = -kCardYaw * rudder_.value * speed_ / kFullSpeed, w = kTwoPi / kCardPeriod;
     cardSpeed_ += kCardKick * (speed_ - before);
     for (double left = s; left > 0; left -= 0.004) {
@@ -154,19 +156,19 @@ MotionState AircraftMotion::state() const {
     m.warp = warp_.value;
     m.elevator = elevator_.value;
     m.rudder = rudder_.value;
-    // Der laufende Motor laesst die Zeiger zittern, gut 1 Grad; beide liegen dabei nie unter null.
+    // The running engine makes the needles tremble by a good 1 degree; both never go below zero.
     const double shake = speed_ / kFullSpeed;
     m.pressure = std::max(0.0, pressure_ / kPressureScale +
                                    0.005 * shake * (std::sin(time_ * 47) + 0.6 * std::sin(time_ * 71 + 1)));
-    // Am Boden steht der Hoehenmesser auf null; beim Fliegen kaeme hier die Hoehe dazu.
+    // On the ground the altimeter shows zero; when flying, the altitude would be added here.
     m.altitude = 0.002 * shake * (1 + std::sin(time_ * 59));
     m.compass = card_ + 0.006 * shake * std::sin(time_ * 43);
     if (flash_ > 0) m.flash = flash_ / kFlash, m.shot = shots_;
     return m;
 }
 
-// Im Original strebt die Drehzahl am Boden auf 3/4 der Gasstellung zu: Bei Gas 0 klingt der laufende Motor in der
-// tiefsten Tonhoehe. Daher zaehlt fuer den Klang die Drehzahl ueber dem Standgas.
+// In the original the engine speed on the ground tends toward 3/4 of the throttle setting: at throttle 0 the running
+// engine sounds at its lowest pitch. So for the sound the speed above idle counts.
 EngineTone AircraftMotion::tone(bool outside) const {
     return {on_, std::clamp((speed_ - kIdleSpeed) / (kFullSpeed - kIdleSpeed), 0.0, 1.0), outside, cut_, shots_};
 }

@@ -1,4 +1,4 @@
-// VOLUME.RMF, VOLUME.001 ff. und lose Dateien im Spieleordner. Oeffnet Dateien nur lesend.
+// VOLUME.RMF, VOLUME.001 and following, and loose files in the game folder. Opens files read-only.
 #pragma once
 #include <filesystem>
 #include <map>
@@ -14,7 +14,7 @@ struct VolumeInfo {
     std::size_t entries = 0;
 };
 
-// Auto = lose Datei vor Volume (ANNAHME, siehe docs/OFFEN.md).
+// Auto = loose file before volume (ASSUMPTION, see docs/OPEN.md).
 enum class Source { Auto, Volume, Loose };
 
 class GameData {
@@ -30,16 +30,16 @@ public:
     bool isLoose(const std::string& name) const;
     bool has(const std::string& name, Source s = Source::Auto) const;
 
-    // Loest Auto auf. Wirft FormatError, wenn die Datei in der Quelle fehlt.
+    // Resolves Auto. Throws FormatError if the file is missing in the source.
     Source resolve(const std::string& name, Source s) const;
     Bytes load(const std::string& name, Source s = Source::Auto) const;
 
-    // Alle Namen mit Endung (z. B. ".BMP"), sortiert, ohne Doppelte.
+    // All names with extension (e.g. ".BMP"), sorted, without duplicates.
     std::vector<std::string> list(const std::string& extension) const;
 
 private:
     struct Entry {
-        std::size_t volume = 0; // Index in contents_
+        std::size_t volume = 0; // index into contents_
         std::size_t offset = 0;
         std::size_t size = 0;
     };
@@ -51,10 +51,10 @@ private:
     std::size_t entryCount_ = 0;
 };
 
-// Liest eine Datei komplett (nur lesend).
+// Reads a file completely (read-only).
 Bytes readFile(const std::filesystem::path& p);
 
-// Pfad als UTF-8-Text fuer Meldungen.
+// Path as UTF-8 text for messages.
 std::string pathText(const std::filesystem::path& p);
 
 } // namespace rb

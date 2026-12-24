@@ -1,4 +1,4 @@
-// Indizierter Framebuffer (8 Bit) und Text in Originalschrift.
+// Indexed framebuffer (8 bit) and text in the font of the original.
 #pragma once
 #include <string>
 #include <string_view>
@@ -28,12 +28,11 @@ struct Framebuffer {
     }
 };
 
-// Text ist UTF-8 und wird auf Codepage 437 abgebildet. Fehlt ein Umlaut in der Schrift, wird er
-// umschrieben (ae, oe, ue, ss).
+// Text is UTF-8 and is mapped to code page 437. If the font lacks an umlaut, it is written out (ae, oe, ue, ss).
 int textWidth(const Font& f, std::string_view utf8, int scale = 1);
 void drawText(Framebuffer& fb, const Font& f, std::string_view utf8, int x, int y, std::uint8_t color, int scale = 1);
-// Bricht an Leerzeichen um, so dass jede Zeile hoechstens maxWidth breit ist. Ein einzelnes zu
-// langes Wort bleibt ungeteilt. Leerzeichen am Zeilenende entfallen.
+// Wraps at spaces so that every line is at most maxWidth wide. A single word that is too long stays in one piece.
+// Spaces at the end of a line are dropped.
 std::vector<std::string> wrapText(const Font& f, std::string_view utf8, int maxWidth);
 
 } // namespace rb

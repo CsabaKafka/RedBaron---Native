@@ -4,11 +4,11 @@ project(RedBaronNative VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-# Statische MSVC-Laufzeit: eine einzelne EXE ohne Zusatzinstallation.
+# Static MSVC runtime: a single EXE without extra installation.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-set(RB_GAME_DIR "F:/Red Baron - Neu" CACHE STRING "Ordner der Originaldateien (wird nur gelesen)")
+set(RB_GAME_DIR "F:/Red Baron - Neu" CACHE STRING "Folder with the original files (only read)")
 
 add_library(rb_options INTERFACE)
 target_include_directories(rb_options INTERFACE "${CMAKE_SOURCE_DIR}/src")
@@ -40,13 +40,13 @@ add_library(rb_render STATIC
   src/render/textured.cpp)
 target_link_libraries(rb_render PUBLIC rb_formats)
 
-# Klangsynthese, ohne SDL
+# Sound synthesis, without SDL
 add_library(rb_audio STATIC
   src/audio/enginesound.cpp
   src/audio/opl2.cpp)
 target_link_libraries(rb_audio PUBLIC rb_formats)
 
-# Bildschirme und Befehle, noch ohne SDL
+# Screens and commands, still without SDL
 add_library(rb_ui STATIC
   src/app/aces.cpp
   src/app/airplanes.cpp
@@ -85,16 +85,16 @@ FetchContent_MakeAvailable(doctest SDL3)
 
 add_executable(redbaron WIN32 src/app/main.cpp)
 target_link_libraries(redbaron PRIVATE rb_ui SDL3::SDL3-static)
-# Vorlage der Einstellungen neben die EXE legen, vorhandene nicht ueberschreiben
+# Put the settings template next to the EXE, never overwrite an existing file
 add_custom_command(TARGET redbaron POST_BUILD
   COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/config/redbaron.ini
           -DDST=$<TARGET_FILE_DIR:redbaron>/redbaron.ini -P ${CMAKE_SOURCE_DIR}/tools/copy_if_missing.cmake)
 
-# Texturierte Flugzeugmodelle (eigene Dateien, keine Originaldaten) neben die EXE legen
-file(GLOB RB_MODELS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/modelle/*.rbm")
-add_custom_target(rb_modelle ALL
-  COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:redbaron>/modelle
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RB_MODELS} $<TARGET_FILE_DIR:redbaron>/modelle)
+# Put our own textured models (no original data) next to the EXE
+file(GLOB RB_MODELS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/models/*.rbm")
+add_custom_target(rb_models ALL
+  COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:redbaron>/models
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RB_MODELS} $<TARGET_FILE_DIR:redbaron>/models)
 
 include(CTest)
 if(BUILD_TESTING)

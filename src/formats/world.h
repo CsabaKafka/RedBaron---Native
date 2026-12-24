@@ -1,4 +1,4 @@
-// WLD: Aufstellung der Objekte einer Landschaft (PTPLANE, TERR1-5).
+// WLD: placement of the objects of a landscape (PTPLANE, TERR1-5).
 #pragma once
 #include <cstdint>
 #include <vector>
@@ -7,8 +7,8 @@
 
 namespace rb {
 
-// Je 20 Byte: u32 Objektnummer (Index im Verzeichnis der gleichnamigen TBL), u32 Drehung um die
-// Hochachse (2^32 = voller Kreis), s32 x, y, z in Welteinheiten.
+// 20 bytes each: u32 object number (index in the directory of the TBL with the same name), u32 rotation about the
+// vertical axis (2^32 = full circle), s32 x, y, z in world units.
 struct WorldObject {
     std::uint32_t type = 0;
     std::uint32_t angle = 0;

@@ -1,4 +1,4 @@
-// Drehbarer 3D-Betrachter fuer die 34 Einzelmodelle.
+// Rotatable 3D viewer for the 34 single models.
 #include <algorithm>
 #include <cstdio>
 
@@ -8,7 +8,7 @@
 namespace rb {
 namespace {
 
-// Farbfelder und Farbauswahl im Raster 320x200
+// Color fields and color selection in the 320x200 grid
 constexpr int kFieldX = 298, kFieldY = 30, kFieldW = 18, kFieldH = 12, kFieldStep = 18;
 constexpr int kCellW = 12, kCellH = 9, kGridX = (320 - 16 * kCellW) / 2, kGridY = 20;
 
@@ -17,7 +17,7 @@ public:
     ModelViewer(App& app, const std::string& first)
         : data_(app.data), font_(app.smallFont), names_(listModels(app.data)),
           pal_(parsePalette(app.data.load("BARON.PAL"))) {
-        if (names_.empty()) throw FormatError("Keine Modelle gefunden");
+        if (names_.empty()) throw FormatError("No models found");
         const auto it = std::find(names_.begin(), names_.end(), toUpper(first));
         if (it != names_.end()) current_ = static_cast<int>(it - names_.begin());
         resetView();
@@ -59,10 +59,10 @@ public:
         if (error_.empty()) {
             const auto& d = model_.model.details[view_.detail];
             char s[128];
-            std::snprintf(s, sizeof s, "DETAIL %d/%d  %d TEILE  %d FLÄCHEN  %s%s", static_cast<int>(view_.detail) + 1,
+            std::snprintf(s, sizeof s, "DETAIL %d/%d  %d PARTS  %d FACES  %s%s", static_cast<int>(view_.detail) + 1,
                           static_cast<int>(model_.model.details.size()), static_cast<int>(d.parts.size()),
                           static_cast<int>(d.faceCount()), model_.source == Source::Loose ? "LOSE" : "VOLUME",
-                          view_.state[1] ? "  BESCHÄDIGT" : "");
+                          view_.state[1] ? "  DAMAGED" : "");
             label(c, font_, s, 4, 14, {255, 255, 255});
             drawFields(c);
         }
@@ -89,7 +89,7 @@ private:
             model_ = {};
             model_.name = names_[static_cast<std::size_t>(current_)];
         }
-        // Welche Zonen kommen in diesem Modell vor?
+        // Which zones occur in this model?
         zoneUsed_.fill(false);
         for (const auto& d : model_.model.details)
             for (const auto& p : d.parts)
@@ -128,7 +128,7 @@ private:
         }
     }
 
-    // Schaltet zur naechsten im Modell vorhandenen Alternative.
+    // Switches to the next alternative that exists in the model.
     void nextState(std::size_t sw) {
         int n = 1;
         for (const auto& d : model_.model.details)
@@ -158,7 +158,7 @@ private:
             if (in.button == 3) view_.zoneColors[static_cast<std::size_t>(z)] = kZonePlaceholder[static_cast<std::size_t>(z)];
             return;
         }
-        if (selected_ >= 0) selected_ = -1; // Klick daneben schliesst die Auswahl
+        if (selected_ >= 0) selected_ = -1; // A click next to it closes the selection
         else dragging_ = in.button == 1;
     }
 
@@ -168,7 +168,7 @@ private:
         for (int z = 0; z < 6; ++z) {
             const auto zi = static_cast<std::size_t>(z);
             const int y = kFieldY + z * kFieldStep;
-            if (!zoneUsed_[zi]) { // Zone kommt im Modell nicht vor
+            if (!zoneUsed_[zi]) { // zone does not occur in the model
                 c.fb.frameRect(kFieldX * k, y * k, kFieldW * k, kFieldH * k, nearestColor(pal_, {120, 120, 120}));
                 continue;
             }

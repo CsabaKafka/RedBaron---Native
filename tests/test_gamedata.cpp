@@ -1,4 +1,4 @@
-// Pruefwerte an den Originaldaten. Die Werte sind vorgegeben und werden nie angepasst.
+// Check values for the original data. The values are fixed and are never adjusted.
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -36,7 +36,7 @@ std::filesystem::path gameDir() {
 const int registered = [] {
     g_precheck = [] {
         if (std::filesystem::exists(gameDir() / "VOLUME.RMF")) return 0;
-        std::cout << "Spieldaten nicht gefunden, Test uebersprungen: " << gameDir().string() << "\n";
+        std::cout << "Game data not found, test skipped: " << gameDir().string() << "\n";
         return 77;
     };
     return 0;
@@ -73,7 +73,7 @@ TEST_CASE("Container") {
     }
 }
 
-TEST_CASE("Lose Dateien haben Vorrang, beide Quellen abrufbar") {
+TEST_CASE("Loose files take precedence, both sources can be read") {
     const auto& g = game();
     CHECK(g.resolve("HEADS.BMP", Source::Auto) == Source::Loose);
     CHECK(g.load("heads.bmp").size() == 58112);
@@ -82,7 +82,7 @@ TEST_CASE("Lose Dateien haben Vorrang, beide Quellen abrufbar") {
     CHECK_THROWS_AS(g.load("MAINMENU.SCR", Source::Loose), FormatError);
 }
 
-TEST_CASE("Dekodierte Bilder") {
+TEST_CASE("Decoded images") {
     struct { const char* name; Source s; std::size_t frames, size; std::uint32_t crc; } t[] = {
         {"MAINMENU.SCR", Source::Volume, 1, 64000, 0xDFBBAA85},
         {"BALLBUST.SCR", Source::Volume, 1, 64000, 0xF01524FD},
@@ -100,7 +100,7 @@ TEST_CASE("Dekodierte Bilder") {
     }
 }
 
-TEST_CASE("Alle SCR, BMP, PAL und FNT sind lesbar") {
+TEST_CASE("All SCR, BMP, PAL and FNT files can be read") {
     const auto& g = game();
     int scr = 0, bmp = 0;
     for (const auto& n : listImages(g)) {
@@ -119,7 +119,7 @@ TEST_CASE("Alle SCR, BMP, PAL und FNT sind lesbar") {
     for (const auto& n : g.list(".FNT")) CHECK_NOTHROW(parseFont(g.load(n)));
 }
 
-TEST_CASE("Modelle: Bauteile/Flaechen je Detailstufe") {
+TEST_CASE("Models: parts/faces per detail level") {
     using V = std::vector<std::pair<std::size_t, std::size_t>>;
     const std::pair<const char*, V> t[] = {
         {"FOKDR1", {{4, 7}, {7, 7}, {12, 39}, {26, 132}}},
@@ -135,23 +135,23 @@ TEST_CASE("Modelle: Bauteile/Flaechen je Detailstufe") {
     }
 }
 
-// Verfeinertes Modell der Albatros D. III (Wunsch des Nutzers): viele Flaechen, gleiche Masse und
-// Lackierzonen wie die feinste Detailstufe; alliierte Modelle bleiben vorerst unveraendert.
-TEST_CASE("Verfeinertes Modell: Albatros D. III") {
+// Refined model of the Albatros D. III: many faces, same dimensions and livery zones as the finest detail level; Allied
+// models stay unchanged for now.
+TEST_CASE("Refined model: Albatros D. III") {
     const Model m = loadModel(game(), "ALBA_D3").model;
     const auto mesh = remodel("ALBA_D3", m);
     REQUIRE(mesh);
     CHECK_FALSE(remodel("CAMEL", loadModel(game(), "CAMEL").model));
     CHECK(mesh->faces.size() > 3000u);
     CHECK(mesh->nrm.size() == mesh->pos.size());
-    // Ausdehnung der sichtbaren Flaechen (Alternative 0) gegen das Original
+    // extent of the visible faces (alternative 0) against the original
     double lo[3] = {1e9, 1e9, 1e9}, hi[3] = {-1e9, -1e9, -1e9};
     std::set<int> zones;
-    double propRadius = 0; // Bogenstriche des Originals um die Nabe (x 0, z 4)
+    double propRadius = 0; // arc strokes of the original around the hub (x 0, z 4)
     for (const Part& p : m.details.back().parts)
         for (const Face& f : p.faces) {
             if (f.group != 0) continue;
-            if (p.switchId == 0) { // Propeller: eigens geprueft
+            if (p.switchId == 0) { // propeller: checked separately
                 for (auto i : f.indices) propRadius = std::max(propRadius, std::hypot(double(p.points[i].x), p.points[i].z - 4.0));
                 continue;
             }
@@ -170,11 +170,12 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
         if (f.group != 0) continue;
         tire += f.color == 67;
         wires += f.wire;
-        struts += f.thin && f.color != 67; // ohne Anbauteile nach der Zeichnung (Auspuff, Wasserrohr, Farbe 67)
+        struts += f.thin && f.color != 67; // without parts attached after the drawing (exhaust, water pipe, color 67)
         strutFaces += f.smooth && (f.color == 120 || f.color == 70);
-        if (f.wire) // Draehte enden an Rumpfseite, Streben oder Fahrwerk, nie in der Rumpfmitte
+        if (f.wire) // Wires end at the side of the fuselage, struts or landing gear, never in the middle of the
+                    // fuselage
             for (auto i : f.v) CHECK(std::abs(mesh->pos[i].x) > 20);
-        if (f.color == 40) { // Propellerblaetter (Holz)
+        if (f.color == 40) { // propeller blades (wood)
             for (auto i : f.v) bladeRadius = std::max(bladeRadius, std::hypot(mesh->pos[i].x, mesh->pos[i].z - 4.0));
             continue;
         }
@@ -189,10 +190,10 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
         }
     }
     CHECK(smooth > 2000);
-    CHECK(tire > 2 * 24 * 10);          // zwei Raeder mit Reifenwulst
-    CHECK(wires == 10);                 // je Seite 2 Trag- und 2 Landedraehte, Kreuz am Fahrwerk
-    CHECK(struts == 12);                // alle Linien des Originals (Flaechen-, Baldachin-, Fahrwerksstreben)
-    CHECK(strutFaces == 12 * 12);       // je Strebe ein Rohr aus 12 Seitenflaechen
+    CHECK(tire > 2 * 24 * 10);          // two wheels with a tire
+    CHECK(wires == 10);                 // 2 flying and 2 landing wires per side, cross at the landing gear
+    CHECK(struts == 12);                // all lines of the original (interplane, cabane and landing gear struts)
+    CHECK(strutFaces == 12 * 12);       // one tube with 12 side faces per strut
     CHECK(std::abs(bladeRadius - propRadius) < 0.03 * propRadius);
     CHECK(meshZones == zones);
     for (int k = 0; k < 3; ++k) {
@@ -202,13 +203,12 @@ TEST_CASE("Verfeinertes Modell: Albatros D. III") {
     }
 }
 
-// Gezeigt werden vorerst nur Albatros D. II, D. III, der Eindecker und die Halberstadt D. II (nach den
-// Dreiseitenansichten des Nutzers) verfeinert (Wunsch des Nutzers), die uebrigen kommen einzeln hinzu. Der Umbau aller deutschen Flugzeuge (erzwungen wie bei --dump-model) bleibt
-// geprueft: gleiche Ausdehnung und Lackierzonen wie das Original (ohne Propeller), zwei Raeder mit
-// Reifen, alle Linien als Strebe oder Draht. Spanndraehte: aus dem Original beim Eindecker, keine bei
-// den freitragenden Fokker Dr. I, D. VII und D. VIII; bei der Halberstadt nach der Vorderansicht ein
-// Kreuz je Feld und Seite (16) und zwei am Fahrwerk.
-TEST_CASE("Verfeinerte Modelle: alle deutschen Flugzeuge") {
+// For now only Albatros D. II, D. III, the Eindecker and the Halberstadt D. II (after the three-view drawings) are
+// shown refined; the others are added one by one. The rebuild of all German airplanes (forced as with --dump-model)
+// stays checked: same extent and livery zones as the original (without the propeller), two wheels with tires, all lines
+// as a strut or wire. Bracing wires: from the original for the Eindecker, none for the cantilever Fokker Dr. I, D. VII
+// and D. VIII; for the Halberstadt after the front view one cross per bay and side (16) and two at the landing gear.
+TEST_CASE("Refined models: all German airplanes") {
     const std::pair<const char*, int> planes[] = {{"FOKE3", 12}, {"HALBD2", 18}, {"ALBA_D2", -1}, {"ALBA_D3", 10}, {"ALBA_D5", 10},
                                                   {"PFALZ", -1},  {"FOKDR1", 0},  {"FOKD7", 0},    {"SIEMENS", -1}, {"FOKD8", 0}};
     for (const auto& [name, expectWires] : planes) {
@@ -241,11 +241,11 @@ TEST_CASE("Verfeinerte Modelle: alle deutschen Flugzeuge") {
             if (f.group != 0) continue;
             tire += f.color == 67;
             wires += f.wire;
-            if (f.color == 40 && f.smooth) { // Propellerblaetter
+            if (f.color == 40 && f.smooth) { // propeller blades
                 ++blades;
                 continue;
             }
-            if (f.color == 65 && !f.wire && f.smooth) continue; // Propellerachse und Nabe (ohne Haube)
+            if (f.color == 65 && !f.wire && f.smooth) continue; // propeller shaft and hub (without spinner)
             meshZones.insert(f.zone);
             if (f.smooth)
                 for (auto i : f.v) badNormals += std::abs(std::sqrt(dot(mesh->nrm[i], mesh->nrm[i])) - 1) > 1e-6;
@@ -268,17 +268,16 @@ TEST_CASE("Verfeinerte Modelle: alle deutschen Flugzeuge") {
     }
 }
 
-// Kastenrumpf (Hinweis des Nutzers): Fokker Eindecker und Dr. I hatten keinen runden Rumpf. Hinter der
-// Motorhaube liegen die Ecken des Originalrumpfs (Zone 4) auf dem neuen Netz, dort flach schattiert.
-// Der Eindecker ist nach der Zeichnung bis y = -30 rund und erst ab y = -94 ein Kasten: dort gemessen.
-// Der Dr. I ist vorerst nicht gezeigt (siehe oben), daher erzwungen umgebaut.
-// Gegenprobe: Beim runden Rumpf der Albatros D. III liegen sie deutlich daneben.
-TEST_CASE("Verfeinerte Modelle: Kastenrumpf bei Eindecker und Dr. I") {
+// Box fuselage: Fokker Eindecker and Dr. I did not have a round fuselage. Behind the cowling the corners of the
+// original fuselage (zone 4) lie on the new mesh, shaded flat there. According to the drawing the Eindecker is round to
+// y = -30 and a box only from y = -94 on: measured there. The Dr. I is not shown yet (see above), so its rebuild is
+// forced. Cross-check: with the round fuselage of the Albatros D. III they are clearly off.
+TEST_CASE("Refined models: box fuselage of Eindecker and Dr. I") {
     auto cornerGap = [](const char* name, double boxFrom, int& flat) {
         const Model m = loadModel(game(), name).model;
         const auto mesh = remodel(name, m, true);
         REQUIRE(mesh);
-        // Rumpf wie in remodel: Bauteil ohne Schalter mit den meisten Flaechen in Zone 4
+        // fuselage as in remodel: part without switch that has the most faces in zone 4
         const Part* body = nullptr;
         int most = 0;
         for (const Part& p : m.details.back().parts) {
@@ -293,11 +292,10 @@ TEST_CASE("Verfeinerte Modelle: Kastenrumpf bei Eindecker und Dr. I") {
                 tail = std::min(tail, double(body->points[i].y));
                 if (f.zone == 5) cowl = std::min(cowl, double(body->points[i].y));
             }
-        // Kastenecken: Punkte von Zone-4-Flaechen mit Abstand zur Haube und zum Heck, die in ihrem
-        // Schnitt (Punkte gleicher Laenge y) zugleich ganz aussen und ganz oben oder unten liegen. Ein
-        // runder Querschnitt laege dort etwa 10 Einheiten daneben. Gemessen im Schnitt (x, z) zu
-        // Netzpunkten hoechstens 4 Einheiten davor oder dahinter (die Ringe liegen 8 Einheiten
-        // auseinander), gemittelt ueber alle Ecken.
+        // Box corners: points of zone 4 faces away from the cowling and the tail that lie, within their section (points
+        // with the same y), both at the very outside and at the very top or bottom. A round cross section would be
+        // about 10 units off there. Measured in the section (x, z) to mesh points at most 4 units in front or behind
+        // (the rings are 8 units apart), averaged over all corners.
         auto boxCorner = [&](const Point3& q) {
             int w = 0, lo = q.z, hi = q.z;
             for (const Face& f : body->faces)
@@ -333,11 +331,11 @@ TEST_CASE("Verfeinerte Modelle: Kastenrumpf bei Eindecker und Dr. I") {
         const std::string label = name;
         CAPTURE(label);
         const double gap = cornerGap(name, boxFrom, flat);
-        MESSAGE(name << ": mittlerer Abstand der Kastenecken " << gap);
+        MESSAGE(name << ": mean distance of the box corners " << gap);
         CHECK(gap < 2);
         CHECK(flat > 300);
     }
-    // Die runden Rumpfe bleiben weich schattiert.
+    // The round fuselages stay smoothly shaded.
     const auto alba = remodel("ALBA_D3", loadModel(game(), "ALBA_D3").model);
     REQUIRE(alba);
     int albaFlat = 0;
@@ -345,13 +343,13 @@ TEST_CASE("Verfeinerte Modelle: Kastenrumpf bei Eindecker und Dr. I") {
     CHECK(albaFlat == 0);
 }
 
-// Fokker Eindecker nach der Dreiseitenansicht des Nutzers: Masse aus dem Spiel, Formen aus der
-// Zeichnung (Schnitt A-A, Profil D-D, runde Leitwerksumrisse).
-TEST_CASE("Verfeinerte Modelle: Eindecker nach der Dreiseitenansicht") {
+// Fokker Eindecker after the three-view drawing: dimensions from the game, shapes from the drawing (section A-A,
+// airfoil D-D, round outlines of the tail).
+TEST_CASE("Refined models: Eindecker after the three-view drawing") {
     const Model m = loadModel(game(), "FOKE3").model;
     const auto mesh = remodel("FOKE3", m);
     REQUIRE(mesh);
-    // Schnitt A-A (y = 38, Original: halbe Breite 31, z -14..35): oben ein Kreis, unten flach.
+    // Section A-A (y = 38, original: half width 31, z -14..35): a circle at the top, flat at the bottom.
     double top = -1e9, bot = 1e9, wMax = 0;
     std::vector<Vec3> ring;
     for (const MeshFace& f : mesh->faces) {
@@ -374,13 +372,13 @@ TEST_CASE("Verfeinerte Modelle: Eindecker nach der Dreiseitenansicht") {
             if (std::abs(p.z - z) < 1.5) w = std::max(w, std::abs(p.x));
         return w;
     };
-    // Kreis: 0,3 Radien unter dem Scheitel nur 71 % der Breite (ein Kasten waere voll breit).
+    // circle: 0.3 radii below the top only 71 % of the width (a box would have the full width).
     const double upper = widthAt(top - 0.3 * wMax) / wMax;
-    MESSAGE("A-A: Breite 0,3 Radien unter dem Scheitel " << upper << ", unten " << widthAt(bot + 1) / wMax);
+    MESSAGE("A-A: width 0.3 radii below the top " << upper << ", at the bottom " << widthAt(bot + 1) / wMax);
     CHECK(upper > 0.6);
     CHECK(upper < 0.82);
-    CHECK(widthAt(bot + 1) / wMax > 0.75); // flacher Boden, keine Spitze
-    // Profil D-D: Hoehe des Tragflaechenschnitts (Woelbung und Dicke) bei halber Spannweite.
+    CHECK(widthAt(bot + 1) / wMax > 0.75); // flat bottom, no point
+    // Airfoil D-D: height of the wing section (camber and thickness) at half span.
     double zlo = 1e9, zhi = -1e9, ylo = 1e9, yhi = -1e9;
     for (const MeshFace& f : mesh->faces) {
         if (f.zone != 2 || f.group != 0) continue;
@@ -392,10 +390,10 @@ TEST_CASE("Verfeinerte Modelle: Eindecker nach der Dreiseitenansicht") {
     }
     REQUIRE(yhi - ylo > 90);
     const double rel = (zhi - zlo) / (yhi - ylo);
-    MESSAGE("D-D: Hoehe des Profils " << rel << " Sehnen");
+    MESSAGE("D-D: height of the airfoil " << rel << " chords");
     CHECK(rel > 0.06);
     CHECK(rel < 0.08);
-    // Seitenruder rund: die Ecken des Originals sind abgerundet, die Hoehe bleibt.
+    // Round rudder: the corners of the original are rounded, the height stays.
     double rudderTop = -1e9, cornerGap = 1e9;
     for (const MeshFace& f : mesh->faces) {
         if (f.color != 80 || f.zone != -1) continue;
@@ -403,13 +401,13 @@ TEST_CASE("Verfeinerte Modelle: Eindecker nach der Dreiseitenansicht") {
             const Vec3 p = mesh->pos[i];
             if (p.y > -320 || std::abs(p.x) > 3) continue;
             rudderTop = std::max(rudderTop, p.z);
-            // auch die Ecke an der Naht zwischen Neuneck und Dreieck des Originals (y -381, z 14)
+            // also the corner at the seam between nonagon and triangle of the original (y -381, z 14)
             cornerGap = std::min({cornerGap, std::hypot(p.y + 346, p.z - 59), std::hypot(p.y + 367, p.z - 59), std::hypot(p.y + 381, p.z - 14)});
         }
     }
     CHECK(rudderTop > 56);
-    CHECK(cornerGap > 0.25); // bei -367 knickt der Umriss nur um 15 Grad, dort wenig Rundung
-    // ohne Propellerhaube vorn geschlossen: Stirnflaeche in der Farbe des Originals bei y = 63
+    CHECK(cornerGap > 0.25); // at -367 the outline bends by only 15 degrees, little rounding there
+    // without a spinner closed at the front: front face in the color of the original at y = 63
     int cap = 0;
     for (const MeshFace& f : mesh->faces) {
         bool front = true;
@@ -417,7 +415,7 @@ TEST_CASE("Verfeinerte Modelle: Eindecker nach der Dreiseitenansicht") {
         cap += front && f.facing.y > 0.99;
     }
     CHECK(cap >= 24);
-    // Propeller nach der Seitenansicht 6,4 Einheiten vor dem Rumpf (y 63), an einer Achse ab y 62
+    // propeller after the side view 6.4 units in front of the fuselage (y 63), on a shaft from y 62 on
     double bladeY = 0, axleLo = 1e9, axleHi = -1e9;
     int bladePts = 0;
     for (const MeshFace& f : mesh->faces) {
@@ -431,7 +429,7 @@ TEST_CASE("Verfeinerte Modelle: Eindecker nach der Dreiseitenansicht") {
     CHECK(std::abs(bladeY - 69.4) < 0.5);
     CHECK(axleLo < 63);
     CHECK(axleHi > bladeY);
-    // MG statt des Streifens Bauteil 12 (Farbe 69, y -31..28, oben auf dem Rumpf bei z 35)
+    // machine gun instead of the strip, part 12 (color 69, y -31..28, on top of the fuselage at z 35)
     double mgLo = 1e9, mgHi = -1e9, mgTop = -1e9;
     for (const MeshFace& f : mesh->faces) {
         if (f.color != 69) continue;
@@ -446,13 +444,13 @@ TEST_CASE("Verfeinerte Modelle: Eindecker nach der Dreiseitenansicht") {
     CHECK(mgTop > 39);
 }
 
-// Halberstadt D. II nach der Dreiseitenansicht des Nutzers: Querschnitte A-A, B-B, C-C, Profil D-D,
-// Propeller mit Nabe vor der Nase, Ruderstreben als duenne Rohre.
-TEST_CASE("Verfeinerte Modelle: Halberstadt D. II nach der Dreiseitenansicht") {
+// Halberstadt D. II after the three-view drawing: cross sections A-A, B-B, C-C, airfoil D-D, propeller with hub in
+// front of the nose, tail struts as thin tubes.
+TEST_CASE("Refined models: Halberstadt D. II after the three-view drawing") {
     const Model m = loadModel(game(), "HALBD2").model;
     const auto mesh = remodel("HALBD2", m);
     REQUIRE(mesh);
-    // Rumpfring bei y (Netzpunkte der Zonen 4 und 5 innerhalb 4 Einheiten)
+    // fuselage ring at y (mesh points of zones 4 and 5 within 4 units)
     struct Ring {
         double top = -1e9, bot = 1e9, w = 0;
         std::vector<Vec3> pts;
@@ -477,25 +475,25 @@ TEST_CASE("Verfeinerte Modelle: Halberstadt D. II nach der Dreiseitenansicht") {
         REQUIRE(r.pts.size() > 20);
         return r;
     };
-    // A-A (Form bis zum Cockpit, hier bei y 20): oben flache Kuppel (0,6 halbe Breiten hoch), unten
-    // runde Ecken. Ein Kasten waere oben und unten voll breit.
+    // A-A (shape up to the cockpit, here at y 20): flat dome at the top (0.6 half widths high), round corners at the
+    // bottom. A box would have the full width at the top and bottom.
     const Ring a = ringAt(20);
     const double aTop = a.widthAt(a.top - 0.3 * a.w) / a.w, aBot = a.widthAt(a.bot + 1) / a.w;
-    MESSAGE("A-A: Breite 0,3 halbe Breiten unter dem Scheitel " << aTop << ", unten " << aBot);
+    MESSAGE("A-A: width 0.3 half widths below the top " << aTop << ", at the bottom " << aBot);
     CHECK(aTop > 0.75);
     CHECK(aTop < 0.95);
     CHECK(aBot < 0.85);
-    // B-B (y -92): oben Halbkreis, unten scharfe Ecken
+    // B-B (y -92): semicircle at the top, sharp corners at the bottom
     const Ring bb = ringAt(-92);
     const double bTop = bb.widthAt(bb.top - 0.3 * bb.w) / bb.w, bBot = bb.widthAt(bb.bot + 1) / bb.w;
-    MESSAGE("B-B: Breite 0,3 halbe Breiten unter dem Scheitel " << bTop << ", unten " << bBot);
+    MESSAGE("B-B: width 0.3 half widths below the top " << bTop << ", at the bottom " << bBot);
     CHECK(bTop < 0.85);
     CHECK(bBot > 0.93);
-    // C-C (y -250): Kasten
+    // C-C (y -250): box
     const Ring cc = ringAt(-250);
     CHECK(cc.widthAt(cc.top - 1) / cc.w > 0.93);
     CHECK(cc.widthAt(cc.bot + 1) / cc.w > 0.93);
-    // Profil D-D: Hoehe des Schnitts der oberen Tragflaeche bei halber Spannweite
+    // airfoil D-D: height of the section of the upper wing at half span
     double zlo = 1e9, zhi = -1e9, ylo = 1e9, yhi = -1e9;
     for (const MeshFace& f : mesh->faces) {
         if (f.zone != 2 || f.group != 0) continue;
@@ -507,10 +505,10 @@ TEST_CASE("Verfeinerte Modelle: Halberstadt D. II nach der Dreiseitenansicht") {
     }
     REQUIRE(yhi - ylo > 60);
     const double rel = (zhi - zlo) / (yhi - ylo);
-    MESSAGE("D-D: Hoehe des Profils " << rel << " Sehnen");
+    MESSAGE("D-D: height of the airfoil " << rel << " chords");
     CHECK(rel > 0.055);
     CHECK(rel < 0.075);
-    // Propeller 8,1 Einheiten vor der Nasenspitze (y 86), Nabe Radius 5,5
+    // propeller 8.1 units in front of the tip of the nose (y 86), hub radius 5.5
     double bladeY = 0, hubR = 0;
     int n = 0;
     for (const MeshFace& f : mesh->faces) {
@@ -520,9 +518,9 @@ TEST_CASE("Verfeinerte Modelle: Halberstadt D. II nach der Dreiseitenansicht") {
             for (auto i : f.v) hubR = std::max(hubR, std::hypot(mesh->pos[i].x, mesh->pos[i].z));
     }
     REQUIRE(n > 0);
-    CHECK(std::abs(bladeY / n - 94.1) < 1); // Mittel der Blattpunkte, durch die Steigung etwas hinter der Nabe
-    CHECK(std::abs(hubR - 5.5) < 0.6); // Nabe auf der Achse durch z 0
-    // Ruderstreben (Bauteil 21, Farbe 68): duennes Rohr, alle Punkte nahe der Linie des Originals
+    CHECK(std::abs(bladeY / n - 94.1) < 1); // mean of the blade points, slightly behind the hub because of the pitch
+    CHECK(std::abs(hubR - 5.5) < 0.6); // hub on the axis through z 0
+    // tail struts (part 21, color 68): thin tube, all points close to the line of the original
     double far = 0;
     int brace = 0;
     for (const MeshFace& f : mesh->faces) {
@@ -539,10 +537,9 @@ TEST_CASE("Verfeinerte Modelle: Halberstadt D. II nach der Dreiseitenansicht") {
     }
     CHECK(brace > 0);
     CHECK(far < 1.5);
-    // Nase geschlossen bis zur Spitze (y 86). Motor: Zylinder (Farbe 77) bis z 25,3, Kopfband (74) bis
-    // z 28,7, beide zwischen y 42,6 und 81,4 und hoechstens 8 Einheiten neben der Mitte; Auspuff (Farbe
-    // 67 ueber dem Rumpf): Fallrohr vorn bei y 84, Sammler bis hinter den letzten Zylinder,
-    // Schornstein steuerbords bis z 70
+    // Nose closed up to the tip (y 86). Engine: cylinders (color 77) to z 25.3, band of heads (74) to z 28.7, both
+    // between y 42.6 and 81.4 and at most 8 units off the center; exhaust (color 67 above the fuselage): downpipe at
+    // the front at y 84, collector to behind the last cylinder, chimney to starboard up to z 70
     double noseY = -1e9, pipeFront = -1e9, pipeLo = 1e9, stackTop = -1e9, stackX = 1e9;
     double engLo = 1e9, engHi = -1e9, engX = 0, cylTop = -1e9, headTop = -1e9;
     for (const MeshFace& f : mesh->faces) {
@@ -560,8 +557,8 @@ TEST_CASE("Verfeinerte Modelle: Halberstadt D. II nach der Dreiseitenansicht") {
             stackTop = std::max(stackTop, p.z), stackX = std::min(stackX, p.x);
         }
     }
-    MESSAGE("Nase bis y " << noseY << ", Motor y " << engLo << ".." << engHi << " x bis " << engX << ", Zylinder bis z " << cylTop
-                          << ", Koepfe bis z " << headTop << ", Auspuff y " << pipeLo << ".." << pipeFront << " bis z " << stackTop);
+    MESSAGE("Nose to y " << noseY << ", engine y " << engLo << ".." << engHi << " x to " << engX << ", cylinders to z " << cylTop
+                          << ", heads to z " << headTop << ", exhaust y " << pipeLo << ".." << pipeFront << " to z " << stackTop);
     CHECK(noseY > 85);
     CHECK(std::abs(engLo - 42.6) < 0.5);
     CHECK(std::abs(engHi - 81.4) < 0.5);
@@ -572,8 +569,8 @@ TEST_CASE("Verfeinerte Modelle: Halberstadt D. II nach der Dreiseitenansicht") {
     CHECK(pipeLo < 45);
     CHECK(std::abs(stackTop - 70) < 1);
     CHECK(stackX > 0);
-    // MG steuerbords auf der Schulter (Vorderansicht: x 15,8, Mantel 3,9 dick), vom Aufsatz der
-    // Seitenansicht (y 10,7) bis vor den vordersten Zylinder, mit Halter zum Motorblock
+    // machine gun to starboard on the shoulder (front view: x 15.8, jacket 3.9 thick), from its base in the side view
+    // (y 10.7) to the front of the foremost cylinder, with a bracket to the engine block
     double mgLo = 1e9, mgHi = -1e9, mgXlo = 1e9, mgXhi = -1e9;
     for (const MeshFace& f : mesh->faces) {
         if (f.color != 69 || f.group != 0) continue;
@@ -587,16 +584,17 @@ TEST_CASE("Verfeinerte Modelle: Halberstadt D. II nach der Dreiseitenansicht") {
     CHECK(mgHi > 75);
     CHECK(mgHi < 80);
     CHECK(mgXhi < 15.8 + 2.6 + 0.1);
-    CHECK(mgXlo < 8); // Halter bis in den Motorblock
+    CHECK(mgXlo < 8); // bracket into the engine block
 }
 
-// Albatros D. II nach der Dreiseitenansicht des Nutzers: Schnitte A-A (Kreis) und B-B (oben halbe
-// Ellipse, unten flacher Bogen), Profil D-D, spitzer Spinner, zwei MG, Behaelter, Kuehler, Auspuff.
-TEST_CASE("Verfeinerte Modelle: Albatros D. II nach der Dreiseitenansicht") {
+// Albatros D. II after the three-view drawing: sections A-A (circle) and B-B (half an ellipse at the top, flat arc at
+// the bottom), airfoil D-D, pointed spinner, two guns, tank, radiators, exhaust.
+TEST_CASE("Refined models: Albatros D. II after the three-view drawing") {
     const Model m = loadModel(game(), "ALBA_D2").model;
     const auto mesh = remodel("ALBA_D2", m);
     REQUIRE(mesh);
-    auto ringAt = [&](double y) { // Rumpfpunkte bei y (Zone 4, vorn oben die Farben 65 und 68 des Originals)
+    auto ringAt = [&](double y) { // fuselage points at y (zone 4, at the top front the colors 65 and 68 of the
+                                  // original)
         std::vector<Vec3> pts;
         double top = -1e9, bot = 1e9, w = 0;
         for (const MeshFace& f : mesh->faces) {
@@ -617,18 +615,18 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. II nach der Dreiseitenansicht") {
         };
         return std::array<double, 3>{widthAt(top - 0.3 * w), widthAt(bot + 0.1 * w), w};
     };
-    // Breite im Band +-1,5 um die Messhoehe (der breiteste Punkt zaehlt). A-A (y 80): Kreis, 0,3 halbe
-    // Breiten unter dem Scheitel 0,71 breit (mit dem Band etwa 0,77). B-B (y -96): oben halbe Ellipse
-    // 0,9 hoch (0,74, mit Band 0,79), unten Bogen 0,4 hoch (0,1 ueber der Unterkante 0,66, mit Band
-    // 0,78); ein Kasten waere unten voll breit.
+    // Width in the band +-1.5 around the measured height (the widest point counts). A-A (y 80): circle, 0.3 half widths
+    // below the top 0.71 wide (about 0.77 with the band). B-B (y -96): half an ellipse 0.9 high at the top (0.74, 0.79
+    // with the band), arc 0.4 high at the bottom (0.66 at 0.1 above the lower edge, 0.78 with the band); a box would
+    // have the full width at the bottom.
     const auto a = ringAt(80);
     const auto bb = ringAt(-96);
     MESSAGE("A-A: " << a[0] << " / " << a[1] << ", B-B: " << bb[0] << " / " << bb[1]);
     CHECK(std::abs(a[0] - 0.77) < 0.05);
-    CHECK(std::abs(a[1] - 0.5) < 0.06); // Kreis: 0,1 ueber der Unterkante 0,44, mit Band etwa 0,54
+    CHECK(std::abs(a[1] - 0.5) < 0.06); // circle: 0.44 at 0.1 above the lower edge, about 0.54 with the band
     CHECK(std::abs(bb[0] - 0.79) < 0.05);
     CHECK(std::abs(bb[1] - 0.78) < 0.05);
-    // Profil D-D: Hoehe des Schnitts der oberen Flaeche bei halber Spannweite (4,5 % dick, 4,7 % gewoelbt)
+    // airfoil D-D: height of the section of the upper wing at half span (4.5 % thick, 4.7 % camber)
     double zlo = 1e9, zhi = -1e9, ylo = 1e9, yhi = -1e9;
     for (const MeshFace& f : mesh->faces) {
         if (f.zone != 2 || f.group != 0) continue;
@@ -640,12 +638,12 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. II nach der Dreiseitenansicht") {
     }
     REQUIRE(yhi - ylo > 40);
     const double rel = (zhi - zlo) / (yhi - ylo);
-    MESSAGE("D-D: Hoehe des Profils " << rel << " Sehnen");
+    MESSAGE("D-D: height of the airfoil " << rel << " chords");
     CHECK(rel > 0.06);
     CHECK(rel < 0.085);
-    // Spinner (Zone 5) spitz: Spitze y 117, 3 Einheiten dahinter hoechstens 0,45 des Grundradius.
-    // Vorderansicht: Spinner Radius 21 im Ring der Motorhaube (bis 26): flache Vierecke am Grund der
-    // Haube zwischen Haube und vorderem Rumpfring, in der Farbe der vorderen Originalflaeche (Zone 5)
+    // Spinner (zone 5) pointed: tip at y 117, 3 units behind it at most 0.45 of the base radius. Front view: spinner
+    // radius 21 inside the ring of the cowling (up to 26): flat quads at the base of the spinner between spinner and
+    // front fuselage ring, in the color of the front original face (zone 5)
     double baseY = 1e9;
     for (const MeshFace& f : mesh->faces)
         if (f.zone == 5)
@@ -671,17 +669,17 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. II nach der Dreiseitenansicht") {
             if (p.y > 114) near = std::max(near, r);
         }
     }
-    MESSAGE("Spinner bis y " << tipY << ", Radius hinten " << base << ", 3 vor der Spitze " << near);
-    MESSAGE("Haubenring: Radius " << ringIn << " bis " << ringOut);
+    MESSAGE("Spinner to y " << tipY << ", radius at the rear " << base << ", 3 behind the tip " << near);
+    MESSAGE("Cowling ring: radius " << ringIn << " to " << ringOut);
     CHECK(std::abs(tipY - 117) < 0.5);
     CHECK(near < 0.45 * base);
     CHECK(ringOut > ringIn);
-    CHECK(ringIn < base); // innen schliesst der Ring an die Haube an (beide nicht ganz rund)
+    CHECK(ringIn < base); // on the inside the ring joins the spinner (both not quite round)
     CHECK(std::abs(base / ringOut - 21.0 / 26) < 0.06);
     CHECK(std::abs(ringIn / ringOut - 21.0 / 26) < 0.06);
-    // Querlagen der Vorderansicht mit der Rumpfbreite gestreckt (Zeichnung +-30,5, Spiel +-36: 1,18):
-    // zwei MG (Farbe 69) bei x +-12,5, Mantel um z 41; Behaelter (74) bis z 59; Kuehler (70) beidseitig
-    // bis x 52,9; Auspuff (67) nach steuerbord bis x 57,8 (Rohrmitte)
+    // Sideways positions of the front view stretched with the width of the fuselage (drawing +-30.5, game +-36: 1.18):
+    // two guns (color 69) at x +-12.5, jacket around z 41; tank (74) to z 59; radiators (70) on both sides to x 52.9;
+    // exhaust (67) to starboard to x 57.8 (center of the pipe)
     double mgL = 0, mgR = 0, mgTop = -1e9, tank = -1e9, rad = 0, radN = 0, exh = 0;
     for (const MeshFace& f : mesh->faces) {
         if (f.group != 0) continue;
@@ -690,11 +688,12 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. II nach der Dreiseitenansicht") {
             if (f.color == 69) (p.x < 0 ? mgL : mgR) += 1, mgTop = std::max(mgTop, p.z);
             if (f.color == 74) tank = std::max(tank, p.z);
             if (f.color == 70 && f.v.size() > 2 && std::all_of(f.v.begin(), f.v.end(), [&](auto j) { return mesh->pos[j].z < 20.5; }))
-                rad = std::max(rad, p.x), radN = std::min(radN, p.x); // Kuehler, nicht die Baldachinstreben gleicher Farbe
+                rad = std::max(rad, p.x), radN = std::min(radN, p.x); // radiators, not the cabane struts of the same
+                                                                      // color
             if (f.color == 67 && p.z > 20) exh = std::max(exh, p.x);
         }
     }
-    MESSAGE("MG oben z " << mgTop << ", Behaelter z " << tank << ", Kuehler x " << radN << ".." << rad << ", Auspuff bis x " << exh);
+    MESSAGE("MG top z " << mgTop << ", tank z " << tank << ", radiators x " << radN << ".." << rad << ", exhaust to x " << exh);
     CHECK(mgL > 0);
     CHECK(mgR == mgL);
     CHECK(mgTop > 43);
@@ -706,13 +705,14 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. II nach der Dreiseitenansicht") {
     CHECK(exh < 60.6);
 }
 
-// Albatros D. III nach der Dreiseitenansicht des Nutzers: Schnitte (oben rund, gerade Seiten, unten Bogen),
-// stumpfer Spinner im Haubenring, zwei MG, Motor, Wasserrohr, Kuehler in der oberen Flaeche.
-TEST_CASE("Verfeinerte Modelle: Albatros D. III nach der Dreiseitenansicht") {
+// Albatros D. III after the three-view drawing: sections (round at the top, straight sides, arc at the bottom), blunt
+// spinner in the cowling ring, two guns, engine, water pipe, radiator in the upper wing.
+TEST_CASE("Refined models: Albatros D. III after the three-view drawing") {
     const Model m = loadModel(game(), "ALBA_D3").model;
     const auto mesh = remodel("ALBA_D3", m);
     REQUIRE(mesh);
-    auto ringAt = [&](double y) { // Rumpfpunkte bei y (Zone 4, vorn oben die Farben 65 und 68 des Originals)
+    auto ringAt = [&](double y) { // fuselage points at y (zone 4, at the top front the colors 65 and 68 of the
+                                  // original)
         std::vector<Vec3> pts;
         double top = -1e9, bot = 1e9, w = 0;
         for (const MeshFace& f : mesh->faces) {
@@ -733,15 +733,15 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. III nach der Dreiseitenansicht") {
         };
         return std::array<double, 2>{widthAt(top - 0.3 * w), widthAt(bot + 0.1 * w)};
     };
-    // Schnitt bei y -49: oben Ellipse 0,9 hoch (0,3 halbe Breiten unter dem Scheitel 0,74 breit, mit
-    // dem Band +-1,5 etwa 0,79), unten Bogen 0,3 hoch (0,1 ueber der Unterkante 0,75, mit Band bis 0,85;
-    // die Glaettung laengs mischt die hoeheren Boegen der Nachbarschnitte ein: gemessen 0,76). Ein Kasten
-    // waere unten voll breit, ein Kreis 0,44.
+    // Section at y -49: ellipse 0.9 high at the top (0.74 wide at 0.3 half widths below the top, about 0.79 with the
+    // band +-1.5), arc 0.3 high at the bottom (0.75 at 0.1 above the lower edge, up to 0.85 with the band; the
+    // smoothing along the length mixes in the taller arcs of the neighboring sections: measured 0.76). A box would have
+    // the full width at the bottom, a circle 0.44.
     const auto c = ringAt(-49.4);
-    MESSAGE("Schnitt y -49: " << c[0] << " / " << c[1]);
+    MESSAGE("Section y -49: " << c[0] << " / " << c[1]);
     CHECK(std::abs(c[0] - 0.79) < 0.05);
     CHECK(std::abs(c[1] - 0.77) < 0.05);
-    // Profil wie D. II (ANNAHME): Hoehe des Schnitts der oberen Flaeche bei x 160
+    // airfoil as D. II (ASSUMPTION): height of the section of the upper wing at x 160
     double zlo = 1e9, zhi = -1e9, ylo = 1e9, yhi = -1e9;
     for (const MeshFace& f : mesh->faces) {
         if (f.zone != 2 || f.group != 0) continue;
@@ -753,11 +753,11 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. III nach der Dreiseitenansicht") {
     }
     REQUIRE(yhi - ylo > 40);
     const double rel = (zhi - zlo) / (yhi - ylo);
-    MESSAGE("Profil: Hoehe " << rel << " Sehnen");
+    MESSAGE("Airfoil: height " << rel << " chords");
     CHECK(rel > 0.06);
     CHECK(rel < 0.085);
-    // Spinner (Zone 5) stumpf: halbe Ellipse bis zur Spitze y 117; 17 % der Laenge hinter der Spitze schon
-    // ueber die Haelfte des Grundradius (Zeichnung 0,5, Ellipse 0,55)
+    // Spinner (zone 5) blunt: half an ellipse to the tip at y 117; at 17 % of the length behind the tip already more
+    // than half the base radius (drawing 0.5, ellipse 0.55)
     double tipY = -1e9, base = 0, near = 0;
     for (const MeshFace& f : mesh->faces) {
         if (f.zone != 5) continue;
@@ -769,11 +769,11 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. III nach der Dreiseitenansicht") {
             if (std::abs(p.y - (117 - 0.17 * 27)) < 1.5) near = std::max(near, r);
         }
     }
-    MESSAGE("Spinner bis y " << tipY << ", Grundradius " << base << ", 17 % hinter der Spitze " << near);
+    MESSAGE("Spinner to y " << tipY << ", base radius " << base << ", 17 % behind the tip " << near);
     CHECK(std::abs(tipY - 117) < 0.5);
     CHECK(near > 0.5 * base);
-    // Zwei MG (69), Motor (77, 74), Wasserrohr (67) bis unter die obere Flaeche, Kuehlerfeld (65) auf
-    // Ober- und Unterseite der oberen Flaeche steuerbords x 22,4..53
+    // two guns (69), engine (77, 74), water pipe (67) to below the upper wing, radiator field (65) on the upper and
+    // lower side of the upper wing to starboard x 22.4..53
     double mgL = 0, mgR = 0, mgTop = -1e9, engine = -1e9, pipeTop = -1e9, radLo = 1e9, radHi = -1e9;
     int radUp = 0, radDown = 0;
     for (const MeshFace& f : mesh->faces) {
@@ -791,8 +791,8 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. III nach der Dreiseitenansicht") {
             (f.facing.z > 0 ? radUp : radDown) += 1;
         }
     }
-    MESSAGE("MG oben z " << mgTop << ", Motor bis z " << engine << ", Wasserrohr bis z " << pipeTop << ", Kuehler x " << radLo
-                         << ".." << radHi << " (" << radUp << " oben, " << radDown << " unten)");
+    MESSAGE("MG top z " << mgTop << ", engine to z " << engine << ", water pipe to z " << pipeTop << ", radiator x " << radLo
+                         << ".." << radHi << " (" << radUp << " top, " << radDown << " bottom)");
     CHECK(mgL > 0);
     CHECK(mgR == mgL);
     CHECK(mgTop > 44);
@@ -805,24 +805,24 @@ TEST_CASE("Verfeinerte Modelle: Albatros D. III nach der Dreiseitenansicht") {
     CHECK(std::abs(radHi - 45.7 * 36 / 31) < 0.1);
 }
 
-TEST_CASE("PTPLANE: Landschaft von VIEW AIRPLANES") {
+TEST_CASE("PTPLANE: landscape of VIEW AIRPLANES") {
     const auto& g = game();
     const auto objs = parseModelCollection(g.load("PTPLANE.TBL"));
     REQUIRE(objs.size() == 32);
     for (std::size_t i : {0u, 4u, 11u}) CHECK(objs[i].details.empty());
-    // Flugplatz: Bodenflaeche (Kennbyte 00), Punkte mal 4
+    // airfield: ground area (tag byte 00), points times 4
     REQUIRE(objs[9].details.size() == 1);
     CHECK(objs[9].details[0].flags == 0);
     CHECK(objs[9].shift == 2);
     CHECK(objs[9].radius == 3779);
-    // Fahne: Schalter 0 waehlt die Seite, zwei Bauteile
+    // flag: switch 0 selects the side, two parts
     CHECK(objs[8].shift == 0);
     CHECK(objs[8].radius == 750);
     CHECK(objs[8].details.at(0).flags == 0x40);
     CHECK(objs[8].details.at(0).parts.size() == 2);
-    // Huegel: Punkte mal 128
+    // hills: points times 128
     for (std::size_t i : {1u, 2u, 3u}) CHECK(objs[i].shift == 7);
-    CHECK(objs[12].details.size() == 2); // Baeume
+    CHECK(objs[12].details.size() == 2); // trees
 
     const auto w = parseWorld(g.load("PTPLANE.WLD"));
     REQUIRE(w.size() == 18);
@@ -840,7 +840,7 @@ TEST_CASE("PTPLANE: Landschaft von VIEW AIRPLANES") {
     }
 }
 
-TEST_CASE("Alle 34 Modelle mit Normalen und CLG") {
+TEST_CASE("All 34 models with normals and CLG") {
     const auto& g = game();
     const auto names = listModels(g);
     CHECK(names.size() == 34);
@@ -849,7 +849,7 @@ TEST_CASE("Alle 34 Modelle mit Normalen und CLG") {
         for (auto s : {Source::Volume, Source::Loose}) {
             if (!g.has(n + ".TBL", s)) continue;
             CAPTURE(n);
-            // loadModel prueft fuer jeden CLG-Offset Flaeche, Flags und Platzhalterfarbe.
+            // loadModel checks face, flags and placeholder color for every CLG offset.
             LoadedModel m;
             REQUIRE_NOTHROW(m = loadModel(g, n, s));
             ++files;
@@ -862,26 +862,26 @@ TEST_CASE("Alle 34 Modelle mit Normalen und CLG") {
                         CHECK(std::abs(std::sqrt(double(v.x) * v.x + double(v.y) * v.y + double(v.z) * v.z) - 2048.0) < 8.0);
                     }
         }
-    CHECK(files == 35); // FOKD7 liegt doppelt vor
+    CHECK(files == 35); // FOKD7 exists twice
     CHECK(liveries == 23);
 }
 
-TEST_CASE("FIGHTER.DAT/FTEXT.DAT: 22 Flugzeuge lose, 17 im Volume, Text wie im Screenshot") {
+TEST_CASE("FIGHTER.DAT/FTEXT.DAT: 22 airplanes loose, 17 in the volume, text as in the screenshot") {
     const auto loose = parseFighters(game().load("FIGHTER.DAT", Source::Loose), game().load("FTEXT.DAT", Source::Loose));
     const std::vector<std::string> names{
         "Morane Bullet",   "Airco D. H. 2",   "Nieuport 17",    "Sopwith Pup",       "Sopwith Triplane", "Spad 7",
         "S. E. 5a",        "Sopwith Camel",   "Spad 13",        "Sopwith Snipe",     "Nieuport 11",      "Nieuport 28",
         "Fokker Eindecker", "Albatros D. II", "Albatros D. III", "Fokker Dr. I",     "Pfalz D. III",     "Albatros D. Va",
         "Fokker D. VII",   "Fokker D. VIII",  "Halberstadt D. II", "Siemens Schuckert"};
-    // Reihenfolge der Tabelle, nicht der Namensliste (dort steht Albatros D. Va vor Fokker Dr. I).
+    // Order of the table, not of the list of names (there Albatros D. Va comes before Fokker Dr. I).
     REQUIRE(loose.size() == names.size());
     for (std::size_t i = 0; i < names.size(); ++i) CHECK(loose[i].name == names[i]);
-    CHECK(loose[1].design == 3);  // Druckpropeller
-    CHECK(loose[4].design == 1);  // Dreidecker
+    CHECK(loose[1].design == 3);  // pusher
+    CHECK(loose[4].design == 1);  // triplane
     CHECK(loose[15].design == 1);
-    CHECK(loose[0].design == 2);  // Eindecker
+    CHECK(loose[0].design == 2);  // monoplane
     CHECK(loose[5].design == 0);
-    // Reihenfolge in VIEW AIRPLANES wie in ps_075 bis ps_096.
+    // Order in VIEW AIRPLANES as in ps_075 to ps_096.
     auto ordered = [&](std::size_t from, std::size_t to) {
         std::vector<std::size_t> idx;
         for (std::size_t i = from; i < to; ++i) idx.push_back(i);
@@ -900,7 +900,7 @@ TEST_CASE("FIGHTER.DAT/FTEXT.DAT: 22 Flugzeuge lose, 17 im Volume, Text wie im S
     CHECK(vol[5].name == "Spad 7");
     CHECK(vol[16].name == "Fokker D.VII");
 
-    // Screenshots referenz/ps_004 und ps_005: Das Original bricht mit FONT3 bei 230 bis 232 Pixeln um.
+    // Screenshots referenz/ps_004 and ps_005: with FONT3 the original wraps at 230 to 232 pixels.
     const Font f3 = parseFont(game().load("FONT3.FNT"));
     for (int width : {230, 232}) {
         CHECK(wrapText(f3, loose[5].text, width) ==
@@ -913,14 +913,14 @@ TEST_CASE("FIGHTER.DAT/FTEXT.DAT: 22 Flugzeuge lose, 17 im Volume, Text wie im S
     CHECK(wrapText(f3, loose[10].text, 229).front() != "The nimble Nieuport 11 was more than a match for");
     CHECK(wrapText(f3, loose[10].text, 233)[1] != "the awkward Fokker E.IIIs, but by late 1916, the");
     for (const auto& p : loose)
-        for (char ch : p.text) CHECK(static_cast<unsigned char>(ch) < 128); // reines ASCII
+        for (char ch : p.text) CHECK(static_cast<unsigned char>(ch) < 128); // pure ASCII
 }
 
-TEST_CASE("ACE.DAT/APLANE.DAT: 25 Asse lose, 19 im Volume, Liste wie ps_017 bis ps_022") {
+TEST_CASE("ACE.DAT/APLANE.DAT: 25 aces loose, 19 in the volume, list as in ps_017 to ps_022") {
     const auto aces = parseAces(game().load("ACE.DAT", Source::Loose), game().load("APLANE.DAT", Source::Loose));
     REQUIRE(aces.size() == 25u);
     CHECK(parseAces(game().load("ACE.DAT", Source::Volume), game().load("APLANE.DAT", Source::Volume)).size() == 19u);
-    // Reihenfolge und Abschuesse wie in den Screenshots (ps_017 bis ps_022)
+    // order and victories as in the screenshots (ps_017 to ps_022)
     const std::vector<std::pair<std::string, int>> expected{
         {"Manfred von Richthofen", 80}, {"Ernst Udet", 62}, {"Erich Loewenhardt", 53}, {"Werner Voss", 48},
         {"Rudolf Berthold", 44}, {"Lothar von Richthofen", 40}, {"Oswald Boelcke", 40}, {"Ritter von Schleich", 35},
@@ -938,7 +938,7 @@ TEST_CASE("ACE.DAT/APLANE.DAT: 25 Asse lose, 19 im Volume, Liste wie ps_017 bis 
     }
     CHECK(aces[0].shortName == "von Richthofen");
     CHECK(aces[0].bio[0] == "Due to the mystique of his scarlet plane, the Allied pilots");
-    // Flugzeuge: Richthofen D.III, D.V, Dr.I (Texte und ps_023 bis ps_025); Mannock Nieuport 17, S.E.5a
+    // airplanes: Richthofen D.III, D.V, Dr.I (texts and ps_023 to ps_025); Mannock Nieuport 17, S.E.5a
     const auto fighters = parseFighters(game().load("FIGHTER.DAT", Source::Loose), game().load("FTEXT.DAT", Source::Loose));
     auto planeNames = [&](std::size_t ace) {
         std::vector<std::string> v;
@@ -955,11 +955,11 @@ TEST_CASE("ACE.DAT/APLANE.DAT: 25 Asse lose, 19 im Volume, Liste wie ps_017 bis 
     CHECK(aces[0].planes[0].lines[0] == "After taking command of Jasta 11, von Richthofen");
     for (std::size_t i = 0; i < aces.size(); ++i) {
         CHECK_FALSE(aces[i].planes.empty());
-        (void)planeNames(i); // jede Flugzeugnummer gehoert zu einem Jaeger
+        (void)planeNames(i); // every airplane number belongs to a fighter
     }
 }
 
-TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des Originals") {
+TEST_CASE("Engine sound: instruments, notes and registers as in the AdLib driver of the original") {
     const AdlibBank bank = parseAdlibBank(game().load("SXCODE2.OVL"));
     CHECK(bank.patches.size() == 96);
     CHECK(bank.loudness[32] == 59);
@@ -970,13 +970,13 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
     const HeldNote in = parseHeldNote(sounds[2]), out = parseHeldNote(sounds[3]);
     CHECK((in.program == 4 && in.note == 24 && in.velocity == 0x40 && in.volume == 127));
     CHECK((out.program == 5 && out.note == 24 && out.velocity == 0x7F && out.volume == 127));
-    CHECK_THROWS_AS(parseHeldNote(sounds[0]), FormatError); // Note wird wieder losgelassen
-    const HeldNote gun = parseNote(sounds[1]); // Schuss des MG
+    CHECK_THROWS_AS(parseHeldNote(sounds[0]), FormatError); // the note is released again
+    const HeldNote gun = parseNote(sounds[1]); // shot of the gun
     CHECK((gun.program == 3 && gun.note == 14 && gun.velocity == 127 && gun.volume == 127 && gun.ticks == 6));
-    // Diese Felder bildet audio/opl2.h nicht nach.
+    // audio/opl2.h does not reproduce these fields.
     for (int p : {3, 4, 5})
         for (const auto& o : bank.patches[static_cast<std::size_t>(p)].op) CHECK((!o.tremolo && !o.vibrato && !o.keyScaleLevel));
-    // Referenz: Schreibzugriffe des Originaltreibers auf die Karte, in einem 8086-Emulator mitgeschrieben.
+    // Reference: writes of the original driver to the card, recorded in an 8086 emulator.
     const OplChannel a = adlibNote(bank, in, 12250), b = adlibNote(bank, out, 12250);
     CHECK(a.op[0] == OplChannel::Op{0x20, 0x00, 0xF0, 0x00, 1});
     CHECK(a.op[1] == OplChannel::Op{0x21, 0x04, 0xF3, 0x09, 3});
@@ -996,10 +996,10 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
     }
     CHECK(adlibNote(bank, in, 16000, false).rB0 == 0x06);
     CHECK(EngineSound::bend(0) == 4000);
-    CHECK(EngineSound::bend(1) == 12250); // Vollgas im Stand
+    CHECK(EngineSound::bend(1) == 12250); // full throttle on the ground
     CHECK(EngineSound::bend(9) == 15000);
 
-    // Erzeugter Klang: still, laut, wieder still; ohne Uebersteuern und Gleichanteil.
+    // Generated sound: silent, loud, silent again; without clipping and DC offset.
     EngineSound s(game());
     auto rms = [&](int samples) {
         std::vector<std::int16_t> x(static_cast<std::size_t>(samples));
@@ -1008,7 +1008,8 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
         int peak = 0;
         for (int v : x) sum += double(v) * v, mean += v, peak = std::max(peak, std::abs(v));
         CHECK(peak < 32000);
-        if (samples >= 50000) CHECK(std::abs(mean / samples) < 60); // in kurzen Stuecken schwingt der Hochpass noch ein
+        if (samples >= 50000) CHECK(std::abs(mean / samples) < 60); // in short pieces the high-pass filter is still
+                                                                    // settling
         return std::sqrt(sum / samples);
     };
     CHECK(rms(5000) == 0);
@@ -1016,12 +1017,12 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
     CHECK(rms(50000) > 1500);
     s.set({true, 1, true});
     CHECK(rms(50000) > 1500);
-    s.set({false, 0.5, true}); // laeuft aus und klingt dabei weiter
+    s.set({false, 0.5, true}); // runs down and keeps sounding meanwhile
     CHECK(rms(50000) > 1500);
     s.set({});
     rms(50000);
     CHECK(rms(5000) < 2);
-    // Unterbrochene Zuendung: still trotz Drehzahl, danach wieder da.
+    // Ignition cut: silent despite the engine speed, back afterwards.
     s.set({true, 1, false});
     CHECK(rms(20000) > 1500);
     s.set({true, 0.8, false, true});
@@ -1030,8 +1031,8 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
     s.set({true, 0.7, false});
     CHECK(rms(20000) > 1500);
     s.set({});
-    rms(20000); // ausklingen lassen
-    // MG: ein Schuss klingt kurz; ohne neuen Schuss bleibt es still, auch nach einem Bildschirm ohne Flugzeug.
+    rms(20000); // let it fade out
+    // Gun: a shot sounds briefly; without a new shot it stays silent, also after a screen without an airplane.
     auto shots = [](std::uint32_t n) {
         EngineTone t;
         t.shots = n;
@@ -1044,11 +1045,11 @@ TEST_CASE("Motorklang: Klangfarben, Noten und Register wie im AdLib-Treiber des 
     s.set({});
     s.set(shots(1));
     CHECK(rms(5000) < 20);
-    s.set(shots(0)); // neues Flugzeug zaehlt von vorn
+    s.set(shots(0)); // a new airplane counts from the start
     s.set(shots(1));
     CHECK(rms(3000) > 1500);
     rms(10000);
-    s.set(shots(50)); // nach einem Haenger klingen hoechstens zwei nach
+    s.set(shots(50)); // after a hang at most two follow
     CHECK(rms(3000) > 1500);
     rms(12000);
     CHECK(rms(5000) < 100);

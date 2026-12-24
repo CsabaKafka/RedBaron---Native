@@ -6,8 +6,8 @@
 namespace rb {
 namespace {
 
-// Der Verlauf wiederholt sich alle 444 Schritte. ANNAHME: Die Folge ist aus den Screenshots
-// abgeleitet und durch diese Regel ohne Abweichung beschrieben (docs/OFFEN.md).
+// The gradient repeats every 444 steps. ASSUMPTION: the sequence is derived from the screenshots and described by this
+// rule without deviation (docs/OPEN.md).
 constexpr int kPeriod = 444;
 
 constexpr int rise(int p, const std::array<int, 4>& rank) {
@@ -26,7 +26,7 @@ constexpr std::array<std::uint8_t, kPeriod> makeSteps() {
 }
 constexpr auto kSteps = makeSteps();
 
-// Textmaske: 1 = Schriftpixel.
+// Text mask: 1 = font pixel.
 Framebuffer textMask(const Font& font, std::string_view text) {
     Framebuffer m(std::max(1, textWidth(font, text)), std::max(1, font.height));
     drawText(m, font, text, 0, 0, 1);
@@ -85,7 +85,7 @@ void drawTitlePlate(Framebuffer& fb, const Font& font, std::string_view text, in
     drawHLine(fb, x0, x1, top, 224);
     drawHLine(fb, x0, x1, top + 1, 228);
     drawHLine(fb, x0, x1, top + 2, 234);
-    // Die unteren Zeilen werden zu den Seiten hin zwei Pixel breiter.
+    // The lower rows get two pixels wider toward the sides.
     for (int y = top + 3; y <= top + 16; ++y) {
         const int d = std::min(2, y - (top + 3));
         fillGradient(fb, {x0 - d, y, x1 + d, y}, ax, top);
@@ -107,7 +107,7 @@ void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_vie
     drawRing(fb, b, 224, 236, 234);
     drawRing(fb, inset(b, 1), 226, 233, 232);
     drawRing(fb, inset(b, 2), 228, 228, 228);
-    // Schriftfeld; bei sideInset > 0 bleibt links und rechts davon Flaeche 228 (ps_015).
+    // Label field; with sideInset > 0 an area of color 228 stays to its left and right (ps_015).
     const Box field{b.x0 + 3 + sideInset, b.y0 + 3, b.x1 - 3 - sideInset, b.y1 - 3};
     if (sideInset > 0) {
         fb.fillRect(b.x0 + 3, b.y0 + 3, sideInset, b.y1 - b.y0 - 5, 228);
@@ -128,10 +128,10 @@ void drawButton(Framebuffer& fb, const Font& font, const Box& b, std::string_vie
     const Box inner = inset(field, 2);
     fb.fillRect(inner.x0, inner.y0, inner.x1 - inner.x0 + 1, inner.y1 - inner.y0 + 1, face);
 
-    // Praegeschrift: Licht 243 ueber der Schrift, Kante 252 unten, Flaeche 246. Mit Mauszeiger
-    // darueber steht sie eine Zeile hoeher. Unterlaengen ragen in die Rahmenlinie (Farbe 250).
-    // Waagerechte Lage: x0 + (Knopfbreite - Textbreite + 2) / 2, abgerundet. Belegt durch alle
-    // Knoepfe der Screenshots, auch bei ungerader Knopfbreite ("Royal Flying Corps", ps_015).
+    // Embossed text: light 243 above the text, edge 252 below, face 246. With the mouse pointer on it, it stands one
+    // row higher. Descenders reach into the frame line (color 250). Horizontal position: x0 + (button width - text
+    // width + 2) / 2, rounded down. Confirmed by all buttons in the screenshots, also with an odd button width ("Royal
+    // Flying Corps", ps_015).
     const Framebuffer m = textMask(font, text);
     const int lift = hot ? 1 : 0;
     const int tx = b.x0 + (b.x1 - b.x0 + 1 - m.width + 2) / 2, ty = b.y0 + 3 - lift;
@@ -195,7 +195,7 @@ void drawTitleBar(Framebuffer& fb, const std::vector<Image>& parts, int emblem, 
     drawSprite(fb, parts.at(12), 204, 17);
     drawSprite(fb, parts.at(static_cast<std::size_t>(emblem)), 48, 0);
     drawSprite(fb, parts.at(static_cast<std::size_t>(emblem)), 256, 0);
-    // Belegt: "Spad 7" (39 Pixel) bei x = 142, "FAMOUS ACE'S PLANES" (122 Pixel) bei x = 100.
+    // Confirmed: "Spad 7" (39 pixels) at x = 142, "FAMOUS ACE'S PLANES" (122 pixels) at x = 100.
     drawEmbossedTitle(fb, font, title, 161 - textWidth(font, title) / 2, 1);
 }
 

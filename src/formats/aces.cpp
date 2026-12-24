@@ -3,13 +3,13 @@
 namespace rb {
 namespace {
 
-constexpr std::size_t kRecord = 93; // 0xFE und 92 Byte
+constexpr std::size_t kRecord = 93; // 0xFE and 92 bytes
 
-// Nullterminierte Zeichenkette ab pos (geprueft); pos zeigt danach hinter die 0.
+// Null-terminated string at pos (checked); pos points behind the 0 afterwards.
 std::string cString(ByteView d, std::size_t& pos, std::size_t end, const char* what) {
     std::string s;
     for (;; ++pos) {
-        if (pos >= end) throw FormatError(std::string(what) + ": Zeichenkette nicht abgeschlossen");
+        if (pos >= end) throw FormatError(std::string(what) + ": string not terminated");
         if (d[pos] == 0) break;
         s += static_cast<char>(d[pos]);
     }
@@ -20,12 +20,12 @@ std::string cString(ByteView d, std::size_t& pos, std::size_t end, const char* w
 std::vector<AcePlane> parsePlanes(ByteView d, std::size_t pos, std::size_t end) {
     std::vector<AcePlane> planes;
     for (;;) {
-        if (pos >= end) throw FormatError("APLANE.DAT: Ende der Flugzeugliste fehlt");
+        if (pos >= end) throw FormatError("APLANE.DAT: end of the airplane list missing");
         if (d[pos] == 0xFD) return planes;
         AcePlane p;
         p.type = d[pos++];
         while (true) {
-            if (pos >= end) throw FormatError("APLANE.DAT: Text nicht abgeschlossen");
+            if (pos >= end) throw FormatError("APLANE.DAT: text not terminated");
             if (d[pos] == 0xFD) break;
             p.lines.push_back(cString(d, pos, end, "APLANE.DAT"));
         }
@@ -39,9 +39,9 @@ std::vector<AcePlane> parsePlanes(ByteView d, std::size_t pos, std::size_t end) 
 std::vector<Ace> parseAces(ByteView ace, ByteView aplane) {
     std::size_t n = 0;
     while (n * kRecord < ace.size() && ace[n * kRecord] == 0xFE) ++n;
-    if (n == 0) throw FormatError("ACE.DAT: keine Asse");
+    if (n == 0) throw FormatError("ACE.DAT: no aces");
     const std::size_t textBase = n * kRecord + 1;
-    if (u8At(ace, n * kRecord, "ACE.DAT") != 0xFD) throw FormatError("ACE.DAT: Textteil fehlt");
+    if (u8At(ace, n * kRecord, "ACE.DAT") != 0xFD) throw FormatError("ACE.DAT: text section missing");
 
     std::vector<Ace> out(n);
     std::vector<std::size_t> starts(n);
@@ -52,8 +52,8 @@ std::vector<Ace> parseAces(ByteView ace, ByteView aplane) {
         a.nation = r.u8();
         a.kills = r.u8();
         starts[i] = textBase + r.u16();
-        if (a.side > 1) throw FormatError("ACE.DAT: unbekannte Seite bei Ass " + std::to_string(i));
-        if (starts[i] >= ace.size()) throw FormatError("ACE.DAT: Text von Ass " + std::to_string(i) + " liegt außerhalb");
+        if (a.side > 1) throw FormatError("ACE.DAT: unknown side for ace " + std::to_string(i));
+        if (starts[i] >= ace.size()) throw FormatError("ACE.DAT: text of ace " + std::to_string(i) + " is out of range");
     }
     for (std::size_t i = 0; i < n; ++i) {
         auto& a = out[i];
@@ -66,7 +66,7 @@ std::vector<Ace> parseAces(ByteView ace, ByteView aplane) {
     }
 
     const std::size_t table = n * 2;
-    if (aplane.size() < table) throw FormatError("APLANE.DAT: zu kurz für " + std::to_string(n) + " Asse");
+    if (aplane.size() < table) throw FormatError("APLANE.DAT: too short for " + std::to_string(n) + " aces");
     for (std::size_t i = 0; i < n; ++i) {
         const std::size_t at = table + u16At(aplane, i * 2, "APLANE.DAT");
         out[i].planes = parsePlanes(aplane, at, aplane.size());
