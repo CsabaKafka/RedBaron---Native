@@ -29,6 +29,11 @@ Daneben liegt `redbaron.ini`:
 |---|---|
 | `datenpfad` | Ordner mit den Originaldateien, zum Beispiel `F:\Red Baron - Neu` |
 | `vollbild` | `1` startet im Vollbild |
+| `totzone` | Joystick: Weg um die Mitte ohne Wirkung in Prozent, 0 bis 50 (Vorgabe 5) |
+| `kennlinie` | Joystick: 0 = gerade, 100 = um die Mitte am feinsten (Vorgabe 40) |
+| `rollen_umkehren`, `hoehe_umkehren`, `seite_umkehren` | `1` kehrt die Richtung um |
+
+Fehlende Einträge gelten mit ihrer Vorgabe. Eine vorhandene `redbaron.ini` ändert das Programm nie.
 
 ## Bedienung
 Überall: **Alt+Enter** schaltet das Vollbild um, **Esc** geht zurück.
@@ -93,6 +98,11 @@ Programmende stehen, wie im Original.
 | Mausrad | heranzoomen, zurück (0,6- bis 6-fach, bei allen Flugzeugen) |
 | Pos1 | normale Größe |
 | Pfeiltasten | Knopf wählen, Mauszeiger springt mit; Enter oder Leertaste lösen aus |
+
+Joystick (Ergänzung auf Wunsch): Stick und Pedale steuern in Außen- und Cockpitsicht stufenlos, ein kleiner Ausschlag
+bewegt die Ruder nur ein wenig. Eingerichtet sind der WinCtrl URSA MINOR (Knüppel, Drehgriff als Seitenruder) und die
+Thrustmaster-Pedale T-Rudder; beim Seitenruder gilt der größere Ausschlag von beiden. Andere Joysticks steuern nur den Knüppel. Die Geräte
+lassen sich während des Spiels an- und abstecken. Eine gehaltene Taste geht vor.
 
 Motor (Ergänzung auf Wunsch): Nach Taste E läuft der Umlaufmotor mit dem Propeller in rund 3 Sekunden hoch; schnell
 drehend erscheinen beide als durchscheinende Scheibe. Er läuft beim Wechsel zwischen Außenansicht und Cockpit weiter und geht

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "app/config.h"
+#include "app/joystick.h"
 #include "audio/enginesound.h"
 #include "formats/archive.h"
 #include "formats/font.h"
@@ -46,6 +47,8 @@ public:
     virtual ~Screen() = default;
     virtual void input(const Input& in, App& app) = 0;
     virtual void update(double /*seconds*/) {}
+    // Lage von Joystick und Pedalen, vor jedem update; nur der vorderste Bildschirm bekommt sie.
+    virtual void steer(const StickState&) {}
     // true: laufend neu zeichnen. Sonst reicht es nach Eingaben und etwa 10-mal je Sekunde.
     virtual bool animating() const { return false; }
     // Motorklang, solange dieser Bildschirm vorn ist.
@@ -108,6 +111,7 @@ public:
 
     void input(const Input& in);
     void update(double seconds) { if (running()) stack_.back()->update(seconds); }
+    void steer(const StickState& s) { if (running()) stack_.back()->steer(s); }
     bool animating() const { return running() && stack_.back()->animating(); }
     EngineTone engineTone() const { return running() ? stack_.back()->engineTone() : EngineTone{}; }
     bool drawsCursor() const { return running() && stack_.back()->drawsCursor(); }

@@ -13,6 +13,7 @@
 
 #include "app/commands.h"
 #include "app/config.h"
+#include "app/joystick.h"
 #include "app/ui.h"
 #include "audio/enginesound.h"
 
@@ -146,6 +147,49 @@ struct Sound {
     }
 };
 
+// Joysticks und Pedale, auch waehrend des Spiels an- und abgesteckt. Ohne Geraet bleibt die Tastatur.
+struct Joysticks {
+    std::vector<SDL_Joystick*> open;
+
+    Joysticks() {
+        if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK)) SDL_Log("Kein Joystick: %s", SDL_GetError());
+        // Die Achsen werden abgefragt. Ihre Ereignisse wuerden das Fenster auch ohne Bewegung dauernd wecken.
+        for (Uint32 t : {SDL_EVENT_JOYSTICK_AXIS_MOTION, SDL_EVENT_JOYSTICK_BALL_MOTION, SDL_EVENT_JOYSTICK_HAT_MOTION,
+                         SDL_EVENT_JOYSTICK_BUTTON_DOWN, SDL_EVENT_JOYSTICK_BUTTON_UP, SDL_EVENT_JOYSTICK_UPDATE_COMPLETE})
+            SDL_SetEventEnabled(t, false);
+    }
+    ~Joysticks() {
+        for (auto* j : open) SDL_CloseJoystick(j);
+    }
+    Joysticks(const Joysticks&) = delete;
+    Joysticks& operator=(const Joysticks&) = delete;
+
+    void added(SDL_JoystickID id) {
+        SDL_Joystick* j = SDL_OpenJoystick(id);
+        if (!j) SDL_Log("Joystick: %s", SDL_GetError());
+        else if (std::find(open.begin(), open.end(), j) != open.end()) SDL_CloseJoystick(j); // zaehlt nur die Verweise
+        else open.push_back(j);
+    }
+    void removed(SDL_JoystickID id) {
+        std::erase_if(open, [&](SDL_Joystick* j) {
+            if (SDL_GetJoystickID(j) != id) return false;
+            SDL_CloseJoystick(j);
+            return true;
+        });
+    }
+    StickState read(const JoystickSettings& s) const {
+        SDL_UpdateJoysticks();
+        std::vector<JoystickDevice> devices;
+        for (auto* j : open) {
+            JoystickDevice d{SDL_GetJoystickVendor(j), SDL_GetJoystickProduct(j), {}};
+            for (int i = 0; i < SDL_GetNumJoystickAxes(j); ++i)
+                d.axes.push_back(std::max(-1.0, SDL_GetJoystickAxis(j, i) / 32767.0));
+            devices.push_back(std::move(d));
+        }
+        return readSticks(devices, s);
+    }
+};
+
 Input keyInput(const SDL_KeyboardEvent& e) {
     Input in;
     switch (e.key) {
@@ -176,6 +220,7 @@ void runWindow(const GameData& g, const Config& cfg) {
     Window win;
     win.open(cfg.fullscreen);
     Sound sound(g);
+    Joysticks joysticks;
     App app(g);
     app.graphicsFile = cfg.graphicsFile;
     app.modelDir = cfg.modelDir;
@@ -187,7 +232,12 @@ void runWindow(const GameData& g, const Config& cfg) {
     Uint64 last = SDL_GetTicksNS();
     bool cursorHidden = false;
     while (app.running()) {
-        if (!app.animating()) SDL_WaitEventTimeout(nullptr, 100); // spart Rechenzeit im Leerlauf
+        const bool idle = !app.animating();
+        if (idle) { // spart Rechenzeit; ein bewegter Stick weckt nach hoechstens 10 ms
+            const int wait = joysticks.open.empty() ? 100 : 10;
+            for (int ms = 0; ms < 100 && !app.animating() && !SDL_WaitEventTimeout(nullptr, wait); ms += wait)
+                app.steer(joysticks.read(cfg.joystick));
+        }
         SDL_Event e;
         while (app.running() && SDL_PollEvent(&e)) {
             const Uint32 type = e.type;
@@ -198,6 +248,10 @@ void runWindow(const GameData& g, const Config& cfg) {
             Input in;
             if (type == SDL_EVENT_QUIT) {
                 app.quit();
+            } else if (type == SDL_EVENT_JOYSTICK_ADDED) {
+                joysticks.added(e.jdevice.which);
+            } else if (type == SDL_EVENT_JOYSTICK_REMOVED) {
+                joysticks.removed(e.jdevice.which);
             } else if (type == SDL_EVENT_KEY_DOWN) {
                 if (e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT)) {
                     if (!e.key.repeat)
@@ -243,7 +297,10 @@ void runWindow(const GameData& g, const Config& cfg) {
             SDL_WarpMouseInWindow(win.window, wx, wy);
         }
         const Uint64 now = SDL_GetTicksNS();
-        app.update(std::min(0.1, static_cast<double>(now - last) / 1e9));
+        app.steer(joysticks.read(cfg.joystick));
+        // Nach dem Leerlauf beginnt eine Bewegung mit einem Bild, nicht mit der ganzen Wartezeit (sonst ein Sprung).
+        const double longest = idle && app.animating() ? 1 / 60.0 : 0.1;
+        app.update(std::min(longest, static_cast<double>(now - last) / 1e9));
         last = now;
         const bool minimized = SDL_GetWindowFlags(win.window) & SDL_WINDOW_MINIMIZED;
         sound.set(minimized ? EngineTone{} : app.engineTone());

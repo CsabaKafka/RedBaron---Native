@@ -55,6 +55,7 @@ add_library(rb_ui STATIC
   src/app/config.cpp
   src/app/graphics.cpp
   src/app/imageviewer.cpp
+  src/app/joystick.cpp
   src/app/menu.cpp
   src/app/modelviewer.cpp
   src/app/motion.cpp

@@ -35,6 +35,8 @@ public:
     bool animating() const override { return s_.motion.moving(); }
     EngineTone engineTone() const override { return s_.motion.tone(false); }
 
+    void steer(const StickState& s) override { s_.motion.steer(s); }
+
     void update(double seconds) override {
         if (!s_.motion.moving()) return;
         s_.motion.update(seconds);

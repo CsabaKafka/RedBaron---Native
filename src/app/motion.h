@@ -3,6 +3,7 @@
 #pragma once
 #include <array>
 
+#include "app/joystick.h"
 #include "audio/enginesound.h"
 #include "render/textured.h"
 
@@ -17,6 +18,9 @@ public:
     // Y, X Seitenruder links, rechts. false: keine Steuertaste. Losgelassen kehrt alles zur Mitte zurueck.
     // Aussenansicht und Cockpit teilen sich den Stand, so bleibt beim Wechsel keine Taste haengen.
     bool control(char key, bool down);
+    // Analoge Steuerung: Das Ruder folgt dem Stick stufenlos, ein kleiner Ausschlag bleibt klein. Eine gehaltene
+    // Taste geht auf ihrer Achse vor; danach kehrt das Ruder zur Lage des Sticks zurueck.
+    void steer(const StickState& s);
     void update(double seconds);
     void reset() { *this = {}; }
     // Aendert sich beim naechsten update etwas?
@@ -29,7 +33,14 @@ private:
     double speed_ = 0, angle_ = 0, time_ = 0;
     double pressure_ = 0; // atm
     std::array<bool, 6> held_{}; // Tasten kKeys
-    double right_ = 0, pull_ = 0, yaw_ = 0, warp_ = 0, elevator_ = 0, rudder_ = 0;
+    struct Axis {
+        double value = 0;           // Ausschlag, -1..1
+        double keys = 0, stick = 0; // Ziel nach den Tasten und nach dem Stick
+        bool keyed = false;         // bewegt sich mit der Geschwindigkeit der Tasten
+        double target() const { return keys != 0 ? keys : stick; }
+        void update(double seconds);
+    };
+    Axis warp_, elevator_, rudder_;
     double card_ = 0, cardSpeed_ = 0; // Kompassrose, Bogenmass
 };
 

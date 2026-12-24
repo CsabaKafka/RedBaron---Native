@@ -17,7 +17,10 @@ constexpr double kSpinDown = 1.6, kFriction = 9; // Zeitkonstante und Reibung (B
 constexpr double kBlurFrom = 12, kBlurTo = 35;
 // Kraftstoffdruck: der Motor haelt 0,28 atm, danach entweicht er langsam. Skala bis 0,5 atm.
 constexpr double kPressure = 0.28, kPressureScale = 0.5, kPressureRise = 1.2, kPressureFall = 4;
-constexpr double kStickSpeed = 3.5; // Ausschlag je Sekunde
+constexpr double kStickSpeed = 3.5; // Tasten: Ausschlag je Sekunde
+// Joystick: Die Ruder folgen mit dieser Zeitkonstante, kurz genug, um nicht traege zu wirken, und lang genug, um
+// Stufen der Messwerte zu glaetten. Kleinere Aenderungen als kStickNoise sind Rauschen (sonst rechnet das Bild dauernd neu).
+constexpr double kStickFollow = 0.03, kStickNoise = 0.001;
 constexpr char kKeys[] = {'A', 'D', 'W', 'S', 'Y', 'X'};
 // Kompassrose, schwimmend gelagert: schwingt gedaempft um ihre Ruhelage. Das Flugzeug steht am Boden und
 // aendert seinen Kurs nicht; nur der Schub auf das Seitenruder drueckt es bei laufendem Motor etwas
@@ -35,8 +38,29 @@ bool AircraftMotion::control(char key, bool down) {
     if (k == std::end(kKeys)) return false;
     held_[static_cast<std::size_t>(k - kKeys)] = down;
     auto pair = [&](std::size_t i) { return double(held_[i + 1]) - double(held_[i]); };
-    right_ = pair(0), pull_ = pair(2), yaw_ = pair(4);
+    warp_.keys = pair(0), elevator_.keys = pair(2), rudder_.keys = pair(4);
     return true;
+}
+
+void AircraftMotion::steer(const StickState& s) {
+    auto take = [](double& now, double v) {
+        // Mitte und Anschlag immer genau uebernehmen.
+        if (v == 0 || std::abs(v) == 1 || std::abs(v - now) >= kStickNoise) now = v;
+    };
+    take(warp_.stick, s.right);
+    take(elevator_.stick, s.pull);
+    take(rudder_.stick, s.yaw);
+}
+
+void AircraftMotion::Axis::update(double s) {
+    if (keys != 0) keyed = true;
+    if (keyed) {
+        value = toward(value, target(), kStickSpeed * s);
+        if (keys == 0 && value == target()) keyed = false;
+        return;
+    }
+    value = target() + (value - target()) * std::exp(-s / kStickFollow);
+    if (std::abs(value - target()) < kStickNoise / 2) value = target();
 }
 
 void AircraftMotion::update(double s) {
@@ -50,11 +74,9 @@ void AircraftMotion::update(double s) {
     const double target = on_ ? kPressure * speed_ / kFullSpeed : 0;
     pressure_ = target + (pressure_ - target) * std::exp(-s / (target > pressure_ ? kPressureRise : kPressureFall));
     if (!on_ && pressure_ < 0.0005) pressure_ = 0;
-    warp_ = toward(warp_, right_, kStickSpeed * s);
-    elevator_ = toward(elevator_, pull_, kStickSpeed * s);
-    rudder_ = toward(rudder_, yaw_, kStickSpeed * s);
+    for (Axis* a : {&warp_, &elevator_, &rudder_}) a->update(s);
     // Dreht das Flugzeug nach rechts, wandert die Rose vom Piloten aus nach links.
-    const double rest = -kCardYaw * rudder_ * speed_ / kFullSpeed, w = kTwoPi / kCardPeriod;
+    const double rest = -kCardYaw * rudder_.value * speed_ / kFullSpeed, w = kTwoPi / kCardPeriod;
     cardSpeed_ += kCardKick * (speed_ - before);
     for (double left = s; left > 0; left -= 0.004) {
         const double h = std::min(left, 0.004);
@@ -65,8 +87,8 @@ void AircraftMotion::update(double s) {
 }
 
 bool AircraftMotion::moving() const {
-    return on_ || speed_ > 0 || pressure_ > 0 || warp_ != right_ || elevator_ != pull_ || rudder_ != yaw_ ||
-           card_ != 0 || cardSpeed_ != 0;
+    return on_ || speed_ > 0 || pressure_ > 0 || warp_.value != warp_.target() || elevator_.value != elevator_.target() ||
+           rudder_.value != rudder_.target() || card_ != 0 || cardSpeed_ != 0;
 }
 
 MotionState AircraftMotion::state() const {
@@ -74,9 +96,9 @@ MotionState AircraftMotion::state() const {
     m.rotor = angle_;
     const double t = std::clamp((speed_ - kBlurFrom) / (kBlurTo - kBlurFrom), 0.0, 1.0);
     m.blur = t * t * (3 - 2 * t);
-    m.warp = warp_;
-    m.elevator = elevator_;
-    m.rudder = rudder_;
+    m.warp = warp_.value;
+    m.elevator = elevator_.value;
+    m.rudder = rudder_.value;
     // Der laufende Motor laesst die Zeiger zittern, gut 1 Grad; beide liegen dabei nie unter null.
     const double shake = speed_ / kFullSpeed;
     m.pressure = std::max(0.0, pressure_ / kPressureScale +

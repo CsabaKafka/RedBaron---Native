@@ -1814,6 +1814,85 @@ TEST_CASE("Texturierter Eindecker: Propeller, Zeiger, Kompassrose und alle Ruder
     }
 }
 
+TEST_CASE("Joystick: Kennlinie, Zuordnung der Geraete, Einstellungen") {
+    const JoystickSettings s;
+    // Mitte: Der Stick des Nutzers meldet in Ruhe 961 von 32767.
+    CHECK(stickCurve(961 / 32767.0, s) == 0);
+    CHECK(stickCurve(-0.05, s) == 0);
+    CHECK(stickCurve(0.051, s) < 0.002); // kein Sprung am Rand der Totzone
+    CHECK(stickCurve(1, s) == 1);
+    CHECK(stickCurve(-1, s) == -1);
+    CHECK(stickCurve(0.25, s) == doctest::Approx(0.133).epsilon(0.02)); // leicht bewegt: leichter Ausschlag
+    double before = -1.1;
+    for (int i = -100; i <= 100; ++i) { // stetig, ungerade, nie fallend
+        const double v = stickCurve(i / 100.0, s);
+        CHECK(v >= before);
+        CHECK(v == -stickCurve(-i / 100.0, s));
+        if (i > -100) CHECK(v - before < 0.025);
+        before = v;
+    }
+    CHECK(stickCurve(0.5, {0, 0, false, false, false}) == doctest::Approx(0.5 / 0.99)); // gerade
+
+    const JoystickDevice ursa{0x4098, 0xBC2A, {0.5, -1, 0.3, 1, 1, 1}}; // Ministick und Schieber zaehlen nicht
+    const JoystickDevice pedals{0x044F, 0xB679, {1, 1, -1}};           // Zehenbremsen zaehlen nicht
+    const JoystickDevice other{1, 2, {-1, 1, 1, 1}};
+    CHECK(readSticks({}, s) == StickState{});
+    StickState r = readSticks(std::array{ursa}, s);
+    CHECK(r == StickState{stickCurve(0.5, s), -1, stickCurve(0.3, s)});
+    r = readSticks(std::array{pedals, other, ursa}, s); // Pedale staerker als der Drehgriff
+    CHECK(r == StickState{stickCurve(0.5, s), -1, -1});
+    CHECK(readSticks(std::array{other, pedals}, s) == StickState{-1, 1, -1});
+    CHECK(readSticks(std::array{JoystickDevice{1, 2, {}}}, s) == StickState{});
+    JoystickSettings inverted;
+    inverted.invertRoll = inverted.invertPitch = inverted.invertYaw = true;
+    CHECK(readSticks(std::array{ursa}, inverted) == StickState{-stickCurve(0.5, s), 1, -stickCurve(0.3, s)});
+
+    const auto dir = std::filesystem::temp_directory_path() / "rb_joystick_test";
+    std::filesystem::create_directories(dir);
+    auto load = [&](const char* text) {
+        std::ofstream(dir / "redbaron.ini", std::ios::binary) << text;
+        return loadConfig(dir).joystick;
+    };
+    JoystickSettings c = load("totzone = 10\r\nkennlinie=0\r\nseite_umkehren = 1\r\n");
+    CHECK(c.deadZone == doctest::Approx(0.1));
+    CHECK(c.curve == 0);
+    CHECK(c.invertYaw);
+    CHECK_FALSE(c.invertRoll);
+    c = load("totzone = 51\nkennlinie = 4x\n"); // unbrauchbar: Vorgabe
+    CHECK(c.deadZone == s.deadZone);
+    CHECK(c.curve == s.curve);
+    std::filesystem::remove(dir / "redbaron.ini");
+    std::filesystem::remove(dir);
+}
+
+TEST_CASE("Joystick: Ruder folgen stufenlos, Tasten gehen vor") {
+    AircraftMotion m;
+    auto run = [&](double s) { for (int i = 0; i < std::lround(s * 60); ++i) m.update(1 / 60.0); };
+    m.steer({-0.2, 0.1, 0.35});
+    CHECK(m.moving());
+    m.update(1 / 60.0);
+    CHECK(m.state().warp < -0.05); // folgt sofort, aber weich
+    CHECK(m.state().warp > -0.2);
+    run(0.4);
+    CHECK(m.state().warp == -0.2); // bleibt beim kleinen Ausschlag stehen
+    CHECK(m.state().elevator == 0.1);
+    CHECK(m.state().rudder == 0.35);
+    CHECK_FALSE(m.moving());
+    m.steer({-0.2004, 0.1, 0.35}); // Rauschen bewegt nichts
+    CHECK_FALSE(m.moving());
+    m.control('D', true);
+    run(1);
+    CHECK(m.state().warp == 1);
+    CHECK(m.state().elevator == 0.1);
+    m.control('D', false);
+    run(1);
+    CHECK(m.state().warp == -0.2); // zurueck zur Lage des Sticks
+    m.steer({});
+    run(0.5);
+    CHECK_FALSE(m.moving());
+    CHECK(m.state() == MotionState{});
+}
+
 TEST_CASE("Motor: Hochlaufen, Auslaufen, Druck, Knueppel, Seitenruder, Kompassrose, Klang") {
     AircraftMotion m;
     CHECK_FALSE(m.moving());

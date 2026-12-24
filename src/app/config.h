@@ -2,12 +2,15 @@
 #include <filesystem>
 #include <string>
 
+#include "app/joystick.h"
+
 namespace rb {
 
 struct Config {
     std::filesystem::path dataDir;
     bool fullscreen = false;
     std::filesystem::path graphicsFile; // grafik.ini neben der EXE
+    JoystickSettings joystick;
     std::filesystem::path modelDir;     // modelle neben der EXE (texturierte Modelle, *.rbm)
 };
 

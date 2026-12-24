@@ -31,6 +31,7 @@ const char* const kUsage =
     "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n                     --original-modelle  Flugzeugmodelle des Originals statt der verfeinerten\n                     --original-landschaft  Landschaft des Originals statt der verfeinerten\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n                     --waagrecht  waagrecht statt auf dem Sporn (Abgleich mit Dreiseitenansichten)\n"
     "                     --zoom <0,6..6>  wie mit dem Mausrad\n"
     "      --taste <Zeichen> <Sekunden>  Taste druecken, halten und so lange laufen lassen (mehrfach erlaubt)\n"
+    "      --stick <rechts> <gezogen> <Seitenruder>  Joystickachsen -1..1, vor Totzone und Kennlinie\n"
     "      cockpit: Blick aus dem Cockpit, [Name] = Flugzeug (Vorgabe Fokker Eindecker); dazu die Optionen von\n"
     "               flugzeuge und --blick <Grad nach links> <Grad nach oben> <Vergroesserung>\n"
     "  --render-motor <innen|aussen> <Datei.wav>   Motorklang: an, nach 5 Sekunden aus, 10 Sekunden lang\n";
@@ -208,6 +209,7 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
         bool moved = false;
         int clicks = 0;
         std::vector<std::pair<char, double>> keys;
+        StickState stick;
         AirplaneOptions planes;
         for (std::size_t i = 3; i < a.size(); ++i) {
             if (a[i] == "--maus" && i + 2 < a.size()) {
@@ -261,6 +263,15 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 if (a[i + 1].size() != 1 || s < 0 || s > 60) throw FormatError("--taste: ein Zeichen und 0..60 Sekunden");
                 keys.push_back({toUpper(a[i + 1])[0], s});
                 i += 2;
+            } else if (a[i] == "--stick" && i + 3 < a.size()) {
+                double v[3];
+                for (std::size_t n = 0; n < 3; ++n) {
+                    v[n] = number(a[i + 1 + n]);
+                    if (std::abs(v[n]) > 1) throw FormatError("--stick: erlaubt sind -1..1");
+                    v[n] = stickCurve(v[n], {});
+                }
+                stick = {v[0], v[1], v[2]};
+                i += 3;
             } else if (a[i] == "--blick" && i + 3 < a.size()) {
                 const double yaw = number(a[i + 1]), pitch = number(a[i + 2]), zoom = number(a[i + 3]);
                 if (std::abs(yaw) > 165 || pitch < -75 || pitch > 60 || zoom < 0.75 || zoom > 6)
@@ -332,6 +343,10 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
             mouse.type = Input::MouseUp;
             if (app.running()) app.input(mouse);
             app.applyChanges();
+        }
+        if (stick != StickState{}) { // die Ruder folgen in einer halben Sekunde ganz
+            app.steer(stick);
+            for (int n = 0; n < 30; ++n) app.update(1 / 60.0);
         }
         for (const auto& [ch, seconds] : keys) {
             Input press;

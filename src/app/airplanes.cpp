@@ -306,6 +306,10 @@ public:
     bool animating() const override { return rotating_ || heldArrow() >= 0 || (hasEngine() && motion_.moving()); }
     EngineTone engineTone() const override { return hasEngine() ? motion_.tone(true) : EngineTone{}; }
 
+    void steer(const StickState& s) override {
+        if (hasEngine()) motion_.steer(s);
+    }
+
     void update(double s) override {
         if (rotating_) heading_ += s * kOrbitSpeed;
         if (textured_ && motion_.moving()) {
