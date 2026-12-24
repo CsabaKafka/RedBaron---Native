@@ -70,7 +70,7 @@ void hold(App& a, double x, double y, double seconds) {
 }
 // Mitte des Namensknopfs einer Option in GRAPHICS OPTIONS: 0 alle, 1 Aufloesung, 2 Echtfarben,
 // 3 Himmel, 4 Modelle; dazu die Mitten der Knoepfe ON und OFF daneben.
-constexpr int kGraphicsRow[] = {32, 66, 94, 122, 150};
+constexpr int kGraphicsRow[] = {30, 56, 80, 104, 128, 152};
 constexpr double kOnX = 131.5, kOffX = 152.5;
 // Schaltet eine Option im Menue GRAPHICS OPTIONS um: Taste G, Klick, Taste G. Danach ist die Maus
 // ausserhalb des Fensters, der Test setzt sie selbst wieder.
@@ -1057,6 +1057,7 @@ TEST_CASE("VIEW AIRPLANES: texturierter Fokker Eindecker") {
     auto canvasOf = [&](const char* plane, bool detailed, bool trueColor, bool high, const std::filesystem::path& dir) {
         App a(game());
         a.modelDir = dir;
+        a.detailedScenery = false; // hier zaehlen nur die Flugzeuge
         a.detailedModels = detailed;
         a.trueColor = trueColor;
         a.airplaneHighRes = high;
@@ -1088,6 +1089,7 @@ TEST_CASE("VIEW AIRPLANES: texturierter Fokker Eindecker") {
         auto ace = [&](const std::filesystem::path& dir) {
             App a(game());
             a.modelDir = dir;
+            a.detailedScenery = false; // hier zaehlt nur das Flugzeug
             a.push(makeAceViewer(a, i));
             a.applyChanges();
             return shot(a);
@@ -1376,7 +1378,7 @@ TEST_CASE("GRAPHICS OPTIONS: Taste G ueberall, Knopfgruppen ON | OFF, Hauptschal
     a.input(mouse(Input::MouseMove, 100.5, 60.5));
     const Bytes menu = shot(a);
     auto settings = [&] {
-        return std::tuple{a.airplaneHighRes, a.trueColor, !a.originalSky, a.detailedModels};
+        return std::tuple{a.airplaneHighRes, a.trueColor, !a.originalSky, a.detailedModels, a.detailedScenery};
     };
     // Flaeche des Knopfs ON links neben der Schrift: gruen (Palette des Menues), wenn ON gewaehlt ist.
     auto radioOn = [&](int option) {
@@ -1395,50 +1397,50 @@ TEST_CASE("GRAPHICS OPTIONS: Taste G ueberall, Knopfgruppen ON | OFF, Hauptschal
     const Bytes opened = shot(a);
     CHECK(opened != menu);
     // Vorgabe: alles verbessert ausser der Aufloesung, daher ist der Hauptschalter aus.
-    CHECK(settings() == std::tuple{false, true, true, true});
+    CHECK(settings() == std::tuple{false, true, true, true, true});
     CHECK_FALSE(radioOn(0));
     CHECK_FALSE(offChosen(0)); // gemischt: in der obersten Zeile ist keiner gewaehlt
     CHECK_FALSE(radioOn(1));
     CHECK(offChosen(1));
-    for (int i = 2; i < 5; ++i) {
+    for (int i = 2; i < 6; ++i) {
         CHECK(radioOn(i));
         CHECK_FALSE(offChosen(i));
     }
     // Hauptschalter: nicht alle an -> alle an, dann alle aus.
     click(a, 76.5, kGraphicsRow[0] + 0.5);
-    CHECK(settings() == std::tuple{true, true, true, true});
-    for (int i = 0; i < 5; ++i) CHECK(radioOn(i));
+    CHECK(settings() == std::tuple{true, true, true, true, true});
+    for (int i = 0; i < 6; ++i) CHECK(radioOn(i));
     click(a, 76.5, kGraphicsRow[0] + 0.5);
-    CHECK(settings() == std::tuple{false, false, false, false});
-    for (int i = 0; i < 5; ++i) CHECK_FALSE(radioOn(i));
-    // Einzelne Schalter; sind alle vier an, ist es auch der Hauptschalter.
-    for (int i = 1; i < 5; ++i) {
+    CHECK(settings() == std::tuple{false, false, false, false, false});
+    for (int i = 0; i < 6; ++i) CHECK_FALSE(radioOn(i));
+    // Einzelne Schalter; sind alle fuenf an, ist es auch der Hauptschalter.
+    for (int i = 1; i < 6; ++i) {
         CHECK_FALSE(radioOn(0));
         click(a, 76.5, kGraphicsRow[i] + 0.5);
         CHECK(radioOn(i));
     }
     CHECK(radioOn(0));
-    CHECK(settings() == std::tuple{true, true, true, true});
+    CHECK(settings() == std::tuple{true, true, true, true, true});
     // ON und OFF setzen, statt umzuschalten; die oberste Zeile setzt alle.
     click(a, kOffX, kGraphicsRow[3] + 0.5);
-    CHECK(settings() == std::tuple{true, true, false, true});
+    CHECK(settings() == std::tuple{true, true, false, true, true});
     click(a, kOffX, kGraphicsRow[3] + 0.5);
-    CHECK(settings() == std::tuple{true, true, false, true});
+    CHECK(settings() == std::tuple{true, true, false, true, true});
     CHECK(offChosen(3));
     click(a, kOnX, kGraphicsRow[3] + 0.5);
-    CHECK(settings() == std::tuple{true, true, true, true});
+    CHECK(settings() == std::tuple{true, true, true, true, true});
     click(a, kOffX, kGraphicsRow[0] + 0.5);
-    CHECK(settings() == std::tuple{false, false, false, false});
+    CHECK(settings() == std::tuple{false, false, false, false, false});
     CHECK(offChosen(0));
     click(a, kOnX, kGraphicsRow[0] + 0.5);
-    CHECK(settings() == std::tuple{true, true, true, true});
+    CHECK(settings() == std::tuple{true, true, true, true, true});
     // Ausgeloest wird erst beim Loslassen auf demselben Knopf, auch zwischen ON und OFF.
     a.input(mouse(Input::MouseDown, kOnX, kGraphicsRow[1] + 0.5));
     a.input(mouse(Input::MouseUp, kOffX, kGraphicsRow[1] + 0.5));
-    CHECK(settings() == std::tuple{true, true, true, true});
+    CHECK(settings() == std::tuple{true, true, true, true, true});
     a.input(mouse(Input::MouseDown, 76.5, kGraphicsRow[1] + 0.5));
     a.input(mouse(Input::MouseUp, 76.5, kGraphicsRow[2] + 0.5));
-    CHECK(settings() == std::tuple{true, true, true, true});
+    CHECK(settings() == std::tuple{true, true, true, true, true});
     // Tastatur: Pfeile waehlen reihum (der Mauszeiger springt mit), Enter schaltet.
     a.input(mouse(Input::MouseLeave, 0, 0));
     a.input(key(Key::Down));
@@ -1466,7 +1468,7 @@ TEST_CASE("GRAPHICS OPTIONS: Taste G ueberall, Knopfgruppen ON | OFF, Hauptschal
     a.input(key(Key::Char, 'G'));
     a.input(mouse(Input::MouseMove, 100.5, 60.5));
     CHECK(shot(a) == menu);
-    CHECK(settings() == std::tuple{false, true, true, true});
+    CHECK(settings() == std::tuple{false, true, true, true, true});
 
     // Aus VIEW AIRPLANES: Nach CONTINUE zeigt der Betrachter die neue Einstellung, der Mauszeiger
     // steht dort, wo die Maus ist.
@@ -1556,6 +1558,7 @@ TEST_CASE("GRAPHICS OPTIONS: Einstellungen werden gespeichert und wieder gelesen
     CHECK_FALSE(def.originalSky);
     CHECK(def.trueColor);
     CHECK(def.detailedModels);
+    CHECK(def.detailedScenery);
     {
         App a(game());
         a.graphicsFile = file;
@@ -1563,6 +1566,7 @@ TEST_CASE("GRAPHICS OPTIONS: Einstellungen werden gespeichert und wieder gelesen
         a.applyChanges();
         toggleGraphics(a, 1); // hohe Aufloesung an
         toggleGraphics(a, 4); // verfeinerte Modelle aus
+        toggleGraphics(a, 5); // verfeinerte Landschaft aus
         CHECK(a.airplaneHighRes);
         CHECK_FALSE(a.detailedModels);
     }
@@ -1571,12 +1575,14 @@ TEST_CASE("GRAPHICS OPTIONS: Einstellungen werden gespeichert und wieder gelesen
     const GraphicsSettings s = loadGraphics(file);
     CHECK(s.highRes);
     CHECK_FALSE(s.detailedModels);
+    CHECK_FALSE(s.detailedScenery);
     CHECK(s.trueColor);
     CHECK_FALSE(s.originalSky);
     App b(game());
     b.setGraphics(s);
     CHECK(b.airplaneHighRes);
     CHECK_FALSE(b.detailedModels);
+    CHECK_FALSE(b.detailedScenery);
     {
         std::ofstream f(file, std::ios::binary | std::ios::trunc);
         f << "\xEF\xBB\xBF# Kommentar\nhohe_aufloesung = 1\nECHTFARBEN=ja\nVERFEINERTE_MODELLE\nORIGINAL_HIMMEL=1\n";
@@ -1587,6 +1593,91 @@ TEST_CASE("GRAPHICS OPTIONS: Einstellungen werden gespeichert und wieder gelesen
     CHECK(k.detailedModels);
     CHECK(k.originalSky);
     std::filesystem::remove_all(dir);
+}
+
+// Holzhangar des Nutzers (Blender) fuer Objekt 5 der Landschaft: Umriss, Tor und Seite wie im Original.
+TEST_CASE("Landschaft: Holzhangar hat die Masse des Originals (Objekt 5 in PTPLANE)") {
+    const auto objects = parseModelCollection(game().load("PTPLANE.TBL"));
+    int ox = 0, oy = 0, oz = 0; // Ausdehnung der gezeichneten Flaechen, symmetrisch um den Ursprung
+    for (const Part& part : objects.at(5).details.back().parts)
+        for (const Face& f : part.faces)
+            for (auto i : f.indices) {
+                ox = std::max(ox, std::abs(int(part.points[i].x)));
+                oy = std::max(oy, std::abs(int(part.points[i].y)));
+                oz = std::max(oz, int(part.points[i].z));
+            }
+    CHECK(ox == 1458);
+    CHECK(oy == 582);
+    CHECK(oz == 418);
+    for (const char* name : {"PTPLANE-5-0.rbm", "PTPLANE-5-1.rbm"}) {
+        INFO(name);
+        const RbmModel rbm = parseRbm(readFile(std::filesystem::path(RB_MODEL_DIR) / name));
+        const TexturedMesh t = sceneryMesh(rbm);
+        REQUIRE(t.pos.size() == t.light.size());
+        CHECK(t.index.size() / 3 <= 3000); // Grenze fuer die Bildzeit
+        auto box = [&](std::string_view part) {
+            Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
+            for (const auto& g : rbm.groups)
+                for (std::size_t i = g.first; rbm.parts[g.part].name.starts_with(part) && i < g.first + g.count; ++i) {
+                    const Vec3 p = t.pos[t.index[i]];
+                    lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+                    hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+                }
+            return std::pair{lo, hi};
+        };
+        const auto [w0, w1] = box("Waende");
+        CHECK(w1.x == doctest::Approx(ox).epsilon(0.001));
+        CHECK(-w0.x == doctest::Approx(ox).epsilon(0.001));
+        CHECK(w1.y == doctest::Approx(oy).epsilon(0.001));
+        CHECK(-w0.y == doctest::Approx(oy).epsilon(0.001));
+        CHECK(w0.z == doctest::Approx(0));
+        CHECK(std::abs(box("Dach").second.z - oz) < 3); // Ortbretter stehen 2 Einheiten ueber
+        // Tor im Original bei x -1344..660 auf der Seite +y; offen stehen die Blaetter daneben vor der Wand.
+        const auto [d0, d1] = box("Tor_");
+        CHECK(d0.y > oy);
+        CHECK(d0.x == doctest::Approx(660).epsilon(0.001));
+        CHECK(d1.x < ox);
+    }
+}
+
+TEST_CASE("VIEW AIRPLANES: Holzhangar, GRAPHICS OPTIONS zeigt die Landschaft des Originals") {
+    auto canvasOf = [](const char* plane, bool scenery, bool trueColor, bool models) {
+        App a(game());
+        if (models) a.modelDir = RB_MODEL_DIR;
+        a.detailedScenery = scenery;
+        a.trueColor = trueColor;
+        a.airplaneCamera.heading = 315 * 3.14159265358979323846 / 180; // Hangar rechts neben dem Flugzeug
+        a.push(makeAirplaneViewer(a, plane));
+        a.applyChanges();
+        Canvas c;
+        a.draw(c);
+        return c;
+    };
+    for (const char* plane : {"Albatros D. III", "Spad 7"}) { // beide Seiten, Flugzeuge ohne RBM
+        INFO(plane);
+        const Canvas on = canvasOf(plane, true, true, true), off = canvasOf(plane, false, true, true);
+        CHECK(off.fb.px == canvasOf(plane, true, true, false).fb.px); // ohne Dateien: Original
+        CHECK(off.rgb == canvasOf(plane, true, true, false).rgb);
+        CHECK(on.fb.px == canvasOf(plane, true, false, true).fb.px); // 256 Farben: dieselben Farbnummern
+        int inside = 0, outside = 0;
+        for (int y = 0; y < 200; ++y)
+            for (int x = 0; x < 320; ++x) {
+                const bool hangar = x >= 196 && x < 285 && y > 60 && y < 86;
+                (hangar ? inside : outside) += on.fb.px[on.fb.index(x, y)] != off.fb.px[off.fb.index(x, y)];
+            }
+        CHECK(inside > 300);
+        CHECK(outside == 0);
+    }
+    App a(game());
+    a.modelDir = RB_MODEL_DIR;
+    a.airplaneCamera.heading = 315 * 3.14159265358979323846 / 180;
+    a.push(makeAirplaneViewer(a, "Albatros D. III"));
+    a.applyChanges();
+    toggleGraphics(a, 5);
+    CHECK_FALSE(a.detailedScenery);
+    Canvas c;
+    a.draw(c);
+    CHECK(c.fb.px == canvasOf("Albatros D. III", false, true, true).fb.px);
 }
 
 // Motor, Zeiger und Knueppel (Wunsch des Nutzers): Lage der beweglichen Teile am echten Modell.

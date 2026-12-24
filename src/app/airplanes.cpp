@@ -246,7 +246,7 @@ public:
         : font_(parseFont(app.data.load("FONT1.FNT"))), titleFont_(app.menuFont), textFont_(app.smallFont),
           pal_(parsePalette(app.data.load("FIGHTER.PAL"))), parts_(parseBmp(app.data.load("PARTS.BMP"))),
           fighters_(std::move(fighters)), data_(app.data), modelDir_(app.modelDir), options_(opt), force_(force), scene_(scene.value_or(sceneOf(force))),
-          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), zoom_(app.airplaneCamera.zoom), high_(app.airplaneHighRes), originalSky_(app.originalSky), trueColor_(app.trueColor), detailed_(app.detailedModels), list_(std::move(entries)),
+          heading_(app.airplaneCamera.heading), tilt_(app.airplaneCamera.tilt), zoom_(app.airplaneCamera.zoom), high_(app.airplaneHighRes), originalSky_(app.originalSky), trueColor_(app.trueColor), detailed_(app.detailedModels), scenery_(app.detailedScenery), list_(std::move(entries)),
           fixedTitle_(std::move(title)) {
         if (parts_.size() < 16) throw FormatError("PARTS.BMP: zu wenige Bilder für VIEW AIRPLANES");
         // Ohne vorgegebene Eintraege: alle Flugzeuge der Seite mit ihrem Text aus FTEXT.DAT.
@@ -270,6 +270,12 @@ public:
         landscape_.objects = &landObjects_;
         landscape_.world = &landWorld_;
         landscape_.side = force_ == AirForce::Central ? 0 : 1;
+        // Texturierte Modelle des Nutzers: modelle/PTPLANE-<Objekt>-<Seite>.rbm, wo es welche gibt.
+        landTextured_.resize(landObjects_.size());
+        for (std::size_t i = 0; i < landObjects_.size() && !modelDir_.empty(); ++i) {
+            const auto file = modelDir_ / ("PTPLANE-" + std::to_string(i) + "-" + std::to_string(landscape_.side) + ".rbm");
+            if (std::filesystem::exists(file)) landTextured_[i] = sceneryMesh(parseRbm(readFile(file)));
+        }
         // Kamera der Landschaft, angepasst an die Hintergrundplatten (haeufigster Pixelwert je Stelle)
         // von ps_028 bis ps_096: Fahnenmast und -tuch, sechs Baumkronen, Huegelspitze und 21 Punkte
         // auf den Kanten der Bodenflaechen liegen im Mittel unter 1 Pixel (Fahnenspitze: 3 Zeilen,
@@ -593,6 +599,8 @@ private:
         v.state[2] = options_.marking.value_or(entry().marking);
         landscape_.focal = kLandscapeFocal; // zoomIn aendert beide
         landscape_.originalCulling = true;
+        landscape_.textured = scenery_ ? &landTextured_ : nullptr;
+        landscape_.index = &colorMatch_;
         landscape_.turn = heading_;
         landscape_.tilt = tilt_;
         if (options_.world) {
@@ -673,8 +681,10 @@ private:
     const bool& originalSky_; // Himmelsfarben des Originals statt darkenSky (App::originalSky)
     const bool& trueColor_;   // Echtfarben (App::trueColor)
     const bool& detailed_;    // verfeinerte Modelle (App::detailedModels)
+    const bool& scenery_;     // verfeinerte Landschaft (App::detailedScenery)
     std::vector<Model> landObjects_;
     std::vector<WorldObject> landWorld_;
+    std::vector<TexturedMesh> landTextured_; // je Objekt der TBL, ohne Ecken: Original
     mutable Landscape landscape_;
     std::vector<ViewerEntry> list_;
     std::string fixedTitle_;

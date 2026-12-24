@@ -388,6 +388,28 @@ static Vec3 sunLight(const GroundView& v) {
     return len > 0 ? Vec3{-v.sun.x / len, -v.sun.y / len, -v.sun.z / len} : Vec3{0, 0, 1};
 }
 
+// Helligkeit der texturierten Modelle, auch in 256 Farben (dann in deren Farbstufen). ANNAHME: Werte nach
+// Augenschein; dunkler als bei den einfarbigen Modellen, weil die helle Bespannung sonst ausbrennt.
+constexpr double kTexturedAmbient = 0.60, kTexturedDiffuse = 0.40;
+// In der Landschaft so hell wie die einfarbigen Objekte daneben (Vorgaben von TrueColor).
+constexpr double kSceneryAmbient = 0.82, kSceneryDiffuse = 0.38;
+
+// Texturiertes Objekt der Landschaft. place bildet Modellpunkte in Kamerakoordinaten ab, turn nur die
+// Drehung; light: Richtung zur Sonne in der Kamera.
+template <class Place, class Turn>
+static void drawScenery(Raster& r, const TexturedMesh& t, const ColorMatch& index, Vec3 light, Place place, Turn turn) {
+    std::vector<Raster::Corner> c(t.pos.size());
+    for (std::size_t i = 0; i < c.size(); ++i)
+        c[i] = {place(t.pos[i]), t.uv[i][0], t.uv[i][1],
+                t.light[i] * (kSceneryAmbient + kSceneryDiffuse * std::max(0.0, dot(turn(t.nrm[i]), light)))};
+    for (const auto& g : t.groups)
+        for (std::size_t i = g.first; i < g.first + g.count; i += 3) {
+            const std::array<Raster::Corner, 3> q{c[t.index[i]], c[t.index[i + 1]], c[t.index[i + 2]]};
+            if (dot(cross(q[1].p - q[0].p, q[2].p - q[0].p), q[0].p) >= 0) continue; // Rueckseite
+            r.triangle(q, g.textured ? &t.texture : nullptr, g.color, index);
+        }
+}
+
 static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView& v, double k) {
     const double focal = L.focal > 0 ? L.focal : v.focal;
     const double fy = focal / v.pixelAspect;
@@ -407,9 +429,10 @@ static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView&
     // werden zuerst gezeichnet, ohne Tiefenvergleich mit dem Rest.
     Raster flat(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k, v.rowFrom, v.rowTo);
     Raster r(fb, focal * k, v.pixelAspect, v.centerX * k, centerY * k, v.rowFrom, v.rowTo);
-    if (v.color) { // Sonne wie beim Flugzeug, relativ zur waagerechten Kamera
-        const Vec3 l = sunLight(v);
-        const Vec3 cam{l.x, l.y * cp - l.z * sp, l.y * sp + l.z * cp};
+    // Sonne wie beim Flugzeug, relativ zur waagerechten Kamera
+    const Vec3 l = sunLight(v);
+    const Vec3 cam{l.x, l.y * cp - l.z * sp, l.y * sp + l.z * cp};
+    if (v.color) {
         flat.setTrueColor(v.color, cam, v.color->hazeDistance);
         r.setTrueColor(v.color, cam, v.color->hazeDistance);
     }
@@ -435,11 +458,15 @@ static void drawLandscape(Framebuffer& fb, const Landscape& L, const GroundView&
             }
             const double a = o.angle * (2 * 3.14159265358979323846 / 4294967296.0);
             const double ca = std::cos(a), sa = std::sin(a);
-            auto place = [&](const Point3& p) {
+            auto place = [&](const auto& p) {
                 const double x = p.x * s, y = p.y * s;
                 return dir(o.x + x * ca - y * sa - ex, o.y + x * sa + y * ca - ey, o.z + p.z * s - ez);
             };
-            auto turnO = [&](const Point3& p) { return dir(p.x * ca - p.y * sa, p.x * sa + p.y * ca, p.z); };
+            auto turnO = [&](const auto& p) { return dir(p.x * ca - p.y * sa, p.x * sa + p.y * ca, p.z); };
+            if (L.textured && L.index && o.type < L.textured->size() && !(*L.textured)[o.type].pos.empty()) {
+                drawScenery(pass == 0 ? flat : r, (*L.textured)[o.type], *L.index, cam, place, turnO);
+                continue;
+            }
             Style os;
             os.state = {L.side, 0, 0};
             os.thick = std::max(1, fb.width / 640);
@@ -593,9 +620,7 @@ void renderGroundScene(Framebuffer& fb, const Model& m, const GroundView& v) {
     }
 
     if (tex) {
-        // Auch in 256 Farben schattiert (dann in deren Farbstufen). ANNAHME: Werte nach Augenschein; dunkler
-        // als bei den einfarbigen Modellen, weil die helle Bespannung sonst ausbrennt.
-        constexpr double ambient = 0.60, diffuse = 0.40;
+        constexpr double ambient = kTexturedAmbient, diffuse = kTexturedDiffuse;
         const Vec3 l = sunLight(v);
         std::vector<Raster::Corner> c(tex->pos.size());
         for (std::size_t i = 0; i < c.size(); ++i) {

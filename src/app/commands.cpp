@@ -28,7 +28,7 @@ const char* const kUsage =
     "      asse: [Name] = Listenplatz der Auswahl; ass: [Name] = Nummer in ACE.DAT\n"
     "      --maus <x> <y>  Mauszeiger im Raster 320x200   --klick  dort klicken (mehrfach erlaubt)\n"
     "      nur flugzeuge: --zonen <6 Farben>  --kamera <Drehung Abstand seitlich Hoehe Neigung\n"
-    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n                     --original-modelle  Flugzeugmodelle des Originals statt der verfeinerten\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n                     --waagrecht  waagrecht statt auf dem Sporn (Abgleich mit Dreiseitenansichten)\n"
+    "                     Brennweite Licht-x Licht-y>  --horizont <Zeile>  --abzeichen <Gruppe, -1 = keine>\n                     (zum Abgleich mit Screenshots)\n      flugzeuge und ass: --hoch  hohe Aufloesung 1280x800   --original-himmel  Himmelsfarben des Originals\n                     --256-farben  Farbnummern wie im Original statt Echtfarben\n                     --original-modelle  Flugzeugmodelle des Originals statt der verfeinerten\n                     --original-landschaft  Landschaft des Originals statt der verfeinerten\n      nur flugzeuge: --welt <Auge-x Auge-y Auge-z Blickrichtung Brennweite Drehabstand>\n                     --drehung <Grad>  wie mit ROTATE gedreht   --ohne-landschaft\n                     --waagrecht  waagrecht statt auf dem Sporn (Abgleich mit Dreiseitenansichten)\n"
     "                     --zoom <0,6..6>  wie mit dem Mausrad\n"
     "      --taste <Zeichen> <Sekunden>  Taste druecken, halten und so lange laufen lassen (mehrfach erlaubt)\n"
     "      cockpit: Blick aus dem Cockpit, [Name] = Flugzeug (Vorgabe Fokker Eindecker); dazu die Optionen von\n"
@@ -270,6 +270,8 @@ int runCommand(const std::vector<std::string>& a, const GameData& g,
                 i += 3;
             } else if (a[i] == "--original-modelle") {
                 app.detailedModels = false;
+            } else if (a[i] == "--original-landschaft") {
+                app.detailedScenery = false;
             } else if (a[i] == "--256-farben") {
                 app.trueColor = false;
             } else if (a[i] == "--original-himmel") {

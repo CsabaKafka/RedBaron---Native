@@ -154,6 +154,10 @@ struct Landscape {
     double pivot = 0;    // Abstand vom Auge zum Drehpunkt in Blickrichtung (ROTATE)
     double turn = 0;     // Drehung durch den Nutzer, Bogenmass (wie GroundView::heading)
     double tilt = 0;     // Neigung durch den Nutzer, Bogenmass, positiv = nach unten
+    // Texturierte Modelle (render/textured.h) an Stelle der Objekte mit derselben Nummer (Abweichung auf Wunsch
+    // des Nutzers); ohne Ecken: Original. index gehoert dazu und passt zur Palette der Szene.
+    const std::vector<TexturedMesh>* textured = nullptr;
+    const ColorMatch* index = nullptr;
     // Wegfall-Regel des Originals (siehe drawLandscape). In der Cockpitsicht steht das Auge mitten in der
     // Landschaft, dort verschwaenden damit nahe Objekte beim Umsehen.
     bool originalCulling = true;

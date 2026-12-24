@@ -22,7 +22,7 @@ constexpr int kOnX0 = 121, kOnX1 = 141, kOffX1 = 163; // Knopfgruppe ON | OFF, g
 constexpr int kTextX = 170, kTextWidth = 138;
 constexpr int kLineStep = 8;
 constexpr int kMaxLines = 3;
-constexpr int kSeparatorY = 49; // Leiste zwischen dem Hauptschalter und den einzelnen Schaltern
+constexpr int kSeparatorY = 43; // Leiste zwischen dem Hauptschalter und den einzelnen Schaltern
 
 // Gruen fuer den eingeschalteten Knopf (Wunsch des Nutzers). PS.PAL hat kein Gruen; das Menue setzt
 // in seiner Kopie der Palette die Eintraege 1 bis 4, die es sonst nicht verwendet (geprueft).
@@ -34,16 +34,17 @@ struct Option {
     const char* text;    // hoechstens zwei Saetze (Wunsch des Nutzers)
 };
 // Erste Zeile: alle Verbesserungen, zweite: Aufloesung (Wunsch des Nutzers), danach frei gewaehlt.
-constexpr std::array<Option, 5> kOptions{{
-    {23, "All Enhancements", "Switches all enhancements below at once. All off looks exactly like the original."},
-    {57, "High Resolution", "Draws airplanes in 1280x800 instead of 320x200. Frames and buttons stay unchanged."},
-    {85, "True Color", "Renders airplanes in 16.7 million colors with sunlight and haze. Off uses 256 colors."},
-    {113, "Realistic Sky", "Paints the sky a deeper blue, like a real sky. Off shows the pale sky of the original."},
-    {141, "Detailed Models", "Shows reworked airplanes with curved surfaces. So far four German types."},
+constexpr std::array<Option, 6> kOptions{{
+    {21, "All Enhancements", "Switches all enhancements below at once. All off looks exactly like the original."},
+    {47, "High Resolution", "Draws airplanes in 1280x800 instead of 320x200."},
+    {71, "True Color", "16.7 million colors with sunlight and haze, not 256."},
+    {95, "Realistic Sky", "A deeper blue sky instead of the pale original one."},
+    {119, "Detailed Models", "Reworked airplanes. So far four German types."},
+    {143, "Detailed Scenery", "Reworked buildings. So far the long wooden hangar."},
 }};
 constexpr Box kContinue{128, 170, 191, 187};
 constexpr int kRows = static_cast<int>(kOptions.size());
-enum { All, HighRes, TrueColor, Sky, Models, Continue = kRows };
+enum { All, HighRes, TrueColor, Sky, Models, Scenery, Continue = kRows };
 
 Box labelBox(int i) {
     const int top = kOptions[static_cast<std::size_t>(i)].top;
@@ -192,10 +193,10 @@ private:
     };
 
     bool allOn() const {
-        return app_.airplaneHighRes && app_.trueColor && !app_.originalSky && app_.detailedModels;
+        return app_.airplaneHighRes && app_.trueColor && !app_.originalSky && app_.detailedModels && app_.detailedScenery;
     }
     bool noneOn() const {
-        return !app_.airplaneHighRes && !app_.trueColor && app_.originalSky && !app_.detailedModels;
+        return !app_.airplaneHighRes && !app_.trueColor && app_.originalSky && !app_.detailedModels && !app_.detailedScenery;
     }
     bool enabled(int i) const {
         switch (i) {
@@ -204,6 +205,7 @@ private:
         case TrueColor: return app_.trueColor;
         case Sky: return !app_.originalSky;
         case Models: return app_.detailedModels;
+        case Scenery: return app_.detailedScenery;
         default: return false;
         }
     }
@@ -235,11 +237,13 @@ private:
             app.trueColor = on;
             app.originalSky = !on;
             app.detailedModels = on;
+            app.detailedScenery = on;
             break;
         case HighRes: app.airplaneHighRes = on; break;
         case TrueColor: app.trueColor = on; break;
         case Sky: app.originalSky = !on; break;
         case Models: app.detailedModels = on; break;
+        case Scenery: app.detailedScenery = on; break;
         default: break;
         }
         app.graphicsChanged(); // bleibt ueber einen Neustart erhalten (Wunsch des Nutzers)

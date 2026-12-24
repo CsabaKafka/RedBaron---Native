@@ -227,8 +227,10 @@ Lautstärke: Pegel = ((Tabelle[Kanal/2]+1) · (Tabelle[Anschlag/2]+1) >> 6) − 
 Tonhöhe: Schritt = 4 · Note + (Bend − 8192) / 171, Oktave = Schritt / 48 − 1.
 
 ## RBM (eigenes Format, keine Originaldaten)
-Texturierte Flugzeugmodelle in `modelle/<TBL-Name>.rbm`, erzeugt aus den Blender-Modellen des Nutzers
-(für FOKE3: `export_redbaron.py` im Ordner des Fokker-Modells). Leser: `formats/rbm.*`. Meter, x rechts, y zur
+Texturierte Modelle, erzeugt aus den Blender-Modellen des Nutzers: Flugzeuge in `modelle/<TBL-Name>.rbm`,
+Objekte der Landschaft in `modelle/PTPLANE-<Objektnummer>-<Seite>.rbm` (Seite wie Schalter 0: 0 deutsch,
+1 alliiert; Ursprung und Achsen wie das Originalobjekt, im Spiel 64 Einheiten je Meter). Die Dateien schreibt
+`export_redbaron.py` im Ordner des jeweiligen Blender-Modells. Leser: `formats/rbm.*`. Meter, x rechts, y zur
 Nase, z oben. Alles liegt ohne Lücken hintereinander, die Dateigröße muss genau zum Kopf passen.
 
 | Inhalt | Aufbau |

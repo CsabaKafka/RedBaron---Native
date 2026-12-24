@@ -42,7 +42,8 @@ struct GraphicsKey {
 constexpr GraphicsKey kGraphicsKeys[] = {{"HOHE_AUFLOESUNG", &GraphicsSettings::highRes},
                                          {"ORIGINAL_HIMMEL", &GraphicsSettings::originalSky},
                                          {"ECHTFARBEN", &GraphicsSettings::trueColor},
-                                         {"VERFEINERTE_MODELLE", &GraphicsSettings::detailedModels}};
+                                         {"VERFEINERTE_MODELLE", &GraphicsSettings::detailedModels},
+                                         {"VERFEINERTE_LANDSCHAFT", &GraphicsSettings::detailedScenery}};
 } // namespace
 
 GraphicsSettings loadGraphics(const std::filesystem::path& file) {

@@ -84,14 +84,17 @@ public:
     bool trueColor = true;
     // Verfeinerte Flugzeugmodelle (bisher die deutschen), sonst die Modelle des Originals.
     bool detailedModels = true;
+    // Texturierte Modelle in der Landschaft (bisher ein Hangar), sonst die Objekte des Originals.
+    bool detailedScenery = true;
     // Ordner der texturierten Modelle (modelle neben der EXE); leer: keine (Tests der uebrigen Bilder).
     std::filesystem::path modelDir;
     // Datei, in der GRAPHICS OPTIONS die Darstellung bei jeder Aenderung speichert (grafik.ini neben
     // der EXE, nur im Fenster gesetzt); leer: nicht speichern (Befehle und Tests).
     std::filesystem::path graphicsFile;
-    GraphicsSettings graphics() const { return {airplaneHighRes, originalSky, trueColor, detailedModels}; }
+    GraphicsSettings graphics() const { return {airplaneHighRes, originalSky, trueColor, detailedModels, detailedScenery}; }
     void setGraphics(const GraphicsSettings& s) {
-        airplaneHighRes = s.highRes, originalSky = s.originalSky, trueColor = s.trueColor, detailedModels = s.detailedModels;
+        airplaneHighRes = s.highRes, originalSky = s.originalSky, trueColor = s.trueColor, detailedModels = s.detailedModels,
+        detailedScenery = s.detailedScenery;
     }
     void graphicsChanged() const { saveGraphics(graphicsFile, graphics()); }
 

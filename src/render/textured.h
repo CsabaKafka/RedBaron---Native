@@ -119,6 +119,11 @@ private:
 // (Entscheidung des Nutzers, siehe docs/OFFEN.md).
 TexturedMesh fitToOriginal(const RbmModel& m, const Model& original);
 
+// Modell fuer ein Objekt der Landschaft: Ursprung und Achsen wie das Originalobjekt, 64 Einheiten je Meter wie
+// beim Fokker Eindecker (461 Einheiten auf 7,2 m). ANNAHME: 1 Modelleinheit = 1 Einheit der Landschaft.
+inline constexpr double kSceneryUnitsPerMeter = 64;
+TexturedMesh sceneryMesh(const RbmModel& m);
+
 // Naechste Farbe der Palette je RGB-Wert (5 Bit je Kanal), ohne die Himmelsfarben 48 bis 63.
 class ColorMatch {
 public:

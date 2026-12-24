@@ -52,6 +52,29 @@ int Texture::levelFor(double uvArea, double pixelArea) const {
     return std::clamp(static_cast<int>(std::lround(0.5 * std::log2(texels / pixelArea))), 0, levels() - 1);
 }
 
+// Verschattung in Helligkeit. ANNAHME, nach Augenschein: Ganz ohne freien Himmel bleiben 0,4 als
+// Streulicht, dazwischen die Wurzel, damit die Zifferblaetter im halbdunklen Cockpit lesbar bleiben.
+static float skyLight(std::uint8_t sky) { return 0.4f + 0.6f * std::sqrt(static_cast<float>(sky) / 255); }
+
+static Texture modelTexture(const RbmModel& m) {
+    std::vector<Rgb> px(m.texels.size());
+    for (std::size_t i = 0; i < px.size(); ++i) px[i] = m.texPalette[m.texels[i]];
+    return Texture(m.texWidth, m.texHeight, std::move(px));
+}
+
+TexturedMesh sceneryMesh(const RbmModel& m) {
+    TexturedMesh t;
+    const double s = t.unitsPerMeter = kSceneryUnitsPerMeter;
+    for (const auto& p : m.pos) t.pos.push_back({p[0] * s, p[1] * s, p[2] * s});
+    for (const auto& n : m.nrm) t.nrm.push_back(normalized({n[0], n[1], n[2]}));
+    t.uv = m.uv;
+    for (auto v : m.sky) t.light.push_back(skyLight(v));
+    t.index = m.index;
+    for (const auto& g : m.groups) t.groups.push_back({g.first, g.count, m.materials[g.material].color, m.materials[g.material].textured});
+    t.texture = modelTexture(m);
+    return t;
+}
+
 TexturedMesh fitToOriginal(const RbmModel& m, const Model& original) {
     if (original.details.empty()) throw FormatError("Modell ohne Detailstufen");
     if (m.pos.empty()) throw FormatError("RBM: keine Ecken");
@@ -85,13 +108,10 @@ TexturedMesh fitToOriginal(const RbmModel& m, const Model& original) {
     for (const auto& p : m.pos) t.pos.push_back(place(p));
     for (const auto& n : m.nrm) t.nrm.push_back(normalized({n[0], n[1], n[2]}));
     t.uv = m.uv;
-    // Verschattung in Helligkeit. ANNAHME, nach Augenschein: Ganz ohne freien Himmel bleiben 0,4 als
-    // Streulicht, dazwischen die Wurzel, damit die Zifferblaetter im halbdunklen Cockpit lesbar bleiben.
-    auto light = [](std::uint8_t sky) { return 0.4f + 0.6f * std::sqrt(static_cast<float>(sky) / 255); };
-    for (auto v : m.sky) t.light.push_back(light(v));
+    for (auto v : m.sky) t.light.push_back(skyLight(v));
     t.index = m.index;
     for (const auto& g : m.groups) t.groups.push_back({g.first, g.count, m.materials[g.material].color, m.materials[g.material].textured});
-    for (const auto& w : m.wires) t.wires.push_back({place(w.a), place(w.b), scaled(m.materials[w.material].color, light(w.sky))});
+    for (const auto& w : m.wires) t.wires.push_back({place(w.a), place(w.b), scaled(m.materials[w.material].color, skyLight(w.sky))});
     std::vector<std::vector<std::uint32_t>> partCorners(m.parts.size());
     for (const auto& g : m.groups) {
         auto& c = partCorners[g.part];
@@ -128,9 +148,7 @@ TexturedMesh fitToOriginal(const RbmModel& m, const Model& original) {
     t.rest_ = t.pos;
     t.restNrm_ = t.nrm;
     t.restWires_ = t.wires;
-    std::vector<Rgb> px(m.texels.size());
-    for (std::size_t i = 0; i < px.size(); ++i) px[i] = m.texPalette[m.texels[i]];
-    t.texture = Texture(m.texWidth, m.texHeight, std::move(px));
+    t.texture = modelTexture(m);
     t.buildSwept();
     return t;
 }
