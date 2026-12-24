@@ -1,10 +1,13 @@
-# Red Baron Native – Stufe 2
+# Red Baron Native
 
 Private Neuimplementierung von Red Baron (Dynamix, 1990) für Windows 11, ohne DOSBox.
 Stufe 1 enthält das Hauptmenü (nach Screenshots des Originals nachgebaut), einen Bildbetrachter und einen 3D-Betrachter für die
 34 Flugzeugmodelle. Stufe 2 ergänzt das Menü GRAPHICS OPTIONS (Taste G) mit hoher Auflösung, Echtfarben,
 dunklerem Himmel und verfeinerten Modellen; die Einstellungen werden gespeichert. In Stufe 3 werden die
-3D-Flugzeugmodelle verbessert und neu gestaltet (begonnen). Geflogen wird erst in Stufe 4.
+3D-Flugzeugmodelle verbessert und neu gestaltet (begonnen). Stufe 4 bringt Cockpits für alle flugfähigen Flugzeuge;
+begonnen ist sie mit der Fokker E. III. In Stufe 5 werden Gebäude und Natur (Bäume usw.) verbessert und neu gestaltet;
+den Anfang macht ein Holzhangar. Danach folgen das Gelände (Stufe 6), das Fliegen (Stufe 7), Luftkampf, KI und
+Schäden (Stufe 8) sowie Karriere, Missionen, Missionsrekorder und Mission Builder (Stufe 9).
 
 Das Programm braucht die Originaldateien der GOG-Version. Es liest sie nur und ändert nichts.
 
@@ -110,7 +113,7 @@ Beim Gas gilt, was zuletzt bewegt wurde, Zifferntaste oder Schubregler. Nach dem
 weiter vorn steht; er übernimmt, sobald man ihn bewegt.
 Knopf 39 (Blip) unterbricht die Zündung, solange er gedrückt ist: Der Motor verstummt und verliert Drehzahl, losgelassen kommt er wieder.
 Nach rund 3 Sekunden bleibt er am Boden ganz stehen; dann mit E neu anlassen. Knopf 37 feuert das MG, 400 Schuss je Minute mit dem Klang des
-Originals und Mündungsfeuer. Geschosse, Munitionsvorrat und Ladehemmungen kommen erst mit dem Fliegen.
+Originals und Mündungsfeuer. Geschosse, Munitionsvorrat und Ladehemmungen kommen erst mit dem Luftkampf (Stufe 8).
 
 Motor (Ergänzung auf Wunsch): Nach Taste E läuft der Umlaufmotor mit dem Propeller im Standgas (550 U/min), mit Vollgas bei 1200 U/min; schnell
 drehend erscheinen beide als durchscheinende Scheibe. Er läuft beim Wechsel zwischen Außenansicht und Cockpit weiter und geht

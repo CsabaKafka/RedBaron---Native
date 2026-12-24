@@ -22,9 +22,12 @@ This project contains **no game data**. At runtime it reads the original files f
 | 1 | Reading game data, images, fonts, main menu, 3D model viewer | ✅ done |
 | 2 | Additional menu for graphics configuration and settings | ✅ done |
 | 3 | Improving and redesigning the 3D aircraft models | 🔧 in progress |
-| 4 | Flying, cockpit, terrain | ⏳ planned |
-| 5 | Air combat, AI, damage | ⏳ planned |
-| 6 | Career, missions, mission recorder, Mission Builder | ⏳ planned |
+| 4 | Cockpits for all flyable aircraft (first one: Fokker E.III) | 🔧 in progress |
+| 5 | Improving and redesigning the 3D buildings and nature (trees etc.) | 🔧 in progress |
+| 6 | Terrain | ⏳ planned |
+| 7 | Flying | ⏳ planned |
+| 8 | Air combat, AI, damage | ⏳ planned |
+| 9 | Career, missions, mission recorder, Mission Builder | ⏳ planned |
 | – | Music and sound effects (AdLib) | 🔧 engine sound done, rest planned |
 
 <!-- Adjust the status as needed -->
